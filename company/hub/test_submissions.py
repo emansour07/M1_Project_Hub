@@ -82,6 +82,13 @@ class SubmissionTests(TestCase):
         self.assertEqual(updated['submissionGaps']['rows'],[])
 
 class HistoricalExternalWorksTests(TestCase):
+    def test_supporting_attachments_keep_bar_bending_schedules(self):
+        excluded=['M1-MAC-ALL-CHK-BIM-0015-R00_M1_MAINLAND.xlsx','M1-MAC-ALL-CHK-BIM-0015-R01_M1_ISLAND.xlsx','CRS A55.xlsx','CRS_VS1_Answer.xlsx']
+        kept=['Bar Bending Schedule IWT.xlsx','Bar Bending Schedule-SVS.xlsx','Unknown attachment.xlsx','M1-102-SAP-IWT-05-ST200-DWG-XX-000001_CRS.pdf']
+        rows=[dict(name=n,date='2026-11-30') for n in excluded+kept]
+        self.assertEqual([r['name'] for r in match([],{'rows':rows})['unmatched']],kept)
+        self.assertEqual(match([dict(id=str(i),name=r['name']) for i,r in enumerate(rows)],{'rows':rows})['matched'],len(kept))
+
     def test_confirmed_legacy_numbers_and_binders(self):
         e={'id':'utility','scopeId':'Mainland-EW-UTL','name':'M1-121-SAP-ESU-05-WU630-DWG-XX-000001'}
         r={'rows':[{'name':'M1-FXX-ARX-XXX-05-WU630-PDF-XX-000001-R00.pdf','date':'2026-11-01'},{'name':'PW-BIND.pdf'},{'name':'BAR BENDING SCHEDULE.xlsx'}]}

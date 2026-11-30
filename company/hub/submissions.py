@@ -35,6 +35,10 @@ def key(v):
 def is_bound_package(value):
     return not numbers(value) and bool(re.search(r'(?:^|[\s_-])BIND(?:ER|ERS|ING|INGS)?(?:[\s_.-]|$)',re.split(r'[/\\]',text(value))[-1],re.I))
 
+def is_supporting_attachment(value):
+    name=re.split(r'[/\\]',text(value))[-1]
+    return not numbers(name) and bool(re.search(r'^(?:M1[-_]MAC[-_]ALL[-_]CHK[-_]BIM[-_]0015)(?:[-_.\s]|$)|^CRS(?:[-_.\s]|$)',name,re.I))
+
 def mappings(value=None):
     value=[] if value is None else value
     if not isinstance(value,list) or len(value)>2000:raise ValueError('Use at most 2,000 saved document matches.')
@@ -137,7 +141,7 @@ def validate(data):
 def match(entries,report,scope=None,include_suggestions=False):
     scope=confirmed_scope(scope or []);resolve=resolver(entries,scope);rules={key(r['source']):r for r in report.get('mappings',[])};groups={};unmatched=[];ambiguous=[]
     for r in report.get('rows',[]):
-        if is_bound_package(r['name']):continue
+        if is_bound_package(r['name']) or is_supporting_attachment(r['name']):continue
         override=rules.get(key(r['name']))
         if not override:
             keys=set(identity_keys(r['name'],scope));targets={json.dumps(rule,sort_keys=True) for source,rule in rules.items() if keys.intersection(identity_keys(source,scope))}

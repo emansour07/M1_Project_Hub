@@ -88,5 +88,14 @@ test('confirmed external-works code updates retain full historical identities an
 });
 test('combined binders are omitted from unmatched entries without hiding numbered drawings or schedules',()=>{
  const names=['00-MAINLAND STORMWATER PDF BINDER.pdf','PW-BIND.pdf','MAINLAND_ROADS_BINDER.pdf','BAR BENDING SCHEDULE IWT.xlsx','CRS IWT.xlsx','M1-121-SAP-ESU-05-WU630-DWG-XX-999999_Binder.pdf'];
- const m=matchLog([],{rows:names.map(name=>({name}))});assert.deepEqual(m.unmatched.map(r=>r.name),names.slice(3));
+ const m=matchLog([],{rows:names.map(name=>({name}))});assert.deepEqual(m.unmatched.map(r=>r.name),[names[3],names[5]]);
+});
+test('supporting checklists and CRS stay outside submission quantities while bar-bending schedules remain',()=>{
+ const excluded=['M1-MAC-ALL-CHK-BIM-0015-R00_M1_MAINLAND.xlsx','M1-MAC-ALL-CHK-BIM-0015-R01_M1_ISLAND.xlsx','CRS A55 - 2DAYS STORAGE IRRIGATION WATER TANK.xlsx','CRS_VS1- Sewage Vacuum_18.11.2026_ARX_STR_Answer.xlsx'];
+ const kept=['Bar Bending Schedule IWT.xlsx','Bar Bending Schedule-SVS.xlsx','Unknown attachment.xlsx','M1-102-SAP-IWT-05-ST200-DWG-XX-000001_CRS.pdf'];
+ const rows=[...excluded,...kept].map(name=>({name,date:'2026-11-30'}));
+ assert.deepEqual(matchLog([],{rows}).unmatched.map(r=>r.name),kept);
+ const entries=rows.map((r,i)=>({id:String(i),name:r.name}));
+ assert.equal(matchLog(entries,{rows}).matched,kept.length);
+ assert.equal(rows.length,8);
 });

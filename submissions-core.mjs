@@ -19,6 +19,9 @@ export function documentNumbers(value){
 }
 export function documentKey(value){const numbers=documentNumbers(value);return numbers.length===1?numbers[0]:text(value).split(/[\\/]/).at(-1).toUpperCase().replace(/\.(?:PDF|RVT|IFC|NWC|NWD|DWFX|DWG|DXF|DGN|DOCX?|XLSX?)$/,'').replace(/[-_]R\d{1,3}$/,'');}
 export function isBoundPackage(value){return !documentNumbers(value).length&&/(?:^|[\s_-])BIND(?:ER|ERS|ING|INGS)?(?:[\s_.-]|$)/i.test(text(value).split(/[\\/]/).at(-1));}
+// Supporting BIM checklists and comment responses are not submission deliverables.
+// Bar-bending schedules remain eligible for matching, as requested by the owner.
+export function isSupportingAttachment(value){const name=text(value).split(/[\\/]/).at(-1);return !documentNumbers(name).length&&(/^(?:M1[-_]MAC[-_]ALL[-_]CHK[-_]BIM[-_]0015)(?:[-_.\s]|$)/i.test(name)||/^CRS(?:[-_.\s]|$)/i.test(name));}
 export function validateMappings(value=[]){
  if(!Array.isArray(value)||value.length>2000)throw Error('Use at most 2,000 saved document matches.');
  const seen=new Set();return value.map(r=>{const source=documentKey(r?.source),target=documentKey(r?.target);if(!source||!target||source.length>500||target.length>500||documentNumbers(r?.source).length>1||documentNumbers(r?.target).length>1||seen.has(source))throw Error('Each saved match needs one distinct source and one target document number.');const targetDescription=text(r?.targetDescription);if(targetDescription.length>500)throw Error('Expected title must be at most 500 characters.');seen.add(source);return {source,target,...(targetDescription?{targetDescription}:{})};});
@@ -84,7 +87,7 @@ export function matchLog(entries,report,scope=[],{includeSuggestions=false}={}){
  const savedTarget=r=>{const direct=rules.get(documentKey(r.name));if(direct)return direct;const keys=new Set(identityKeys(r.name,policy));const targets=[...new Set([...rules].filter(([source])=>identityKeys(source,policy).some(k=>keys.has(k))).map(([,rule])=>JSON.stringify(rule)))];return targets.length===1?JSON.parse(targets[0]):null;};
  const matched=new Map(),unmatched=[],ambiguous=[];let suggest;
  for(const r of report?.rows||[]){
-  if(isBoundPackage(r.name))continue;
+  if(isBoundPackage(r.name)||isSupportingAttachment(r.name))continue;
   const override=savedTarget(r);let candidates=override?resolve(override.target):[...new Map([r.name,r.title].filter(Boolean).flatMap(resolve).map(e=>[e.id,e])).values()];
   if(override?.targetDescription&&candidates.length===1&&titleKey(candidates[0].description)!==titleKey(override.targetDescription)){unmatched.push({...r,reason:'Saved target title changed; verify the mapping again',suggestions:[]});continue;}
   if(!candidates.length){if(includeSuggestions&&!override&&!suggest)suggest=suggestionResolver(entries,scope);unmatched.push({...r,reason:override?'Saved target no longer matches the MIDP':'No matching document number in the current MIDP',suggestions:includeSuggestions&&!override?suggest(r.name):[]});continue;}
