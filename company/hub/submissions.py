@@ -141,6 +141,12 @@ def match(entries,report,scope=None,include_suggestions=False):
         byid[ident]=dict(matchReasons=list(dict.fromkeys(r['matchReason'] for r in rows)),sourceNames=list(dict.fromkeys(r['name'] for r in rows)),first=dates[0] if dates else None,latest=last,date=last,status=' / '.join(dict.fromkeys(r['status'] for r in latest if r.get('status'))),references=', '.join(dict.fromkeys(r['reference'] for r in latest if r.get('reference'))),history=sorted(events.values(),key=lambda r:(r['date'],r['reference'])),entries=len(rows))
     return dict(byId=byid,matched=len(byid),unmatched=unmatched,ambiguous=ambiguous)
 def reports():return [s.data for s in Snapshot.objects.filter(key__in=['submissions/'+k for k in STAGES]).order_by('key') if s.data.get('stage') in STAGES]
+def submission_gap_details(report,matched):
+    if not report or report.get('stage')!='arxSapac':return None
+    fields=['name','title','date','reference','revision','status','reason','sourceRow']
+    rows=[{**{k:r.get(k) for k in fields},'kind':kind} for kind,rs in [('Not in the MIDP',matched['unmatched']),('More than one match',matched['ambiguous'])] for r in rs]
+    return dict(stage='arxSapac',source=report.get('source'),asOf=report.get('asOf'),total=len(report['rows']),rows=rows)
+
 def attach(snapshot):
     entries=snapshot.get('entries',[]);scope=scope_rows();joined=[(r,match(entries,r,scope)) for r in reports()];internal=Snapshot.objects.filter(key='snapshot').first();reviews=(internal.data.get('current') or internal.data).get('reviews',[]) if internal else [];internalrows=[]
     for r in reviews:
@@ -151,7 +157,7 @@ def attach(snapshot):
     for e in entries:
         submissions={r['stage']:m['byId'][e['id']] for r,m in joined if e['id'] in m['byId']}
         out.append({**e,'submissions':submissions,'internalSubmission':internalmatch.get(e['id']),**{k+'Date':v['date'] for k,v in submissions.items()}})
-    return {**snapshot,'entries':out,'submissionLogs':[{**{k:r.get(k) for k in ['stage','source','asOf','basis','revision','updatedAt']},'matched':m['matched'],'unmatched':len(m['unmatched']),'ambiguous':len(m['ambiguous'])} for r,m in joined]}
+    return {**snapshot,'entries':out,'submissionGaps':next((submission_gap_details(r,m) for r,m in joined if r['stage']=='arxSapac'),None),'submissionLogs':[{**{k:r.get(k) for k in ['stage','source','asOf','basis','revision','updatedAt']},'matched':m['matched'],'unmatched':len(m['unmatched']),'ambiguous':len(m['ambiguous'])} for r,m in joined]}
 @ensure_csrf_cookie
 @require_GET
 def workspace(req):return render(req,'hub/submissions.html') if req.user.is_authenticated and req.user.is_superuser else redirect('/admin/login/?next=/admin/submissions')

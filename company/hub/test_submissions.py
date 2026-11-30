@@ -66,3 +66,17 @@ class SubmissionTests(TestCase):
         self.assertEqual(self.client.get('/api/submissions/search',{'q':'US1'}).json()['entries'][0]['name'],self.entries[0]['name'])
         self.assertEqual(attach({'entries':self.entries})['entries'][0]['arxSapacDate'],'2026-11-10')
         self.assertEqual(match([dict(self.entries[0],name=NAME.replace('900001','900004'))],validate(self.payload),scope)['matched'],0)
+    def test_dashboard_unmapped_details(self):
+        report=validate({**self.payload,'rows':self.payload['rows']+[dict(name='UNMATCHED-001',title='Missing drawing',date='2026-11-22',sourceRow=7)]})
+        Snapshot.objects.create(key='submissions/arxSapac',data=report)
+        Snapshot.objects.create(key='submissions/sapacMace',data=validate({**self.payload,'stage':'sapacMace','rows':[dict(name='MACE-OTHER',date='2026-11-22')]}))
+        result=attach({'entries':self.entries})
+        self.assertEqual(len(result['entries']),1)
+        self.assertEqual(len(result['submissionGaps']['rows']),1)
+        gap=result['submissionGaps']['rows'][0]
+        self.assertEqual(gap['name'],'UNMATCHED-001')
+        self.assertEqual(gap['sourceRow'],7)
+        self.assertTrue(gap['reason'])
+        self.assertNotIn('mappings',result['submissionGaps'])
+        updated=attach({'entries':self.entries+[dict(id='corrected',name='UNMATCHED-001')]})
+        self.assertEqual(updated['submissionGaps']['rows'],[])

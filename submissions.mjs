@@ -1,5 +1,5 @@
 import {stored} from './worker.mjs';
-import {validateLog,matchLog,attachLogs,attachInternal,STAGES,searchSubmissionEntries} from './submissions-core.mjs';
+import {validateLog,matchLog,attachLogs,attachInternal,STAGES,searchSubmissionEntries,submissionGapDetails} from './submissions-core.mjs';
 import {workbookTables} from './assurance.mjs';
 import {getScope} from './scope.mjs';
 import {midpSnapshot} from './workbooks.mjs';
@@ -14,8 +14,7 @@ export class SubmissionStore{
 // SAPAC–MACE is left out on purpose: its other entries are SAPAC scope, not ARX reporting.
 export function submissionGaps(entries,reports,scope=[]){
  const report=(reports||[]).find(r=>r.stage==='arxSapac');if(!report)return null;
- const m=matchLog(entries||[],report,scope),cut=(v,n)=>String(v??'').slice(0,n),row=(r,kind)=>({kind,name:cut(r.name,200),title:cut(r.title,200),date:r.date||null,reference:cut(r.reference,80),revision:cut(r.revision,40),status:cut(r.status,80),reason:cut(r.reason,160),sourceRow:r.sourceRow??null});
- return {stage:'arxSapac',source:report.source,asOf:report.asOf,total:report.rows.length,rows:[...m.unmatched.map(r=>row(r,'Not in the MIDP')),...m.ambiguous.map(r=>row(r,'More than one match'))].slice(0,2000)};
+ return submissionGapDetails(report,matchLog(entries||[],report,scope));
 }
 // CSV for the owner download. Cells that a spreadsheet would read as a formula are neutralised.
 export function gapsCsv(g){const safe=v=>/^[=+@\-\t\r]/.test(String(v??''))?"'"+v:v??'',line=cells=>cells.map(v=>'"'+String(safe(v)).replaceAll('"','""')+'"').join(',');

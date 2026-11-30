@@ -103,7 +103,7 @@ test('unmapped ARX–SAPAC entries are listed with the reason; SAPAC–MACE extr
  assert.deepEqual(g.rows.map(r=>[r.kind,r.name,r.title,r.date,r.reference,r.status,r.sourceRow]),[['Not in the MIDP','M1-102-SAP-US1-05-ST999-DWG-XX-000001.pdf','UNKNOWN SHEET','2026-11-11','2','Rejected',4],['More than one match',name+'.rvt','','2026-11-12','3','',5]]);
  assert.equal(submissionGaps(twin,[mace],[]),null);assert.deepEqual(submissionGaps(entries,[{...arx,rows:[arx.rows[0]]}],[]).rows,[]);
 });
-test('unmapped CSV is owner-only, neutralises formula cells and is not attached to public data',async()=>{
+test('legacy owner CSV remains protected and neutralises formula cells',async()=>{
  const csv=gapsCsv({source:'log.xlsx',asOf:'2026-11-25',rows:[{kind:'Not in the MIDP',name:'=HYPERLINK("x")',title:'A "quoted" title',date:'2026-11-11',reference:'2',revision:'R00',status:'Rejected',reason:'No matching document number in the current MIDP',sourceRow:4}]});
  const lines=csv.replace(/^\ufeff/,'').split('\r\n');assert.equal(lines.length,2);assert.match(lines[0],/^"Submitted document","Title","Submission date"/);
  assert.match(lines[1],/^"'=HYPERLINK\(""x""\)","A ""quoted"" title","2026-11-11","2","R00","Rejected","Not in the MIDP"/);assert.match(lines[1],/"4","log.xlsx","2026-11-25"$/);

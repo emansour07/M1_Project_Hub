@@ -59,3 +59,21 @@ test('checked CSV mappings merge atomically and guard against changed MIDP title
  const aliasSource=source.replace('-102-SAP-US1-','-FXX-ARX-A33-');
  assert.equal(matchLog([{...entries[0],description:'Roof plan'}],{...p,rows:[{...p.rows[0],name:aliasSource}]},aliasScope).matched,0);
 });
+
+test('dashboard exposes ARX-SAPAC gap details without adding deliverables or leaking mappings or MACE extras',()=>{
+ const p=validateLog({...input(),rows:[...input().rows,{name:'UNMAPPED-001',title:'Missing drawing',date:'2026-11-22',sourceRow:7}]});
+ const mace=validateLog({...input(),stage:'sapacMace',rows:[{name:'MACE-EXTRA',date:'2026-11-23'}]});
+ const data=attachLogs({entries},[p,mace]);
+ assert.equal(data.entries.length,entries.length);
+ assert.equal(data.submissionGaps.rows.length,1);
+ assert.equal(data.submissionGaps.rows[0].name,'UNMAPPED-001');
+ assert.equal(data.submissionGaps.rows[0].reason,'No matching document number in the current MIDP');
+ assert.equal(data.submissionGaps.rows[0].sourceRow,7);
+ assert.equal(data.submissionGaps.source,'review.xlsx');
+ assert.equal(data.submissionGaps.asOf,'2026-11-25');
+ assert.equal(data.submissionGaps.mappings,undefined);
+ assert.equal(attachLogs({entries},[mace]).submissionGaps,null);
+ const corrected=attachLogs({entries:[...entries,{id:'fixed',name:'UNMAPPED-001'}]},[p]);
+ assert.equal(corrected.submissionGaps.rows.length,0);
+ assert.equal(corrected.entries.find(r=>r.id==='fixed').submissions.arxSapac.date,'2026-11-22');
+});
