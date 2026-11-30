@@ -1,6 +1,6 @@
 let H,data={entries:[]},page=0;
 const $=id=>document.getElementById(id),colors=['#dba334','#4b759d','#4d998c','#869a50','#897bb0','#63a7b5','#b98065','#929999'];
-const labels={ARCH:'Architecture',STR:'Structural',LAN:'Landscape',LAND:'Landscape',ELV:'Extra-low voltage',GEO:'Geotechnical',DRT:'Drainage',WUT:'Wet utilities',CVL:'Civil'};
+const labels={ARCH:'Architecture',STR:'Structural',LAN:'Landscape',LAND:'Landscape',ELV:'Extra-low voltage',GEO:'Geotechnical',DRT:'Dry utilities',DUT:'Dry utilities',WUT:'Wet utilities',CVL:'Civil'};
 const discipline=r=>r.discipline||r.sheet||'Unassigned';
 const affected=()=>data.countBasis==='tidp-row'?(data.entries||[]).filter(r=>r.duplicateCount>0):[];
 function filtered(ignoreDiscipline=false){const q=$('tidp-check-search').value.trim().toLowerCase(),a=$('tidp-check-asset').value,d=$('tidp-check-discipline').value,t=$('tidp-check-source').value;return affected().filter(r=>(!a||r.scopeId===a)&&(!d||ignoreDiscipline||discipline(r)===d)&&(!t||r.sourceName===t)&&(!q||[r.name,r.description,r.scopeAsset,r.scopeId,r.sourceName,discipline(r)].join(' ').toLowerCase().includes(q)));}

@@ -143,7 +143,7 @@ export function createDeliveryWorkbook({rows,report,context='All deliverables',i
     h.set(at,0,'Made up of: '+Object.entries(top.vendorParts).sort(([a],[b])=>(b==='discipline')-(a==='discipline')||a.localeCompare(b)).map(([k,v])=>(k==='discipline'?'RIBA 5 ARCH, MEP, FLS, BMS':'RIBA 3 and 4 '+k)+' '+n(v)).join(' · '),S.quiet);at++;}
    at++;}
   h.set(at,0,'Vendor-dependent % = vendor-dependent deliverables ÷ all deliverables in the parcel.',S.note);at++;h.set(at,0,VENDOR_NOTE,S.note);at++;
-  h.set(at,0,'Top disciplines are ranked on the other deliverables. Completion % = submitted ÷ total. Submitted means sent to SAPAC or beyond.',S.note);at++;h.set(at,0,'Excluding vendor-dependent: those deliverables are taken out of the parcel and progress is measured on what remains.',S.note);at++;h.set(at,0,'Infra = wet utilities, dry utilities, roads and civil, excavation (WUT, DRT, CVL, EWK). Disciplines follow the TIDP tab.',S.note);at++;
+  h.set(at,0,'Top disciplines are ranked on the other deliverables. Completion % = submitted ÷ total. Submitted means sent to SAPAC or beyond.',S.note);at++;h.set(at,0,'Excluding vendor-dependent: those deliverables are taken out of the parcel and progress is measured on what remains.',S.note);at++;h.set(at,0,'Infra = wet utilities, dry utilities, roads and civil, excavation (WUT, DUT, CVL, EWK). Disciplines follow the TIDP tab.',S.note);at++;
   h.set(at,0,'These are quantities of deliverables, not engineering progress.',S.note);at++;
   const other=rows.length-regions.reduce((sum,g)=>sum+g.rows.length,0);if(other){h.set(at,0,'Subsea ('+n(other)+' deliverable'+(other===1?'':'s')+') is not on this page.',S.note);at++;}}}
  // One sheet per chosen breakdown.

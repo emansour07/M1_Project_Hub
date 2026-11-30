@@ -1,4 +1,4 @@
-import {deliverableCategory,deliverableStage,stageLabel,filterDeliverables} from './delivery-core.mjs';
+import {deliverableCategory,deliverableStage,stageLabel,filterDeliverables,withDisciplineRules} from './delivery-core.mjs';
 import {submissionResolver} from './submissions-core.mjs';
 import {NEW_ASSET_CODES} from './asset-code-policy.mjs';
 
@@ -76,7 +76,7 @@ export function deliveryState(row,trackerRows=[],columns=[],asOf=today()){
 // the discipline code inside the document number belongs to that tab. The map is read from how the TIDPs use each code;
 // codes every discipline uses (models, general, cover sheets) are not checked.
 // FF, PL, CW and WS are sub-disciplines of mechanical (owner), so all four are correct on a MECH tab.
-export const DISCIPLINE_CODES={AR:['ARCH'],ST:['STR'],HV:['MECH'],ME:['MECH'],CW:['MECH'],EL:['ELE'],LV:['ELE'],MV:['ELE'],PL:['PLU','MECH'],FF:['FFI','MECH'],FL:['FLS'],FP:['FLS'],LC:['ELV'],BS:['BMS'],IN:['BMS'],RD:['CVL'],CV:['CVL','EWK'],GR:['CVL'],DU:['DRT'],WU:['WUT'],WS:['WUT','MECH'],GS:['GEO'],LS:['LAND','LAN'],MR:['MAR'],SW:['SIGN','ARCH']};
+export const DISCIPLINE_CODES={AR:['ARCH'],ST:['STR'],HV:['MECH'],ME:['MECH'],CW:['MECH'],EL:['ELE'],LV:['ELE'],MV:['ELE'],PL:['PLU','MECH'],FF:['FFI','MECH'],FL:['FLS'],FP:['FLS'],LC:['ELV'],BS:['BMS'],IN:['BMS'],RD:['CVL'],CV:['CVL','EWK'],GR:['CVL'],DU:['DUT','DRT'],WU:['WUT'],WS:['WUT','MECH'],GS:['GEO'],LS:['LAND','LAN'],MR:['MAR'],SW:['SIGN','ARCH']};
 export const SHARED_CODES=['BM','GEXXX','GE','GB','CS','SOWXX'];
 // Chilled water is mechanical only when it serves a building asset (owner). For External Works and Subsea, which are not
 // buildings, it is a utility and belongs on the WUT tab.
@@ -100,7 +100,7 @@ export function buildDeliveryMonitor({midp,tracker,scope}={},asOf=today()){
   if(candidates.length!==1){if(candidates.length>1)ambiguousTracker++;continue;}
   const id=candidates[0].id;if(!byId.has(id))byId.set(id,[]);byId.get(id).push(t);
  }
- const rows=entries.map(e=>{const asset=assetMap.get(e.scopeId),region=asset?.zone||(/^(Island|Mainland)-/.exec(e.scopeId||'')?.[1])||({'102':'Island','121':'Mainland'}[e.actualParcel])||'Region not confirmed';
+ const rows=withDisciplineRules({entries}).entries.map(e=>{const asset=assetMap.get(e.scopeId),region=asset?.zone||(/^(Island|Mainland)-/.exec(e.scopeId||'')?.[1])||({'102':'Island','121':'Mainland'}[e.actualParcel])||'Region not confirmed';
   const check=disciplineCodeCheck(e),moved=chilledWaterElsewhere(e);
   return {...e,...(moved?{discipline:'MECH',listedTab:e.discipline}:{}),codeCheck:check.result,codeNote:moved?'Chilled water counted as MECH; listed on the '+e.discipline+' tab of the TIDP':check.note,actualOriginator:e.actualOriginator||'Not assigned',category:deliverableCategory(e),stage:deliverableStage(e),contractual:contractualStage(e.scopeId,deliverableStage(e)),region,assetLabel:deliveryAssetCodes(e.scopeId,asset)+' · '+(e.scopeName||asset?.name||''),...deliveryState(e,byId.get(e.id)||[],tracker?.columns||[],asOf)};
  });
@@ -133,7 +133,7 @@ export const VENDOR_ASSETS={'Island-ST1':'STP','Island-DC1':'DCP','Island-SG1':'
 const VENDOR_ASSET_STAGES=['32','42'];
 // Discipline used for this rule and for the ranking: the TIDP tab, which is the reference.
 // Infrastructure is reported as one group (owner rule, 1 Dec 2026): wet utilities, dry utilities, roads and civil, excavation.
-export const INFRA_DISCIPLINES=['WUT','DRT','CVL','EWK'];
+export const INFRA_DISCIPLINES=['WUT','DUT','CVL','EWK'];
 export function progressDiscipline(r){const d=deliveryValue(r,'discipline');return INFRA_DISCIPLINES.includes(d)?'Infra':d;}
 // Everything the progress and vendor-dependent view shows, per parcel, so the dashboard panel and the Excel page agree.
 // "Excluding vendor-dependent" removes those deliverables from the parcel and measures progress on what remains.

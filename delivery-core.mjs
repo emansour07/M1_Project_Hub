@@ -20,3 +20,9 @@ export function deliverableFacets(rows,filters={}){
 export function deliverableFacetCounts(rows,filters={}){
  return Object.fromEntries(Object.entries(FACET_FIELDS).map(([key,values])=>{const counts=new Map();for(const r of filterDeliverables(rows,{...filters,[key]:[]}))for(const v of new Set(values(r).filter(Boolean)))counts.set(v,(counts.get(v)||0)+1);return [key,counts];}));
 }
+// Utilities rule (owner, 1 Dec 2026): wet utilities are WUT and dry utilities are DUT. TIDPs list dry utilities on a tab
+// named DRT; the dashboard shows it as DUT and leaves the TIDPs as they are.
+export const DISCIPLINE_NAMES={DRT:'DUT'};
+export const disciplineName=value=>DISCIPLINE_NAMES[value]||value;
+export const tidpDisciplineName=value=>Object.keys(DISCIPLINE_NAMES).find(k=>DISCIPLINE_NAMES[k]===value)||value;
+export function withDisciplineRules(midp){return midp?.entries?{...midp,entries:midp.entries.map(e=>DISCIPLINE_NAMES[e.discipline]?{...e,discipline:DISCIPLINE_NAMES[e.discipline]}:e)}:midp;}

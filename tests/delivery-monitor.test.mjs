@@ -5,6 +5,7 @@ import {unzipSync,strFromU8} from 'fflate';
 import {deliveryState,buildDeliveryMonitor,deliveryCounts,filterDeliveryMonitor,deliveryGroups,progressExportPlan,deliveryPath,deliveryValue,incomingStage,contractualStage,deliveryRates,deliveryAssetCodes} from '../delivery-monitor-core.mjs';
 import {createDeliveryPpt} from '../delivery-monitor-ppt.mjs';
 import {createDeliveryWorkbook,EXPORT_SECTIONS,EXPORT_SPLITS} from '../delivery-monitor-xlsx.mjs';
+import {withDisciplineRules,disciplineName,tidpDisciplineName} from '../delivery-core.mjs';
 import {chilledWaterElsewhere,disciplineCodeCheck,DISCIPLINE_CODES,SHARED_CODES,deliveryHighlights,deliveryProgressPage,INFRA_DISCIPLINES,vendorGroup,progressDiscipline,VENDOR_DISCIPLINES,VENDOR_ASSETS} from '../delivery-monitor-core.mjs';
 import {read as readBook,utils as bookUtils} from 'xlsx';
 import {zipSync,strToU8} from 'fflate';
@@ -204,7 +205,7 @@ test('highest progress ranks disciplines on the other deliverables and reports v
  for(const [discipline,scopeId,stage,expected] of [['ARCH','Island-A33','05','discipline'],['FLS','Island-A33','05','discipline'],['ARCH','Island-A33','42',null],['STR','Island-A33','05',null],['STR','Island-ST1','42','STP'],['CVL','Island-DC1','32','DCP'],['ELE','Island-SG1','42','Switchgear'],['STR','Mainland-SG2','32','Switchgear'],['CVL','Mainland-SWR','42','SWRO'],['STR','Island-ST1','05',null],['STR','Island-ST1','22',null],['ELE','Island-ST1','05','discipline'],['CVL','Mainland-SIO','42',null]])assert.equal(vendorGroup({discipline,scopeId,stage}),expected,[discipline,scopeId,stage].join(' '));
  // The TIDP tab is the reference: a chilled-water code on a civil tab stays civil, and only its number code is flagged.
  const chilled=stage=>({...make(90,'CVL','outstanding','Island-G01',stage),name:'M1-102-SAP-G01-'+stage+'-CW601-DWG-XX-000001-R00'});
- assert.equal(progressDiscipline(chilled('42')),'Infra');for(const d of ['CVL','WUT','DRT','EWK'])assert.equal(progressDiscipline({discipline:d,name:'M1-102-SAP-G01-42-CV601-DWG-XX-000001-R00'}),'Infra',d+' is reported inside Infra');assert.equal(progressDiscipline({discipline:'STR',name:'M1-102-SAP-G01-42-ST201-DWG-XX-000001-R00'}),'STR');assert.deepEqual(INFRA_DISCIPLINES,['WUT','DRT','CVL','EWK']);assert.equal(vendorGroup(chilled('05')),null);assert.equal(vendorGroup(chilled('42')),null);assert.equal(disciplineCodeCheck(chilled('42')).result,'wrong');
+ assert.equal(progressDiscipline(chilled('42')),'Infra');for(const d of ['CVL','WUT','DUT','EWK'])assert.equal(progressDiscipline({discipline:d,name:'M1-102-SAP-G01-42-CV601-DWG-XX-000001-R00'}),'Infra',d+' is reported inside Infra');assert.equal(progressDiscipline({discipline:'STR',name:'M1-102-SAP-G01-42-ST201-DWG-XX-000001-R00'}),'STR');assert.deepEqual(INFRA_DISCIPLINES,['WUT','DUT','CVL','EWK']);assert.equal(vendorGroup(chilled('05')),null);assert.equal(vendorGroup(chilled('42')),null);assert.equal(disciplineCodeCheck(chilled('42')).result,'wrong');
  assert.deepEqual(deliveryHighlights([chilled('42'),make(91,'CVL','submitted')]).ranked.map(g=>[g.label,g.counts.total]),[['Infra',2]]);
  const top=deliveryHighlights(rows);assert.equal(top.openCounts.total,6);assert.deepEqual(top.ranked.map(g=>[g.label,g.rate.completed,g.rate.completion]),[['Infra',2,2/3],['STR',1,.5],['GEO',0,0]]);
  assert.deepEqual(top.vendor.map(g=>g.label),['ARCH','MECH']);assert.equal(top.vendorCounts.total,2);assert.deepEqual(top.vendorParts,{discipline:2});
@@ -264,5 +265,12 @@ test('discipline code check: the TIDP tab is the reference and only the code in 
  // Building chilled water listed elsewhere counts as MECH, keeps its listed tab and stays highlighted.
  assert.equal(report.rows[0].listedTab,'CVL');assert.equal(report.rows[0].sheet,'CVL');assert.equal(report.rows[0].codeNote,'Chilled water counted as MECH; listed on the CVL tab of the TIDP');assert.equal(report.rows[1].listedTab,undefined);
  assert.deepEqual(filterDeliveryMonitor(report.rows,{codeWrong:['yes']}).map(r=>r.id),[1]);assert.equal(filterDeliveryMonitor(report.rows,{codeWrong:['yes'],discipline:['CVL']}).length,0);assert.equal(filterDeliveryMonitor(report.rows,{}).length,3);
+});
+test('utilities rule: dry utilities show as DUT like wet utilities as WUT, while the TIDP tab keeps its name',()=>{
+ const item={id:1,name:'M1-121-SAP-XXX-05-DU631-DWG-XX-000001-R00',scopeId:'Mainland-EW-UTL',discipline:'DRT',sheet:'DRT',category:'Drawings'},midp={source:{checkedAt:1},entries:[item,{...item,id:2,discipline:'WUT',sheet:'WUT',name:'M1-121-SAP-XXX-05-WU601-DWG-XX-000001-R00'}]};
+ assert.deepEqual(withDisciplineRules(midp).entries.map(e=>[e.discipline,e.sheet]),[['DUT','DRT'],['WUT','WUT']]);assert.equal(midp.entries[0].discipline,'DRT','the source data is not changed');assert.deepEqual(withDisciplineRules(withDisciplineRules(midp)),withDisciplineRules(midp));
+ const report=buildDeliveryMonitor({midp,tracker:{rows:[]},scope},asOf);assert.deepEqual(report.rows.map(r=>[r.discipline,r.codeCheck]),[['DUT','ok'],['WUT','ok']]);
+ assert.equal(filterDeliveryMonitor(report.rows,{discipline:['DUT']}).length,1);assert.equal(filterDeliveryMonitor(report.rows,{discipline:['DRT']}).length,0);
+ assert.equal(disciplineName('DRT'),'DUT');assert.equal(tidpDisciplineName('DUT'),'DRT');assert.equal(tidpDisciplineName('STR'),'STR');assert.equal(withDisciplineRules(undefined),undefined);
 });
 
