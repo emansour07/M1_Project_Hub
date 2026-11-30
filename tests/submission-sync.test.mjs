@@ -109,3 +109,18 @@ test('legacy owner CSV remains protected and neutralises formula cells',async()=
  assert.match(lines[1],/^"'=HYPERLINK\(""x""\)","A ""quoted"" title","2026-11-11","2","R00","Rejected","Not in the MIDP"/);assert.match(lines[1],/"4","log.xlsx","2026-11-25"$/);
  const {db,env}=environment();try{const request=new Request('https://api.example/api/submissions/unmapped'),denied=await submissionsRoute({env},request,false);assert.equal(denied.status,403);}finally{db.close();}
 });
+
+test('viewer Refresh bypasses six-hour delay and coalesces repeated clicks',async()=>{
+ const {refreshSubmissionLogs}=await import('../submission-sync.mjs');const {db,env}=environment();try{
+  let reads=0,version='v1';const store=new SubmissionStore(env.SQL);
+  const services={entries,scope:[],store,list:async()=>{reads++;return files(version);},download:async(_env,id)=>({bytes:book(report(['1','CLOSED','2026-11-10',name+'.rvt','Approved'])),source:{name:id==='arx'?'M1-ARX-SAP-Review_Report.xlsx':'M1-SAP-MAC-Review_Report.xlsx',versionId:version,updatedAt:'2026-11-20T10:00:00Z'}})};
+  await syncSubmissionLogs(env,false,services);assert.equal(reads,1);
+  assert.equal((await syncSubmissionLogs(env,false,services)).skipped,true);
+  version='v2';await refreshSubmissionLogs(env,services);assert.equal(reads,2);assert.equal(store.list()[0].revision,2);
+  assert.equal((await refreshSubmissionLogs(env,services)).updating,true);assert.equal(reads,2);
+  const base='https://api.example/api/submissions/refresh';env.FRONTEND_ORIGIN='https://emansour07.github.io';
+  assert.equal((await submissionsRoute({env},new Request(base,{method:'POST',headers:{Origin:env.FRONTEND_ORIGIN}}),false)).status,200);
+  assert.equal((await submissionsRoute({env},new Request(base,{method:'POST',headers:{Origin:'https://wrong.example'}}),false)).status,403);
+  assert.equal((await submissionsRoute({env},new Request(base),false)).status,405);
+ }finally{db.close();}
+});

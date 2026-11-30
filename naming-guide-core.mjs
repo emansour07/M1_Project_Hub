@@ -1,0 +1,18 @@
+import {namingReference as ref} from './naming-reference-data.mjs';
+export const filenameFields=[
+ {key:'project',label:'Project',sample:'M1',note:'M1 is the project code.',values:[{code:'M1',description:'M1 Project'}]},
+ {key:'parcel',label:'Parcel',sample:'102',note:'Use the numeric parcel: 102 for Island; 121 for Mainland. FXX is not the parcel code for this guide.',group:0},
+ {key:'originator',label:'Originator',sample:'SAP',note:'The document originator code. This is separate from the delivery company assigned in the dashboard.',group:1},
+ {key:'asset',label:'Asset',sample:'USA',note:'Use the asset code for the correct parcel. The R00 / R01 comparison below records the agreed changes; a dash means no code was listed.',asset:true},
+ {key:'stage',label:'Design stage',sample:'05',note:'RIBA 2 = 22; RIBA 3 = 32; RIBA 4 = 42; RIBA 5 = 05. The picklist also contains intermediate and handover stages.',group:2},
+ {key:'package',label:'Package / discipline',sample:'BM012',note:'Select the package / discipline / subdiscipline code for the document content.',group:3},
+ {key:'type',label:'Document type',sample:'BNM',note:'This code describes the document. It is separate from the file extension: DWG means 2D Drawing; BNM means BIM Native Model (Live).',group:4},
+ {key:'level',label:'Level',sample:'XX',note:'Select the applicable level. XX means Not Applicable; ZZ means Multiple Levels.',group:5},
+ {key:'number',label:'Document number',sample:'900001',note:'A six-digit document number, as used in the TIDP. Keep leading zeros; each deliverable needs its own number.',values:[]},
+ {key:'revision',label:'Revision',sample:'R00',note:'Revision follows the document number, for example R00 or R01. Keep the actual revision shown in the source; it is not the ACC version number.',values:[]},
+ {key:'extension',label:'File extension',sample:'.rvt',note:'The saved file format follows a dot, for example .rvt, .dwg, .pdf, .nwc, .ifc or .dwfx. It is not another hyphen-separated code.',values:[]}
+];
+export function comparisonChange(row){return row.r00==='-'?(row.r01==='-'?'Missing in both':'Added in R01'):row.r00===row.r01?'Unchanged':'Changed';}
+export function comparisonRows(entries=[]){return ref.assets.map(a=>({...a,region:a.id.split('-')[0],parcel:a.id.startsWith('Island-')?'102':a.id.startsWith('Mainland-')?'121':'Unconfirmed',change:comparisonChange(a),quantity:entries.filter(e=>a.id==='Subsea-SS1SS2'?['Subsea-SS1','Subsea-SS2'].includes(e.scopeId):e.scopeId===a.id).length}));}
+export function fieldValues(field){if(field.asset)return ref.assets.filter(a=>a.r01!=='-').flatMap(a=>a.r01.split(' / ').map(code=>({code:code.split(' ')[0],description:(a.id.startsWith('Island-')?'102 · Island':a.id.startsWith('Mainland-')?'121 · Mainland':'Subsea')+' · '+a.name})));return field.group!=null?ref.groups[field.group].values:field.values;}
+export {ref};

@@ -53,3 +53,12 @@ export async function syncSubmissionLogs(env,force=false,services={}){
  }catch(e){console.error('Submission log check failed',e.message);state.checkedAt=now-INTERVAL+900000;state.reader=READER;state.error='The ACC submission log folder could not be checked.';}
  state.leaseUntil=0;await write(env,state);return {updating:false,...await submissionSyncStatus(env)};
 }
+
+// A dashboard click bypasses the scheduled six-hour interval. Concurrent clicks share one read.
+export async function refreshSubmissionLogs(env,services={}){
+ const key='m1/submission-logs/manual-refresh',now=Date.now(),previous=await(await env.BUCKET.get(key))?.json();
+ if(previous?.until>now)return {updating:true};
+ await env.BUCKET.put(key,JSON.stringify({until:now+15000}));
+ const result=await syncSubmissionLogs(env,true,services);
+ return {...result,partialFailure:!!result.error||(result.logs||[]).some(l=>!!l.error)};
+}

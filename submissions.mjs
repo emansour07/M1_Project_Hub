@@ -3,7 +3,7 @@ import {validateLog,matchLog,attachLogs,attachInternal,STAGES,searchSubmissionEn
 import {workbookTables} from './assurance.mjs';
 import {getScope} from './scope.mjs';
 import {midpSnapshot} from './workbooks.mjs';
-import {syncSubmissionLogs,submissionSyncStatus} from './submission-sync.mjs';
+import {syncSubmissionLogs,submissionSyncStatus,refreshSubmissionLogs} from './submission-sync.mjs';
 const json=(d,status=200)=>new Response(JSON.stringify(d),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
 export class SubmissionStore{
  constructor(sql){this.sql=sql;sql.exec('CREATE TABLE IF NOT EXISTS submission_logs (stage TEXT PRIMARY KEY, body TEXT NOT NULL, revision INTEGER NOT NULL)');}
@@ -25,6 +25,11 @@ export async function submissionsRoute(app,request,owner){
  const url=new URL(request.url),path=url.pathname,env=app.env;
  if(path==='/admin/submissions'&&request.method==='GET')return owner?new Response(app.templates.submissionsHtml,{headers:{'Content-Type':'text/html;charset=utf-8'}}):new Response(null,{status:303,headers:{Location:'/admin/login'}});
  if(!path.startsWith('/api/submissions/'))return null;
+ if(path==='/api/submissions/refresh'){
+  if(request.method!=='POST')return json({error:'Method not allowed.'},405);
+  if(![url.origin,env.FRONTEND_ORIGIN].includes(request.headers.get('Origin')))return json({error:'Request not accepted.'},403);
+  return json(await refreshSubmissionLogs(env));
+ }
  if(!owner)return json({error:'Owner access required.'},403);
  if(request.method!=='GET'&&request.headers.get('Origin')!==url.origin)return json({error:'Request not accepted.'},403);
  try{
