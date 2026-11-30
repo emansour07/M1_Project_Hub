@@ -88,6 +88,9 @@ export function disciplineCodeCheck(r){
  const result=!code?'none':SHARED_CODES.includes(code)?'shared':!belongs?'unknown':belongs.includes(tab)?'ok':'wrong';
  return {code,result,belongs:belongs||[],note:result==='wrong'?'Number carries '+code+' ('+belongs.join(' / ')+') but sits on the '+tab+' tab':''};
 }
+// One owner exception to the tab: chilled water of a building asset counts as mechanical wherever it is listed. The TIDP
+// is not changed; the row keeps the tab it is listed on so it can be highlighted.
+export function chilledWaterElsewhere(r){return /^CW\d/.test(String(r.name||'').split('-')[5]||'')&&r.discipline!=='MECH'&&!NOT_A_BUILDING.test(r.scopeId||'');}
 export function buildDeliveryMonitor({midp,tracker,scope}={},asOf=today()){
  const assets=scope?.rows||[],assetMap=new Map(assets.map(a=>[a.id,a]));
  const entries=(midp?.entries||[]).filter(e=>e.scopeId!=='Island-A51'&&e.scopeAsset!=='A51');
@@ -98,8 +101,8 @@ export function buildDeliveryMonitor({midp,tracker,scope}={},asOf=today()){
   const id=candidates[0].id;if(!byId.has(id))byId.set(id,[]);byId.get(id).push(t);
  }
  const rows=entries.map(e=>{const asset=assetMap.get(e.scopeId),region=asset?.zone||(/^(Island|Mainland)-/.exec(e.scopeId||'')?.[1])||({'102':'Island','121':'Mainland'}[e.actualParcel])||'Region not confirmed';
-  const check=disciplineCodeCheck(e);
-  return {...e,codeCheck:check.result,codeNote:check.note,actualOriginator:e.actualOriginator||'Not assigned',category:deliverableCategory(e),stage:deliverableStage(e),contractual:contractualStage(e.scopeId,deliverableStage(e)),region,assetLabel:deliveryAssetCodes(e.scopeId,asset)+' · '+(e.scopeName||asset?.name||''),...deliveryState(e,byId.get(e.id)||[],tracker?.columns||[],asOf)};
+  const check=disciplineCodeCheck(e),moved=chilledWaterElsewhere(e);
+  return {...e,...(moved?{discipline:'MECH',listedTab:e.discipline}:{}),codeCheck:check.result,codeNote:moved?'Chilled water counted as MECH; listed on the '+e.discipline+' tab of the TIDP':check.note,actualOriginator:e.actualOriginator||'Not assigned',category:deliverableCategory(e),stage:deliverableStage(e),contractual:contractualStage(e.scopeId,deliverableStage(e)),region,assetLabel:deliveryAssetCodes(e.scopeId,asset)+' · '+(e.scopeName||asset?.name||''),...deliveryState(e,byId.get(e.id)||[],tracker?.columns||[],asOf)};
  });
  return {rows,asOf,loaded:!!midp?.source,trackerLoaded:!!tracker?.source,ambiguousTracker,sources:{midp:midp?.source?.checkedAt||null,tracker:tracker?.source?.checkedAt||null,logs:midp?.submissionLogs||[],sync:midp?.submissionSync||null}};
 }

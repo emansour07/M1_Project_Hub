@@ -5,7 +5,7 @@ import {unzipSync,strFromU8} from 'fflate';
 import {deliveryState,buildDeliveryMonitor,deliveryCounts,filterDeliveryMonitor,deliveryGroups,progressExportPlan,deliveryPath,deliveryValue,incomingStage,contractualStage,deliveryRates,deliveryAssetCodes} from '../delivery-monitor-core.mjs';
 import {createDeliveryPpt} from '../delivery-monitor-ppt.mjs';
 import {createDeliveryWorkbook,EXPORT_SECTIONS,EXPORT_SPLITS} from '../delivery-monitor-xlsx.mjs';
-import {disciplineCodeCheck,DISCIPLINE_CODES,SHARED_CODES,deliveryHighlights,deliveryProgressPage,INFRA_DISCIPLINES,vendorGroup,progressDiscipline,VENDOR_DISCIPLINES,VENDOR_ASSETS} from '../delivery-monitor-core.mjs';
+import {chilledWaterElsewhere,disciplineCodeCheck,DISCIPLINE_CODES,SHARED_CODES,deliveryHighlights,deliveryProgressPage,INFRA_DISCIPLINES,vendorGroup,progressDiscipline,VENDOR_DISCIPLINES,VENDOR_ASSETS} from '../delivery-monitor-core.mjs';
 import {read as readBook,utils as bookUtils} from 'xlsx';
 import {zipSync,strToU8} from 'fflate';
 const name='M1-102-SAP-US1-05-BM010-BNM-XX-900001-R00',entry=(id='one')=>({id,name,scopeId:'Island-A33',scopeAsset:'US1',scopeName:'Accommodation',discipline:'ARCH',category:'Models',plannedDate:'2026-12-01'}),asOf='2026-11-28';
@@ -246,6 +246,7 @@ test('discipline code check: the TIDP tab is the reference and only the code in 
  const check=(discipline,code)=>disciplineCodeCheck({discipline,name:'M1-102-SAP-G01-42-'+code+'-DWG-XX-000001-R00',description:'ANY TITLE ABOUT HVAC'});
  assert.deepEqual(check('CVL','CW601'),{code:'CW',result:'wrong',belongs:['MECH'],note:'Number carries CW (MECH) but sits on the CVL tab'});
  assert.equal(check('MECH','CW601').result,'ok');
+ assert.equal(chilledWaterElsewhere({discipline:'CVL',scopeId:'Island-G01',name:'M1-102-SAP-G01-42-CW601-DWG-XX-000001-R00'}),true);assert.equal(chilledWaterElsewhere({discipline:'WUT',scopeId:'Island-EW-UTL',name:'M1-102-SAP-XXX-42-CW602-DWG-XX-000001-R00'}),false);
  // FF, PL, CW and WS are mechanical sub-disciplines; FF, PL and WS stay correct on their own tabs too.
  for(const [tab,code] of [['MECH','FF344'],['MECH','PL321'],['MECH','WS604'],['FFI','FF344'],['PLU','PL321'],['WUT','WS604']])assert.equal(check(tab,code).result,'ok',tab+' '+code);assert.equal(check('CVL','WS604').result,'wrong');
  // Chilled water outside a building asset is a utility, not mechanical.
@@ -259,7 +260,9 @@ test('discipline code check: the TIDP tab is the reference and only the code in 
  // The dashboard rows carry the result, the discipline stays the tab, and the filter keeps only wrong codes.
  const item=(id,discipline,code)=>({id,name:'M1-102-SAP-US1-05-'+code+'-DWG-XX-00000'+id+'-R00',scopeId:'Island-A33',scopeAsset:'US1',scopeName:'Accommodation',discipline,sheet:discipline,category:'Drawings'});
  const report=buildDeliveryMonitor({midp:{source:{checkedAt:1},entries:[item(1,'CVL','CW601'),item(2,'MECH','CW603'),item(3,'ARCH','BM010')]},tracker:{rows:[]},scope},asOf);
- assert.deepEqual(report.rows.map(r=>[r.discipline,r.codeCheck]),[['CVL','wrong'],['MECH','ok'],['ARCH','shared']]);assert.equal(report.rows[0].codeNote,'Number carries CW (MECH) but sits on the CVL tab');
- assert.deepEqual(filterDeliveryMonitor(report.rows,{codeWrong:['yes']}).map(r=>r.id),[1]);assert.equal(filterDeliveryMonitor(report.rows,{codeWrong:['yes'],discipline:['MECH']}).length,0);assert.equal(filterDeliveryMonitor(report.rows,{}).length,3);
+ assert.deepEqual(report.rows.map(r=>[r.discipline,r.codeCheck]),[['MECH','wrong'],['MECH','ok'],['ARCH','shared']]);
+ // Building chilled water listed elsewhere counts as MECH, keeps its listed tab and stays highlighted.
+ assert.equal(report.rows[0].listedTab,'CVL');assert.equal(report.rows[0].sheet,'CVL');assert.equal(report.rows[0].codeNote,'Chilled water counted as MECH; listed on the CVL tab of the TIDP');assert.equal(report.rows[1].listedTab,undefined);
+ assert.deepEqual(filterDeliveryMonitor(report.rows,{codeWrong:['yes']}).map(r=>r.id),[1]);assert.equal(filterDeliveryMonitor(report.rows,{codeWrong:['yes'],discipline:['CVL']}).length,0);assert.equal(filterDeliveryMonitor(report.rows,{}).length,3);
 });
 
