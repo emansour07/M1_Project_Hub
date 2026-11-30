@@ -113,7 +113,18 @@ export const VENDOR_ASSETS={'Island-ST1':'STP','Island-DC1':'DCP','Island-SG1':'
 const VENDOR_ASSET_STAGES=['32','42'];
 // Discipline used for this rule and for the ranking. The TIDP sheet decides, with one owner correction (1 Dec 2026):
 // package code CW is chilled water, which is mechanical even where a TIDP lists it on another sheet.
-export function progressDiscipline(r){return /^CW\d/i.test(String(r.name||'').split('-')[5]||'')?'MECH':deliveryValue(r,'discipline');}
+// Infrastructure is reported as one group (owner rule, 1 Dec 2026): wet utilities, dry utilities, roads and civil, excavation.
+export const INFRA_DISCIPLINES=['WUT','DRT','CVL','EWK'];
+export function progressDiscipline(r){if(/^CW\d/i.test(String(r.name||'').split('-')[5]||''))return 'MECH';const d=deliveryValue(r,'discipline');return INFRA_DISCIPLINES.includes(d)?'Infra':d;}
+// Everything the progress and vendor-dependent view shows, per parcel, so the dashboard panel and the Excel page agree.
+// "Excluding vendor-dependent" removes those deliverables from the parcel and measures progress on what remains.
+export function deliveryProgressPage(rows,regions=['Island','Mainland']){
+ const share=(n,total)=>total?n/total:0,line=(label,counts,total)=>{const rate=deliveryRates(counts);return {label,counts,total:counts.total,submitted:rate.completed,left:counts.total-rate.completed,completion:rate.completion,share:share(counts.total,total)};};
+ const parcels=regions.map(name=>({name,rows:rows.filter(r=>r.region===name)})).filter(p=>p.rows.length).map(p=>{const all=deliveryCounts(p.rows),top=deliveryHighlights(p.rows);
+  return {name:p.name,all:line('All disciplines',all,all.total),remaining:top.vendorCounts.total&&top.openCounts.total?line('Excluding vendor-dependent',top.openCounts,all.total):null,leaders:top.ranked.slice(0,5).map((g,i)=>line((i+1)+'.  '+g.label,g.counts,all.total)),
+   vendor:top.vendorCounts.total?{...line('Vendor-dependent deliverables',top.vendorCounts,all.total),rest:all.total-top.vendorCounts.total,parts:Object.entries(top.vendorParts).sort(([a],[b])=>(b==='discipline')-(a==='discipline')||a.localeCompare(b)).map(([k,n])=>({label:k==='discipline'?'RIBA 5 ARCH, MEP, FLS, BMS':'RIBA 3 and 4 '+k,total:n}))}:null};});
+ return {parcels,other:rows.length-parcels.reduce((n,p)=>n+p.all.total,0)};
+}
 // Which part of the rule a deliverable falls under: 'discipline', the asset's short name, or null when it is not vendor-dependent.
 export function vendorGroup(r){return r.stage==='05'&&VENDOR_DISCIPLINES.includes(progressDiscipline(r))?'discipline':VENDOR_ASSET_STAGES.includes(r.stage)&&VENDOR_ASSETS[r.scopeId]||null;}
 export const vendorDependent=r=>!!vendorGroup(r);
