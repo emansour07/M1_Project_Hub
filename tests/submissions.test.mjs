@@ -77,3 +77,16 @@ test('dashboard exposes ARX-SAPAC gap details without adding deliverables or lea
  assert.equal(corrected.submissionGaps.rows.length,0);
  assert.equal(corrected.entries.find(r=>r.id==='fixed').submissions.arxSapac.date,'2026-11-22');
 });
+
+test('confirmed external-works code updates retain full historical identities and reject ambiguity',()=>{
+ const rows=[{id:'u',scopeId:'Mainland-EW-UTL',name:'M1-121-SAP-ESU-05-WU630-DWG-XX-000001'},{id:'r',scopeId:'Mainland-EW-ROD',name:'M1-121-SAP-ERF-05-RD605-DWG-XX-000001'}];
+ const log={rows:[{name:'M1-FXX-ARX-XXX-05-WU630-PDF-XX-000001-R00.pdf',date:'2026-11-01'}]};
+ assert.equal(matchLog(rows,log).matched,1);assert.ok(matchLog(rows,log).byId.u);
+ for(const name of ['M1-102-SAP-XXX-05-WU630-DWG-XX-000001','M1-121-SAP-XXX-42-WU630-DWG-XX-000001','M1-121-SAP-XXX-05-WU630-DWG-XX-700001'])assert.equal(matchLog(rows,{rows:[{name}]}).matched,0);
+ const collision={id:'other',scopeId:'Mainland-EW-UTL',name:'M1-121-SAP-ESU-05-WU630-DWG-XX-000001'};
+ assert.equal(matchLog([...rows,collision],log).ambiguous.length,1);
+});
+test('combined binders are omitted from unmatched entries without hiding numbered drawings or schedules',()=>{
+ const names=['00-MAINLAND STORMWATER PDF BINDER.pdf','PW-BIND.pdf','MAINLAND_ROADS_BINDER.pdf','BAR BENDING SCHEDULE IWT.xlsx','CRS IWT.xlsx','M1-121-SAP-ESU-05-WU630-DWG-XX-999999_Binder.pdf'];
+ const m=matchLog([],{rows:names.map(name=>({name}))});assert.deepEqual(m.unmatched.map(r=>r.name),names.slice(3));
+});

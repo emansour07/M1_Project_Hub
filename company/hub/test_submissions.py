@@ -80,3 +80,15 @@ class SubmissionTests(TestCase):
         self.assertNotIn('mappings',result['submissionGaps'])
         updated=attach({'entries':self.entries+[dict(id='corrected',name='UNMATCHED-001')]})
         self.assertEqual(updated['submissionGaps']['rows'],[])
+
+class HistoricalExternalWorksTests(TestCase):
+    def test_confirmed_legacy_numbers_and_binders(self):
+        e={'id':'utility','scopeId':'Mainland-EW-UTL','name':'M1-121-SAP-ESU-05-WU630-DWG-XX-000001'}
+        r={'rows':[{'name':'M1-FXX-ARX-XXX-05-WU630-PDF-XX-000001-R00.pdf','date':'2026-11-01'},{'name':'PW-BIND.pdf'},{'name':'BAR BENDING SCHEDULE.xlsx'}]}
+        result=match([e],r)
+        self.assertEqual(result['matched'],1)
+        self.assertEqual([x['name'] for x in result['unmatched']],['BAR BENDING SCHEDULE.xlsx'])
+    def test_roads_and_grading_keep_their_original_distinct_codes(self):
+        entries=[{'id':'road','scopeId':'Mainland-EW-ROD','name':'M1-121-SAP-ERF-05-CV601-DWG-XX-000001'},{'id':'grading','scopeId':'Mainland-EW-GRD','name':'M1-121-SAP-ESC-05-CV601-DWG-XX-000001'}]
+        result=match(entries,{'rows':[{'name':'M1-121-SAP-XXX-05-CV601-DWG-XX-000001.pdf'}]})
+        self.assertEqual(list(result['byId']),['road'])

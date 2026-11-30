@@ -32,6 +32,9 @@ def key(v):
     ns=numbers(v)
     return ns[0] if len(ns)==1 else re.sub(r'[-_]R\d{1,3}$','',re.sub(r'\.(PDF|RVT|IFC|NWC|NWD|DWFX|DWG|DXF|DGN|DOCX?|XLSX?)$','',re.split(r'[/\\]',text(v))[-1].upper()))
 
+def is_bound_package(value):
+    return not numbers(value) and bool(re.search(r'(?:^|[\s_-])BIND(?:ER|ERS|ING|INGS)?(?:[\s_.-]|$)',re.split(r'[/\\]',text(value))[-1],re.I))
+
 def mappings(value=None):
     value=[] if value is None else value
     if not isinstance(value,list) or len(value)>2000:raise ValueError('Use at most 2,000 saved document matches.')
@@ -60,11 +63,24 @@ def identity_keys(v,scope):
 
 def resolver(entries,scope):
     scope=confirmed_scope(scope)
-    exact={};aliases={};loose={}
+    exact={};aliases={};loose={};legacy={}
     def add(index,k,e):
         values=index.setdefault(k,[])
         if not any(c['id']==e['id'] for c in values):values.append(e)
+    prior_codes={'Mainland-EW-UTL':['XXX'],'Mainland-EW-ROD':['XXX'],'Mainland-EW-LAN':['XXX']}
+    def legacy_codes(e,k):
+        return {'BM001':['ROD'],'RD608':['XXX'],'CV601':['YYY'],'GR602':['YYY'],'GR603':['YYY'],'GEXXX':['YYY'],'GS902':['YYY']}.get(k.split('-')[5],[]) if e.get('scopeId')=='Mainland-EW-GRD' else prior_codes.get(e.get('scopeId'),[])
+    def literal_key(value):
+        p=value.split('-')
+        if len(p)>6:
+            if p[2]=='ARX':p[2]='SAP'
+            if p[6]=='PDF':p[6]='DWG'
+        return '-'.join(p)
     for e in entries:
+        for k in numbers(e['name']):
+            for code in legacy_codes(e,k):
+                p=k.split('-');p[3]=code;add(legacy,literal_key('-'.join(p)),e)
+                if p[1]=='121':p[1]='FXX';add(legacy,literal_key('-'.join(p)),e)
         for k in numbers(e['name']) or [key(e['name'])]:add(exact,k,e)
         for k in identity_keys(e['name'],scope):
             add(aliases,k,e);p=k.split('-')
@@ -72,7 +88,8 @@ def resolver(entries,scope):
     def resolve(value):
         found={}
         for k in numbers(value) or [key(value)]:
-            candidates=exact.get(k,[]);reason='Document number'
+            historical=legacy.get(literal_key(k),[])
+            candidates=exact.get(k,[])+historical;reason='Previous TIDP asset code' if historical else 'Document number'
             if not candidates:
                 canonical=identity_keys(k,scope);candidates=[e for x in canonical for e in aliases.get(x,[])];reason='Known code aliases'
                 if not candidates and len(k.split('-'))>1 and k.split('-')[1]=='FXX':
@@ -120,6 +137,7 @@ def validate(data):
 def match(entries,report,scope=None,include_suggestions=False):
     scope=confirmed_scope(scope or []);resolve=resolver(entries,scope);rules={key(r['source']):r for r in report.get('mappings',[])};groups={};unmatched=[];ambiguous=[]
     for r in report.get('rows',[]):
+        if is_bound_package(r['name']):continue
         override=rules.get(key(r['name']))
         if not override:
             keys=set(identity_keys(r['name'],scope));targets={json.dumps(rule,sort_keys=True) for source,rule in rules.items() if keys.intersection(identity_keys(source,scope))}
