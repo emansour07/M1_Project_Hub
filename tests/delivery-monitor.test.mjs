@@ -4,6 +4,9 @@ import PptxGenJS from 'pptxgenjs';
 import {unzipSync,strFromU8} from 'fflate';
 import {deliveryState,buildDeliveryMonitor,deliveryCounts,filterDeliveryMonitor,deliveryGroups,progressExportPlan,deliveryPath,deliveryValue,incomingStage,contractualStage,deliveryRates} from '../delivery-monitor-core.mjs';
 import {createDeliveryPpt} from '../delivery-monitor-ppt.mjs';
+import {createDeliveryWorkbook,EXPORT_SECTIONS} from '../delivery-monitor-xlsx.mjs';
+import {read as readBook,utils as bookUtils} from 'xlsx';
+import {zipSync,strToU8} from 'fflate';
 const name='M1-102-SAP-US1-05-BM010-BNM-XX-900001-R00',entry=(id='one')=>({id,name,scopeId:'Island-A33',scopeAsset:'US1',scopeName:'Accommodation',discipline:'ARCH',category:'Models',plannedDate:'2026-12-01'}),asOf='2026-11-28';
 const log=(date,status)=>({date,status,history:[{date,statuses:status?[status]:[],reference:'R1'}]});
 const scope={rows:[{id:'Island-A33',code:'A33',proposed:'US1',zone:'Island',parcel:'102',aliases:['A33','US1','USA']}]};
@@ -153,3 +156,29 @@ test('internal-only filter requires an ACC review and excludes either external s
  const trackerOnly=deliveryState(entry(),[{fields:{deliveryStatus:'Submitted'}}],[],asOf);
  assert.equal(filterDeliveryMonitor([{...entry(),...trackerOnly}],{internalOnly:['yes']}).length,0);
 });
+test('executive Excel export follows the selection and the chosen parts, with editable charts that read the cells',()=>{
+ const make=(id,scopeId,region,discipline,stage,state,contractual)=>({id,name:'DOC-'+id,description:'=cmd',scopeId,assetLabel:scopeId,region,discipline,stage,state,contractual,category:'Drawings'});
+ const rows=[make(1,'Island-A33','Island','ARCH','05','submitted',true),make(2,'Island-A33','Island','STR','05','outstanding',true),make(3,'Mainland-P01','Mainland','STR','42','mace',false),make(4,'Mainland-P01','Mainland','STR','05','approved',true),make(5,'Subsea-SS1','Subsea','MAR','05','returned',false)];
+ const report={asOf,rows:[...rows,make(6,'Island-A36','Island','ARCH','05','outstanding',true)]},pngBytes=new Uint8Array([137,80,78,71]);
+ const open=book=>readBook(zipSync(Object.fromEntries(Object.entries(book.files).map(([n,v])=>[n,typeof v==='string'?strToU8(v):v]))),{type:'array'}),grid=(wb,n)=>bookUtils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:null});
+ const full=createDeliveryWorkbook({rows,report,include:{register:true},context:'Whole project | 5 of 6 project deliverables',logos:{arx:{bytes:pngBytes,width:200,height:100}}}),wb=open(full);
+ assert.deepEqual(full.sheets,['Summary','Disciplines','Assets','RIBA stages','Deliverables']);assert.deepEqual(wb.SheetNames,full.sheets);assert.equal(full.fileName,'M1_Delivery_Status_'+asOf+'.xlsx');
+ const summary=grid(wb,'Summary'),line=label=>summary.find(r=>r[0]===label);
+ assert.deepEqual(line('Submitted to SAPAC').slice(0,3),['Submitted to SAPAC',1,.2]);assert.deepEqual(line('Total').slice(0,3),['Total',5,1]);
+ assert.deepEqual(line('Mainland'),['Mainland',2,0,0,0,1,1,0,1,.5]);assert.deepEqual(line('Subsea'),['Subsea',1,0,0,0,0,0,1,0,0]);
+ const key=summary.findIndex(r=>r[0]==='DELIVERABLES IN THIS SELECTION');assert.deepEqual([summary[key+1][0],summary[key+1][1],summary[key+1][3]],[5,.6,.2]);assert.equal(summary[key+2][0],'of 6 project deliverables');assert.equal(summary[key+3][0],'3 in the contractual scope');
+ assert.ok(summary.some(r=>/not engineering completion percentages/.test(r[0]||'')));assert.ok(summary.some(r=>r[9]==='SAPAC'),'SAPAC is written as text until its logo file is supplied');
+ assert.deepEqual(grid(wb,'Disciplines').filter(r=>['ARCH','MAR','STR','Total'].includes(r[0])).map(r=>[r[0],r[1],r[8]]),[['ARCH',1,1],['MAR',1,0],['STR',3,2/3],['Total',5,.6]]);
+ assert.deepEqual(grid(wb,'Assets').filter(r=>/-/.test(r[0]||'')&&typeof r[1]==='number').map(r=>r[0]),['Island-A33','Mainland-P01','Subsea-SS1']);
+ const list=grid(wb,'Deliverables');assert.equal(list.filter(r=>/^DOC-/.test(r[0]||'')).length,5);assert.equal(list.find(r=>r[0]==='DOC-1')[7],'Submitted to SAPAC');
+ // Charts: overall ring + one per region on the summary, one bar chart per breakdown; each reads the sheet beside it.
+ const charts=Object.keys(full.files).filter(n=>/^xl\/charts\//.test(n));assert.equal(charts.length,7);
+ assert.equal(charts.filter(n=>full.files[n].includes('<c:doughnutChart>')).length,4);assert.equal(charts.filter(n=>full.files[n].includes('percentStacked')).length,3);
+ const ring=full.files['xl/charts/chart1.xml'],at=+Object.keys(wb.Sheets.Summary).find(k=>/^A[0-9]+$/.test(k)&&wb.Sheets.Summary[k].v==='Outstanding').slice(1);assert.ok(ring.includes("'Summary'!$B$"+at+':$B$'+(at+5)));assert.ok(ring.includes('B5367A')&&ring.includes('7CC243'));
+ assert.ok(full.files['xl/drawings/drawing1.xml'].includes('ARX logo'));assert.equal(full.files['xl/media/image1.png'],pngBytes);assert.ok(!Object.values(full.files).some(v=>typeof v==='string'&&/<f>/.test(v)),'no formulas are written');
+ // Choices: only the ticked parts are written; the list is off unless asked for.
+ const few=createDeliveryWorkbook({rows,report,include:{overall:false,regions:false,assets:false,stages:false}});assert.deepEqual(few.sheets,['Summary','Disciplines']);assert.equal(Object.keys(few.files).filter(n=>/^xl\/charts\//.test(n)).length,1);
+ const lean=grid(open(few),'Summary');assert.ok(!lean.some(r=>r[0]==='Island'||r[0]==='Status'));assert.ok(lean.some(r=>r[0]==='Key figures'));assert.ok(lean.some(r=>r[0]==='ARX'));
+ assert.deepEqual(EXPORT_SECTIONS.map(x=>x[0]),['overall','completion','regions','disciplines','assets','stages','register']);
+});
+
