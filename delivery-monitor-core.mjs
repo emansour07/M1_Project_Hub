@@ -76,10 +76,15 @@ export function deliveryState(row,trackerRows=[],columns=[],asOf=today()){
 // the discipline code inside the document number belongs to that tab. The map is read from how the TIDPs use each code;
 // codes every discipline uses (models, general, cover sheets) are not checked.
 // FF, PL, CW and WS are sub-disciplines of mechanical (owner), so all four are correct on a MECH tab.
-export const DISCIPLINE_CODES={AR:['ARCH'],ST:['STR'],HV:['MECH'],ME:['MECH'],CW:['MECH'],EL:['ELE'],LV:['ELE'],MV:['ELE'],PL:['PLU','MECH'],FF:['FFI','MECH'],FL:['FLS'],FP:['FLS'],LC:['ELV'],BS:['BMS'],IN:['BMS'],RD:['CVL'],CV:['CVL','EWK'],GR:['CVL'],DU:['DRT'],WU:['WUT'],WS:['WUT','MECH'],GS:['GEO'],LS:['LAND','LAN'],MR:['MAR'],SW:['SIGN']};
+export const DISCIPLINE_CODES={AR:['ARCH'],ST:['STR'],HV:['MECH'],ME:['MECH'],CW:['MECH'],EL:['ELE'],LV:['ELE'],MV:['ELE'],PL:['PLU','MECH'],FF:['FFI','MECH'],FL:['FLS'],FP:['FLS'],LC:['ELV'],BS:['BMS'],IN:['BMS'],RD:['CVL'],CV:['CVL','EWK'],GR:['CVL'],DU:['DRT'],WU:['WUT'],WS:['WUT','MECH'],GS:['GEO'],LS:['LAND','LAN'],MR:['MAR'],SW:['SIGN','ARCH']};
 export const SHARED_CODES=['BM','GEXXX','GE','GB','CS','SOWXX'];
+// Chilled water is mechanical only when it serves a building asset (owner). For External Works and Subsea, which are not
+// buildings, it is a utility and belongs on the WUT tab.
+const NOT_A_BUILDING=/^(?:Island|Mainland)-EW-|^Subsea-/;
+// Signage is also correct on the ARCH tab, and the earthworks codes CV605 and CV606 on the STR tab, where they serve a
+// building asset (owner).
 export function disciplineCodeCheck(r){
- const code=(String(r.name||'').split('-')[5]||'').replace(/\d.*$/,''),tab=r.discipline||'',belongs=DISCIPLINE_CODES[code];
+ const code=(String(r.name||'').split('-')[5]||'').replace(/\d.*$/,''),tab=r.discipline||'',belongs=code==='CW'&&NOT_A_BUILDING.test(r.scopeId||'')?['WUT']:tab==='STR'&&/^CV60[56]$/.test(String(r.name||'').split('-')[5]||'')&&!NOT_A_BUILDING.test(r.scopeId||'')?['CVL','EWK','STR']:DISCIPLINE_CODES[code];
  const result=!code?'none':SHARED_CODES.includes(code)?'shared':!belongs?'unknown':belongs.includes(tab)?'ok':'wrong';
  return {code,result,belongs:belongs||[],note:result==='wrong'?'Number carries '+code+' ('+belongs.join(' / ')+') but sits on the '+tab+' tab':''};
 }

@@ -247,9 +247,13 @@ test('discipline code check: the TIDP tab is the reference and only the code in 
  assert.deepEqual(check('CVL','CW601'),{code:'CW',result:'wrong',belongs:['MECH'],note:'Number carries CW (MECH) but sits on the CVL tab'});
  assert.equal(check('MECH','CW601').result,'ok');
  // FF, PL, CW and WS are mechanical sub-disciplines; FF, PL and WS stay correct on their own tabs too.
- for(const [tab,code] of [['MECH','FF344'],['MECH','PL321'],['MECH','WS604'],['FFI','FF344'],['PLU','PL321'],['WUT','WS604']])assert.equal(check(tab,code).result,'ok',tab+' '+code);assert.equal(check('CVL','WS604').result,'wrong');assert.equal(check('LAN','AR014').result,'wrong');assert.equal(check('ARCH','SW721').result,'wrong');assert.equal(check('ARCH','AR014').result,'ok');
+ for(const [tab,code] of [['MECH','FF344'],['MECH','PL321'],['MECH','WS604'],['FFI','FF344'],['PLU','PL321'],['WUT','WS604']])assert.equal(check(tab,code).result,'ok',tab+' '+code);assert.equal(check('CVL','WS604').result,'wrong');
+ // Chilled water outside a building asset is a utility, not mechanical.
+ const water=(discipline,scopeId)=>disciplineCodeCheck({discipline,scopeId,name:'M1-102-SAP-XXX-42-CW602-DWG-XX-000001-R00'}).result;
+ for(const id of ['Island-EW-UTL','Mainland-EW-GRD','Subsea-SS1']){assert.equal(water('WUT',id),'ok',id);assert.equal(water('MECH',id),'wrong',id);}
+ assert.equal(water('MECH','Island-G01'),'ok');assert.equal(water('WUT','Island-G01'),'wrong');assert.equal(water('CVL','Island-G01'),'wrong');assert.equal(check('LAN','AR014').result,'wrong');assert.equal(check('ARCH','SW721').result,'ok');assert.equal(check('SIGN','SW721').result,'ok');assert.equal(check('ELE','SW721').result,'wrong');assert.equal(check('ARCH','AR014').result,'ok');
  // Codes that serve more than one tab, and codes every discipline uses.
- assert.equal(check('EWK','CV606').result,'ok');assert.equal(check('CVL','CV606').result,'ok');assert.equal(check('STR','CV605').result,'wrong');assert.equal(check('LAN','LS500').result,'ok');assert.equal(check('LAND','LS500').result,'ok');
+ assert.equal(check('EWK','CV606').result,'ok');assert.equal(check('CVL','CV606').result,'ok');assert.equal(check('STR','CV605').result,'ok');assert.equal(check('STR','CV606').result,'ok');assert.equal(check('STR','CV603').result,'wrong');assert.equal(disciplineCodeCheck({discipline:'STR',scopeId:'Island-EW-GRD',name:'M1-102-SAP-XXX-05-CV605-DWG-XX-000001-R00'}).result,'wrong');assert.equal(check('LAN','LS500').result,'ok');assert.equal(check('LAND','LS500').result,'ok');
  for(const code of ['BM010','GEXXX','CS000','GB001'])assert.equal(check('ELE',code).result,'shared',code);assert.equal(check('MECH','FD600').result,'unknown');
  assert.equal(disciplineCodeCheck({discipline:'WUT',name:'M1---------'}).result,'none');assert.equal(disciplineCodeCheck({discipline:'WUT'}).result,'none');assert.ok(SHARED_CODES.every(c=>!DISCIPLINE_CODES[c]));
  // The dashboard rows carry the result, the discipline stays the tab, and the filter keeps only wrong codes.
