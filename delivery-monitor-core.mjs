@@ -48,17 +48,16 @@ function trackerEvidence(r,columns){
  return null;
 }
 export function deliveryState(row,trackerRows=[],columns=[],asOf=today()){
- const sapac=latestSubmission(row.submissions?.arxSapac,asOf),mace=latestSubmission(row.submissions?.sapacMace,asOf);
+ const sapac=latestSubmission(row.submissions?.arxSapac,asOf),mace=latestSubmission(row.submissions?.sapacMace,asOf),internal=latestSubmission(row.internalSubmission,asOf);
  // ARX reports two positions for a MIDP deliverable: submitted by ARX to SAPAC, and submitted by SAPAC to MACE.
  // SAPAC's own scope beyond the MIDP is not reported: log entries that match no MIDP deliverable never reach here.
  if(sapac||mace){
   // The latest round decides. A later SAPAC submission supersedes an earlier MACE round, including its return.
   const current=mace&&(!sapac||mace.date>=sapac.date)?mace:sapac,isReturn=returned(current.status);
   // With MACE: approved once MACE's latest code is Approved or Approved w/ comments; otherwise still under review.
-  return {state:isReturn?'returned':current===mace?(/^approved\b/i.test(current.status||'')?'approved':'mace'):'submitted',evidence:(current===mace?'SAPAC–MACE':'ARX–SAPAC')+' log · '+(current.status||'Outcome not supplied'),sapacDate:sapac?.date||null,maceDate:mace?.date||null,outcome:current.status,reference:current.references};
+  return {...(internal?{internalDate:internal.date}:{}),state:isReturn?'returned':current===mace?(/^approved\b/i.test(current.status||'')?'approved':'mace'):'submitted',evidence:(current===mace?'SAPAC–MACE':'ARX–SAPAC')+' log · '+(current.status||'Outcome not supplied'),sapacDate:sapac?.date||null,maceDate:mace?.date||null,outcome:current.status,reference:current.references};
  }
- const internal=latestSubmission(row.internalSubmission,asOf);
- if(internal)return {state:'progress',evidence:'Internal review started '+internal.date,internalDate:internal.date};
+ if(internal)return {state:'progress',evidence:'Internal review started '+internal.date,internalDate:internal.date,maceDate:mace?.date||null,internalOnly:!mace};
  const states=trackerRows.map(r=>trackerEvidence(r,columns));
  if(states.includes('progress'))return {state:'progress',evidence:'Matched model tracker · work started'};
  // Outstanding: no activity or submission recorded yet. It does not claim that work has not started.
@@ -84,7 +83,7 @@ export const deliveryValue=(r,k)=>k==='asset'?r.scopeId||'Asset not assigned':k=
 export function deliveryPath(filters={}){const path=[];for(const k of HIERARCHY){if(filters[k]?.length!==1)break;path.push(k);}return path;}
 export function filterDeliveryMonitor(rows,filters={}){
  const matches=(key,value)=>!filters[key]?.length||filters[key].includes(value),{asset,...rest}=filters;
- return filterDeliverables(rows,rest).filter(r=>matches('asset',deliveryValue(r,'asset'))&&matches('region',r.region)&&matches('state',r.state));
+ return filterDeliverables(rows,rest).filter(r=>matches('asset',deliveryValue(r,'asset'))&&matches('region',r.region)&&matches('state',r.state)&&(!filters.internalOnly?.length||r.internalOnly===true));
 }
 export function deliveryCounts(rows){const out=Object.fromEntries(DELIVERY_STATES.map(s=>[s.key,0]));for(const r of rows)out[r.state]++;return {...out,total:rows.length,models:rows.filter(r=>r.category==='Models').length,drawings:rows.filter(r=>r.category==='Drawings').length,categories:rows.reduce((counts,r)=>{const category=r.category||'Unclassified';counts[category]=(counts[category]||0)+1;return counts;},{})};}
 // Completion = submitted by ARX to SAPAC or beyond (with SAPAC, with MACE, approved by MACE). A return is not complete:

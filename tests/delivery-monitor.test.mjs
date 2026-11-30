@@ -134,3 +134,22 @@ test('MACE position: under review is Submitted to MACE, codes A and B are Approv
  assert.deepEqual([rate.completed,rate.approved,rate.total],[4,1,8]);assert.equal(rate.completion,.5);assert.equal(rate.approval,.125);
  assert.deepEqual(deliveryRates(deliveryCounts([])),{completed:0,approved:0,total:0,completion:0,approval:0});
 });
+
+test('internal-only filter requires an ACC review and excludes either external submission, while retaining separate TIDP rows',()=>{
+ const internal=log('2026-11-02','');
+ const entries=[{...entry('internal'),internalSubmission:internal},{...entry('duplicate'),internalSubmission:internal},
+ {...entry('sapac'),internalSubmission:internal,submissions:{arxSapac:log('2026-11-10','Rejected')}},
+ {...entry('mace'),internalSubmission:internal,submissions:{sapacMace:log('2026-11-12','Approved')}},
+ {...entry('future'),internalSubmission:log('2027-01-01','')},entry('none')];
+ const report=buildDeliveryMonitor({midp:{source:{},entries},scope},asOf);
+ const filtered=filterDeliveryMonitor(report.rows,{internalOnly:['yes']});
+ assert.deepEqual(filtered.map(r=>r.id),['internal','duplicate']);
+ assert.equal(deliveryCounts(filtered).total,2);
+ assert.equal(filterDeliveryMonitor(report.rows,{internalOnly:['yes'],region:['Mainland']}).length,0);
+ assert.equal(filterDeliveryMonitor(report.rows,{internalOnly:['yes'],start:'2026-12-02'}).length,0);
+ assert.equal(filterDeliveryMonitor(report.rows,{internalOnly:['yes'],state:['submitted']}).length,0);
+ assert.equal(filterDeliveryMonitor(report.rows,{internalOnly:[]}).length,6);
+ assert.equal(report.rows.find(r=>r.id==='sapac').internalDate,'2026-11-02');
+ const trackerOnly=deliveryState(entry(),[{fields:{deliveryStatus:'Submitted'}}],[],asOf);
+ assert.equal(filterDeliveryMonitor([{...entry(),...trackerOnly}],{internalOnly:['yes']}).length,0);
+});
