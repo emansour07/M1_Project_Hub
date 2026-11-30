@@ -72,6 +72,16 @@ export function deliveryState(row,trackerRows=[],columns=[],asOf=today()){
  // Outstanding: no activity or submission recorded yet. It does not claim that work has not started.
  return {state:'outstanding',evidence:states.includes('outstanding')?'Matched model tracker · Not started':'No activity or submission recorded'};
 }
+// The TIDP tab is the reference discipline of everything listed on it (owner rule, 1 Dec 2026). This check only asks whether
+// the discipline code inside the document number belongs to that tab. The map is read from how the TIDPs use each code;
+// codes every discipline uses (models, general, cover sheets) are not checked.
+export const DISCIPLINE_CODES={AR:['ARCH'],ST:['STR'],HV:['MECH'],ME:['MECH'],CW:['MECH'],EL:['ELE'],LV:['ELE'],MV:['ELE'],PL:['PLU'],FF:['FFI'],FL:['FLS'],FP:['FLS'],LC:['ELV'],BS:['BMS'],IN:['BMS'],RD:['CVL'],CV:['CVL','EWK'],GR:['CVL'],DU:['DRT'],WU:['WUT'],WS:['WUT'],GS:['GEO'],LS:['LAND','LAN'],MR:['MAR'],SW:['SIGN']};
+export const SHARED_CODES=['BM','GEXXX','GE','GB','CS','SOWXX'];
+export function disciplineCodeCheck(r){
+ const code=(String(r.name||'').split('-')[5]||'').replace(/\d.*$/,''),tab=r.discipline||'',belongs=DISCIPLINE_CODES[code];
+ const result=!code?'none':SHARED_CODES.includes(code)?'shared':!belongs?'unknown':belongs.includes(tab)?'ok':'wrong';
+ return {code,result,belongs:belongs||[],note:result==='wrong'?'Number carries '+code+' ('+belongs.join(' / ')+') but sits on the '+tab+' tab':''};
+}
 export function buildDeliveryMonitor({midp,tracker,scope}={},asOf=today()){
  const assets=scope?.rows||[],assetMap=new Map(assets.map(a=>[a.id,a]));
  const entries=(midp?.entries||[]).filter(e=>e.scopeId!=='Island-A51'&&e.scopeAsset!=='A51');
@@ -82,7 +92,8 @@ export function buildDeliveryMonitor({midp,tracker,scope}={},asOf=today()){
   const id=candidates[0].id;if(!byId.has(id))byId.set(id,[]);byId.get(id).push(t);
  }
  const rows=entries.map(e=>{const asset=assetMap.get(e.scopeId),region=asset?.zone||(/^(Island|Mainland)-/.exec(e.scopeId||'')?.[1])||({'102':'Island','121':'Mainland'}[e.actualParcel])||'Region not confirmed';
-  return {...e,actualOriginator:e.actualOriginator||'Not assigned',category:deliverableCategory(e),stage:deliverableStage(e),contractual:contractualStage(e.scopeId,deliverableStage(e)),region,assetLabel:deliveryAssetCodes(e.scopeId,asset)+' · '+(e.scopeName||asset?.name||''),...deliveryState(e,byId.get(e.id)||[],tracker?.columns||[],asOf)};
+  const check=disciplineCodeCheck(e);
+  return {...e,codeCheck:check.result,codeNote:check.note,actualOriginator:e.actualOriginator||'Not assigned',category:deliverableCategory(e),stage:deliverableStage(e),contractual:contractualStage(e.scopeId,deliverableStage(e)),region,assetLabel:deliveryAssetCodes(e.scopeId,asset)+' · '+(e.scopeName||asset?.name||''),...deliveryState(e,byId.get(e.id)||[],tracker?.columns||[],asOf)};
  });
  return {rows,asOf,loaded:!!midp?.source,trackerLoaded:!!tracker?.source,ambiguousTracker,sources:{midp:midp?.source?.checkedAt||null,tracker:tracker?.source?.checkedAt||null,logs:midp?.submissionLogs||[],sync:midp?.submissionSync||null}};
 }
@@ -92,7 +103,7 @@ export const deliveryValue=(r,k)=>k==='asset'?r.scopeId||'Asset not assigned':k=
 export function deliveryPath(filters={}){const path=[];for(const k of HIERARCHY){if(filters[k]?.length!==1)break;path.push(k);}return path;}
 export function filterDeliveryMonitor(rows,filters={}){
  const matches=(key,value)=>!filters[key]?.length||filters[key].includes(value),{asset,...rest}=filters;
- return filterDeliverables(rows,rest).filter(r=>matches('asset',deliveryValue(r,'asset'))&&matches('region',r.region)&&matches('state',r.state)&&(!filters.internalOnly?.length||r.internalOnly===true));
+ return filterDeliverables(rows,rest).filter(r=>matches('asset',deliveryValue(r,'asset'))&&matches('region',r.region)&&matches('state',r.state)&&(!filters.internalOnly?.length||r.internalOnly===true)&&(!filters.codeWrong?.length||r.codeCheck==='wrong'));
 }
 export function deliveryCounts(rows){const out=Object.fromEntries(DELIVERY_STATES.map(s=>[s.key,0]));for(const r of rows)out[r.state]++;return {...out,total:rows.length,models:rows.filter(r=>r.category==='Models').length,drawings:rows.filter(r=>r.category==='Drawings').length,categories:rows.reduce((counts,r)=>{const category=r.category||'Unclassified';counts[category]=(counts[category]||0)+1;return counts;},{})};}
 // Completion = submitted by ARX to SAPAC or beyond (with SAPAC, with MACE, approved by MACE). A return is not complete:
@@ -111,11 +122,10 @@ export function deliveryGroups(rows,level,withParents=false){
 export const VENDOR_DISCIPLINES=['ARCH','MECH','ELE','PLU','FFI','FLS','ELV','BMS','MEP'];
 export const VENDOR_ASSETS={'Island-ST1':'STP','Island-DC1':'DCP','Island-SG1':'Switchgear','Mainland-SG2':'Switchgear','Mainland-SWR':'SWRO'};
 const VENDOR_ASSET_STAGES=['32','42'];
-// Discipline used for this rule and for the ranking. The TIDP sheet decides, with one owner correction (1 Dec 2026):
-// package code CW is chilled water, which is mechanical even where a TIDP lists it on another sheet.
+// Discipline used for this rule and for the ranking: the TIDP tab, which is the reference.
 // Infrastructure is reported as one group (owner rule, 1 Dec 2026): wet utilities, dry utilities, roads and civil, excavation.
 export const INFRA_DISCIPLINES=['WUT','DRT','CVL','EWK'];
-export function progressDiscipline(r){if(/^CW\d/i.test(String(r.name||'').split('-')[5]||''))return 'MECH';const d=deliveryValue(r,'discipline');return INFRA_DISCIPLINES.includes(d)?'Infra':d;}
+export function progressDiscipline(r){const d=deliveryValue(r,'discipline');return INFRA_DISCIPLINES.includes(d)?'Infra':d;}
 // Everything the progress and vendor-dependent view shows, per parcel, so the dashboard panel and the Excel page agree.
 // "Excluding vendor-dependent" removes those deliverables from the parcel and measures progress on what remains.
 export function deliveryProgressPage(rows,regions=['Island','Mainland']){

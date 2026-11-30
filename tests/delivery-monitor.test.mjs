@@ -5,7 +5,7 @@ import {unzipSync,strFromU8} from 'fflate';
 import {deliveryState,buildDeliveryMonitor,deliveryCounts,filterDeliveryMonitor,deliveryGroups,progressExportPlan,deliveryPath,deliveryValue,incomingStage,contractualStage,deliveryRates,deliveryAssetCodes} from '../delivery-monitor-core.mjs';
 import {createDeliveryPpt} from '../delivery-monitor-ppt.mjs';
 import {createDeliveryWorkbook,EXPORT_SECTIONS,EXPORT_SPLITS} from '../delivery-monitor-xlsx.mjs';
-import {deliveryHighlights,deliveryProgressPage,INFRA_DISCIPLINES,vendorGroup,progressDiscipline,VENDOR_DISCIPLINES,VENDOR_ASSETS} from '../delivery-monitor-core.mjs';
+import {disciplineCodeCheck,DISCIPLINE_CODES,SHARED_CODES,deliveryHighlights,deliveryProgressPage,INFRA_DISCIPLINES,vendorGroup,progressDiscipline,VENDOR_DISCIPLINES,VENDOR_ASSETS} from '../delivery-monitor-core.mjs';
 import {read as readBook,utils as bookUtils} from 'xlsx';
 import {zipSync,strToU8} from 'fflate';
 const name='M1-102-SAP-US1-05-BM010-BNM-XX-900001-R00',entry=(id='one')=>({id,name,scopeId:'Island-A33',scopeAsset:'US1',scopeName:'Accommodation',discipline:'ARCH',category:'Models',plannedDate:'2026-12-01'}),asOf='2026-11-28';
@@ -202,10 +202,10 @@ test('highest progress ranks disciplines on the other deliverables and reports v
  // Rule: RIBA 5 of ARCH and building services; RIBA 3 and 4 of the STP, DCP, SWRO and switchgear in any discipline.
  assert.deepEqual(VENDOR_DISCIPLINES,['ARCH','MECH','ELE','PLU','FFI','FLS','ELV','BMS','MEP']);assert.deepEqual(VENDOR_ASSETS,{'Island-ST1':'STP','Island-DC1':'DCP','Island-SG1':'Switchgear','Mainland-SG2':'Switchgear','Mainland-SWR':'SWRO'});
  for(const [discipline,scopeId,stage,expected] of [['ARCH','Island-A33','05','discipline'],['FLS','Island-A33','05','discipline'],['ARCH','Island-A33','42',null],['STR','Island-A33','05',null],['STR','Island-ST1','42','STP'],['CVL','Island-DC1','32','DCP'],['ELE','Island-SG1','42','Switchgear'],['STR','Mainland-SG2','32','Switchgear'],['CVL','Mainland-SWR','42','SWRO'],['STR','Island-ST1','05',null],['STR','Island-ST1','22',null],['ELE','Island-ST1','05','discipline'],['CVL','Mainland-SIO','42',null]])assert.equal(vendorGroup({discipline,scopeId,stage}),expected,[discipline,scopeId,stage].join(' '));
- // Chilled water (code CW) is mechanical even on a civil sheet: vendor-dependent at RIBA 5, ranked under MECH otherwise.
+ // The TIDP tab is the reference: a chilled-water code on a civil tab stays civil, and only its number code is flagged.
  const chilled=stage=>({...make(90,'CVL','outstanding','Island-G01',stage),name:'M1-102-SAP-G01-'+stage+'-CW601-DWG-XX-000001-R00'});
- assert.equal(progressDiscipline(chilled('42')),'MECH');for(const d of ['CVL','WUT','DRT','EWK'])assert.equal(progressDiscipline({discipline:d,name:'M1-102-SAP-G01-42-CV601-DWG-XX-000001-R00'}),'Infra',d+' is reported inside Infra');assert.equal(progressDiscipline({discipline:'STR',name:'M1-102-SAP-G01-42-ST201-DWG-XX-000001-R00'}),'STR');assert.deepEqual(INFRA_DISCIPLINES,['WUT','DRT','CVL','EWK']);assert.equal(vendorGroup(chilled('05')),'discipline');assert.equal(vendorGroup(chilled('42')),null);
- assert.deepEqual(deliveryHighlights([chilled('42'),make(91,'CVL','submitted')]).ranked.map(g=>[g.label,g.counts.total]),[['Infra',1],['MECH',1]]);
+ assert.equal(progressDiscipline(chilled('42')),'Infra');for(const d of ['CVL','WUT','DRT','EWK'])assert.equal(progressDiscipline({discipline:d,name:'M1-102-SAP-G01-42-CV601-DWG-XX-000001-R00'}),'Infra',d+' is reported inside Infra');assert.equal(progressDiscipline({discipline:'STR',name:'M1-102-SAP-G01-42-ST201-DWG-XX-000001-R00'}),'STR');assert.deepEqual(INFRA_DISCIPLINES,['WUT','DRT','CVL','EWK']);assert.equal(vendorGroup(chilled('05')),null);assert.equal(vendorGroup(chilled('42')),null);assert.equal(disciplineCodeCheck(chilled('42')).result,'wrong');
+ assert.deepEqual(deliveryHighlights([chilled('42'),make(91,'CVL','submitted')]).ranked.map(g=>[g.label,g.counts.total]),[['Infra',2]]);
  const top=deliveryHighlights(rows);assert.equal(top.openCounts.total,6);assert.deepEqual(top.ranked.map(g=>[g.label,g.rate.completed,g.rate.completion]),[['Infra',2,2/3],['STR',1,.5],['GEO',0,0]]);
  assert.deepEqual(top.vendor.map(g=>g.label),['ARCH','MECH']);assert.equal(top.vendorCounts.total,2);assert.deepEqual(top.vendorParts,{discipline:2});
  // Excel: one page, Island and Mainland apart, each with completion doughnuts that print percentages.
@@ -241,5 +241,19 @@ test('highest progress ranks disciplines on the other deliverables and reports v
  assert.equal(await slides(true),await slides(false)+1);
  const zip=unzipSync(await createDeliveryPpt(PptxGenJS,{rows,report,depth:'view',highlights:true}).write({outputType:'uint8array'})),last=Object.keys(zip).filter(n=>/^ppt\/slides\/slide\d+\.xml$/.test(n)).sort((a,b)=>parseInt(a.match(/\d+/)[0])-parseInt(b.match(/\d+/)[0])).at(-1),xml=strFromU8(zip[last]);
  assert.ok(xml.includes('Highest progress by discipline'));assert.ok(xml.includes('VENDOR-DEPENDENT DELIVERABLES'));assert.ok(xml.includes('Not ranked.'));
+});
+test('discipline code check: the TIDP tab is the reference and only the code in the number is judged',()=>{
+ const check=(discipline,code)=>disciplineCodeCheck({discipline,name:'M1-102-SAP-G01-42-'+code+'-DWG-XX-000001-R00',description:'ANY TITLE ABOUT HVAC'});
+ assert.deepEqual(check('CVL','CW601'),{code:'CW',result:'wrong',belongs:['MECH'],note:'Number carries CW (MECH) but sits on the CVL tab'});
+ assert.equal(check('MECH','CW601').result,'ok');assert.equal(check('LAN','AR014').result,'wrong');assert.equal(check('ARCH','SW721').result,'wrong');assert.equal(check('ARCH','AR014').result,'ok');
+ // Codes that serve more than one tab, and codes every discipline uses.
+ assert.equal(check('EWK','CV606').result,'ok');assert.equal(check('CVL','CV606').result,'ok');assert.equal(check('STR','CV605').result,'wrong');assert.equal(check('LAN','LS500').result,'ok');assert.equal(check('LAND','LS500').result,'ok');
+ for(const code of ['BM010','GEXXX','CS000','GB001'])assert.equal(check('ELE',code).result,'shared',code);assert.equal(check('MECH','FD600').result,'unknown');
+ assert.equal(disciplineCodeCheck({discipline:'WUT',name:'M1---------'}).result,'none');assert.equal(disciplineCodeCheck({discipline:'WUT'}).result,'none');assert.ok(SHARED_CODES.every(c=>!DISCIPLINE_CODES[c]));
+ // The dashboard rows carry the result, the discipline stays the tab, and the filter keeps only wrong codes.
+ const item=(id,discipline,code)=>({id,name:'M1-102-SAP-US1-05-'+code+'-DWG-XX-00000'+id+'-R00',scopeId:'Island-A33',scopeAsset:'US1',scopeName:'Accommodation',discipline,sheet:discipline,category:'Drawings'});
+ const report=buildDeliveryMonitor({midp:{source:{checkedAt:1},entries:[item(1,'CVL','CW601'),item(2,'MECH','CW603'),item(3,'ARCH','BM010')]},tracker:{rows:[]},scope},asOf);
+ assert.deepEqual(report.rows.map(r=>[r.discipline,r.codeCheck]),[['CVL','wrong'],['MECH','ok'],['ARCH','shared']]);assert.equal(report.rows[0].codeNote,'Number carries CW (MECH) but sits on the CVL tab');
+ assert.deepEqual(filterDeliveryMonitor(report.rows,{codeWrong:['yes']}).map(r=>r.id),[1]);assert.equal(filterDeliveryMonitor(report.rows,{codeWrong:['yes'],discipline:['MECH']}).length,0);assert.equal(filterDeliveryMonitor(report.rows,{}).length,3);
 });
 
