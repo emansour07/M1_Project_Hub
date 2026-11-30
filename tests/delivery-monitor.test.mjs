@@ -176,7 +176,7 @@ test('executive Excel export follows the selection and the chosen parts, with ed
  const report={asOf,rows:[...rows,make(6,'Island-A36','Island','ARCH','05','outstanding',true)]},pngBytes=new Uint8Array([137,80,78,71]);
  const open=book=>readBook(zipSync(Object.fromEntries(Object.entries(book.files).map(([n,v])=>[n,typeof v==='string'?strToU8(v):v]))),{type:'array'}),grid=(wb,n)=>bookUtils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:null});
  const full=createDeliveryWorkbook({rows,report,include:{register:true},context:'Whole project | 5 of 6 project deliverables',logos:{arx:{bytes:pngBytes,width:200,height:100}}}),wb=open(full);
- assert.deepEqual(full.sheets,['Summary','Highest progress','Disciplines','Assets','RIBA stages','Deliverables']);assert.deepEqual(wb.SheetNames,full.sheets);assert.equal(full.fileName,'M1_Delivery_Status_'+asOf+'.xlsx');
+ assert.deepEqual(full.sheets,['Summary','Progress and blockage','Disciplines','Assets','RIBA stages','Deliverables']);assert.deepEqual(wb.SheetNames,full.sheets);assert.equal(full.fileName,'M1_Delivery_Status_'+asOf+'.xlsx');
  const summary=grid(wb,'Summary'),line=label=>summary.find(r=>r[0]===label);
  assert.deepEqual(line('Submitted to SAPAC').slice(0,3),['Submitted to SAPAC',1,.2]);assert.deepEqual(line('Total').slice(0,3),['Total',5,1]);
  assert.deepEqual(line('Mainland'),['Mainland',2,0,0,0,1,1,0,1,.5]);assert.deepEqual(line('Subsea'),['Subsea',1,0,0,0,0,0,1,0,0]);
@@ -186,8 +186,9 @@ test('executive Excel export follows the selection and the chosen parts, with ed
  assert.deepEqual(grid(wb,'Assets').filter(r=>/-/.test(r[0]||'')&&typeof r[1]==='number').map(r=>r[0]),['Island-A33','Mainland-P01','Subsea-SS1']);
  const list=grid(wb,'Deliverables');assert.equal(list.filter(r=>/^DOC-/.test(r[0]||'')).length,5);assert.equal(list.find(r=>r[0]==='DOC-1')[7],'Submitted to SAPAC');
  // Charts: overall ring + one per region on the summary, one bar chart per breakdown; each reads the sheet beside it.
- const charts=Object.keys(full.files).filter(n=>/^xl\/charts\//.test(n));assert.equal(charts.length,8);assert.equal(charts.filter(n=>full.files[n].includes('clustered')).length,1);
- assert.equal(charts.filter(n=>full.files[n].includes('<c:doughnutChart>')).length,4);assert.equal(charts.filter(n=>full.files[n].includes('percentStacked')).length,3);
+ const pageCharts=(full.files['xl/drawings/drawing2.xml'].match(/<c:chart /g)||[]).length;assert.equal(pageCharts,5,'Island: overall, STR, blockage; Mainland: overall, STR');
+ const charts=Object.keys(full.files).filter(n=>/^xl\/charts\//.test(n));assert.equal(charts.length,7+pageCharts);
+ assert.equal(charts.filter(n=>full.files[n].includes('<c:doughnutChart>')).length,4+pageCharts);assert.equal(charts.filter(n=>full.files[n].includes('percentStacked')).length,3);
  const ring=full.files['xl/charts/chart1.xml'],at=+Object.keys(wb.Sheets.Summary).find(k=>/^A[0-9]+$/.test(k)&&wb.Sheets.Summary[k].v==='Outstanding').slice(1);assert.ok(ring.includes("'Summary'!$B$"+at+':$B$'+(at+5)));assert.ok(ring.includes('B5367A')&&ring.includes('7CC243'));
  assert.ok(full.files['xl/drawings/drawing1.xml'].includes('ARX logo'));assert.equal(full.files['xl/media/image1.png'],pngBytes);assert.ok(!Object.values(full.files).some(v=>typeof v==='string'&&/<f>/.test(v)),'no formulas are written');
  // Choices: only the ticked parts are written; the list is off unless asked for.
@@ -200,15 +201,22 @@ test('highest progress ranks disciplines by completion and keeps vendor-dependen
  const rows=[make(1,'STR','submitted'),make(2,'STR','outstanding'),make(3,'CVL','approved'),make(4,'CVL','mace','Island-A36'),make(5,'WUT','returned'),make(6,'ARCH','submitted'),make(7,'MECH','outstanding'),make(8,'GEO','progress')];
  const top=deliveryHighlights(rows);assert.deepEqual(top.ranked.map(g=>[g.label,g.rate.completed,g.rate.completion]),[['CVL',2,1],['STR',1,.5],['GEO',0,0],['WUT',0,0]]);
  assert.deepEqual(top.vendor.map(g=>g.label),['ARCH','MECH']);assert.deepEqual(VENDOR_DISCIPLINES,['ARCH','MECH','ELE','PLU','FFI','FLS','ELV','BMS','MEP']);
- // Excel: its own sheet, the ranking chart reads the completion column, vendor block follows with its note.
- const report={asOf,rows,sources:{midp:1,tracker:1,logs:[]}},book=createDeliveryWorkbook({rows,report,include:{split:{disciplines:'asset',assets:'nonsense'}}});
+ // Excel: one page, Island and Mainland apart, each with completion doughnuts that print percentages.
+ const more=[...rows,make(9,'CVL','submitted','Mainland-P01'),make(10,'ELE','outstanding','Mainland-P01'),make(11,'MAR','outstanding','Subsea-SS1')].map(r=>({...r,region:r.scopeId.split('-')[0]}));
+ const report={asOf,rows:more,sources:{midp:1,tracker:1,logs:[]}},book=createDeliveryWorkbook({rows:more,report,include:{split:{disciplines:'asset',assets:'nonsense'}}});
  const wb=readBook(zipSync(Object.fromEntries(Object.entries(book.files).map(([n,v])=>[n,typeof v==='string'?strToU8(v):v]))),{type:'array'}),grid=n=>bookUtils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:null}),first=n=>grid(n).map(r=>r[0]);
- const page=first('Highest progress');assert.deepEqual(page.filter(v=>/^\d\.  /.test(v||'')),['1.  CVL','2.  STR','3.  GEO','4.  WUT']);
- assert.ok(page.indexOf('ARCH')>page.indexOf('Vendor-dependent disciplines · shown separately'));assert.ok(page.some(v=>/rely on vendor information/.test(v||'')));assert.ok(!page.some(v=>/^\d\.  (ARCH|MECH)/.test(v||'')));
- const rank=Object.values(book.files).find(v=>typeof v==='string'&&v.includes('clustered'));assert.ok(rank.includes("'Highest progress'!$I$"));
+ const page=grid('Progress and blockage'),at=label=>page.findIndex(r=>r[0]===label),island=at('Island · 8 deliverables'),mainland=at('Mainland · 2 deliverables');assert.ok(island>0&&mainland>island);
+ const block=from=>page.slice(from).filter(r=>typeof r[1]==='number').slice(0,7).map(r=>r.slice(0,6));
+ assert.deepEqual(block(island).slice(0,6),[['All disciplines',8,4,4,.5,1],['1.  CVL',2,2,0,1,.25],['2.  STR',2,1,1,.5,.25],['3.  GEO',1,0,1,0,.125],['4.  WUT',1,0,1,0,.125],['Blockage · vendor-dependent',2,1,1,.5,.25]]);
+ assert.deepEqual(block(mainland).slice(0,3),[['All disciplines',2,1,1,.5,1],['1.  CVL',1,1,0,1,.5],['Blockage · vendor-dependent',1,0,1,0,.5]]);
+ const names=page.map(r=>r[0]||'');assert.ok(names.some(v=>/^Vendor-dependent in Island: ARCH 100\.0% \(1 of 1\) · MECH 0\.0% \(0 of 1\)$/.test(v)));assert.ok(names.some(v=>/^1 deliverable outside Island and Mainland \(Subsea\) is not shown/.test(v)));assert.ok(names.some(v=>/rely on vendor information/.test(v)));assert.ok(!names.some(v=>/^\d\.  (ARCH|MECH|ELE)/.test(v)));
+ const rings=Object.values(book.files).filter(v=>typeof v==='string'&&v.includes("'Progress and blockage'!"));assert.equal(rings.length,8,'Island: overall, three leaders, blockage; Mainland: overall, one leader, blockage');
+ assert.ok(rings.every(v=>v.includes('<c:doughnutChart>')&&v.includes('<c:showPercent val="1"/>')));assert.equal(rings.filter(v=>v.includes('B3261E')).length,2);assert.ok(rings.some(v=>v.includes('Blockage · 50.0%')));
+ // On its own, the page is the whole workbook.
+ assert.deepEqual(createDeliveryWorkbook({rows:more,report,include:{overall:false,completion:false,regions:false,disciplines:false,assets:false,stages:false}}).sheets,['Progress and blockage']);
  // Split further: each discipline again with its assets underneath; an unknown split is ignored.
  const split=grid('Disciplines'),from=split.findIndex(r=>r[0]==='Each discipline split by asset');assert.ok(from>0);
- assert.deepEqual(split.slice(from+2).filter(r=>r[0]).slice(0,4).map(r=>[r[0],r[1]]),[['ARCH',1],['      Island-A33',1],['CVL',2],['      Island-A33',1]]);
+ assert.deepEqual(split.slice(from+2).filter(r=>r[0]).slice(0,4).map(r=>[r[0],r[1]]),[['ARCH',1],['      Island-A33',1],['CVL',3],['      Island-A33',1]]);
  assert.ok(!first('Assets').some(v=>/^Each asset split/.test(v||'')));assert.deepEqual(Object.keys(EXPORT_SPLITS),['disciplines','assets','stages']);
  // PowerPoint: one closing slide, only when asked for.
  const slides=async highlights=>Object.keys(unzipSync(await createDeliveryPpt(PptxGenJS,{rows,report,depth:'view',highlights}).write({outputType:'uint8array'}))).filter(n=>/^ppt\/slides\/slide\d+\.xml$/.test(n)).length;
