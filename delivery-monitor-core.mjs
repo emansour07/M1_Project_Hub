@@ -104,14 +104,25 @@ export function deliveryGroups(rows,level,withParents=false){
  const groups=new Map();for(const r of rows){const values=fields.map(k=>get(r,k)),id=JSON.stringify(values);if(!groups.has(id))groups.set(id,{id,value:get(r,level),label:fields.map(k=>label(r,k)).join(' / '),rows:[],path:Object.fromEntries(fields.map(k=>[k,get(r,k)]))});groups.get(id).rows.push(r);}
  return [...groups.values()].map(g=>({...g,counts:deliveryCounts(g.rows)})).sort((a,b)=>a.label.localeCompare(b.label,undefined,{numeric:true}));
 }
-// Disciplines whose deliverables wait on vendor information (owner-confirmed 1 Dec 2026): architecture and all building services.
+// Vendor-dependent deliverables (owner rule, 1 Dec 2026). Two parts:
+// 1. every RIBA 5 deliverable of architecture and the building services disciplines below;
+// 2. every RIBA 3 and RIBA 4 deliverable, in any discipline, of the STP, DCP, SWRO plant and the two switchgear buildings.
 // They are reported beside the ranking, never inside it, so a vendor wait does not read as poor performance.
 export const VENDOR_DISCIPLINES=['ARCH','MECH','ELE','PLU','FFI','FLS','ELV','BMS','MEP'];
-// Highest progress: disciplines ranked by completion share (then by completed quantity), vendor-dependent ones listed apart.
+export const VENDOR_ASSETS={'Island-ST1':'STP','Island-DC1':'DCP','Island-SG1':'Switchgear','Mainland-SG2':'Switchgear','Mainland-SWR':'SWRO'};
+const VENDOR_ASSET_STAGES=['32','42'];
+// Discipline used for this rule and for the ranking. The TIDP sheet decides, with one owner correction (1 Dec 2026):
+// package code CW is chilled water, which is mechanical even where a TIDP lists it on another sheet.
+export function progressDiscipline(r){return /^CW\d/i.test(String(r.name||'').split('-')[5]||'')?'MECH':deliveryValue(r,'discipline');}
+// Which part of the rule a deliverable falls under: 'discipline', the asset's short name, or null when it is not vendor-dependent.
+export function vendorGroup(r){return r.stage==='05'&&VENDOR_DISCIPLINES.includes(progressDiscipline(r))?'discipline':VENDOR_ASSET_STAGES.includes(r.stage)&&VENDOR_ASSETS[r.scopeId]||null;}
+export const vendorDependent=r=>!!vendorGroup(r);
+// Highest progress: disciplines ranked by completion share (then by completed quantity) on the deliverables that are not
+// vendor-dependent; the vendor-dependent deliverables are summarised apart, by discipline.
 export function deliveryHighlights(rows){
  const order=(a,b)=>b.rate.completion-a.rate.completion||b.rate.completed-a.rate.completed||a.label.localeCompare(b.label,undefined,{numeric:true});
- const groups=deliveryGroups(rows,'discipline').map(g=>({value:g.value,label:g.label,counts:g.counts,rate:deliveryRates(g.counts),vendor:VENDOR_DISCIPLINES.includes(g.value)}));
- return {ranked:groups.filter(g=>!g.vendor).sort(order),vendor:groups.filter(g=>g.vendor).sort(order)};
+ const held=rows.filter(vendorDependent),open=rows.filter(r=>!vendorDependent(r)),groups=list=>deliveryGroups(list.map(r=>({...r,discipline:progressDiscipline(r)})),'discipline').map(g=>({value:g.value,label:g.label,counts:g.counts,rate:deliveryRates(g.counts)})).sort(order);
+ return {ranked:groups(open),vendor:groups(held),openCounts:deliveryCounts(open),vendorCounts:deliveryCounts(held),vendorParts:held.reduce((parts,r)=>{const k=vendorGroup(r);parts[k]=(parts[k]||0)+1;return parts;},{})};
 }
 // start = levels already fixed by the selection. depth 'view' charts only the next level below the selection.
 // stageColumns puts RIBA stages side by side on each page instead of charting the stage level on its own pages.

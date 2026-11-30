@@ -5,7 +5,7 @@ import {unzipSync,strFromU8} from 'fflate';
 import {deliveryState,buildDeliveryMonitor,deliveryCounts,filterDeliveryMonitor,deliveryGroups,progressExportPlan,deliveryPath,deliveryValue,incomingStage,contractualStage,deliveryRates,deliveryAssetCodes} from '../delivery-monitor-core.mjs';
 import {createDeliveryPpt} from '../delivery-monitor-ppt.mjs';
 import {createDeliveryWorkbook,EXPORT_SECTIONS,EXPORT_SPLITS} from '../delivery-monitor-xlsx.mjs';
-import {deliveryHighlights,VENDOR_DISCIPLINES} from '../delivery-monitor-core.mjs';
+import {deliveryHighlights,vendorGroup,progressDiscipline,VENDOR_DISCIPLINES,VENDOR_ASSETS} from '../delivery-monitor-core.mjs';
 import {read as readBook,utils as bookUtils} from 'xlsx';
 import {zipSync,strToU8} from 'fflate';
 const name='M1-102-SAP-US1-05-BM010-BNM-XX-900001-R00',entry=(id='one')=>({id,name,scopeId:'Island-A33',scopeAsset:'US1',scopeName:'Accommodation',discipline:'ARCH',category:'Models',plannedDate:'2026-12-01'}),asOf='2026-11-28';
@@ -176,7 +176,7 @@ test('executive Excel export follows the selection and the chosen parts, with ed
  const report={asOf,rows:[...rows,make(6,'Island-A36','Island','ARCH','05','outstanding',true)]},pngBytes=new Uint8Array([137,80,78,71]);
  const open=book=>readBook(zipSync(Object.fromEntries(Object.entries(book.files).map(([n,v])=>[n,typeof v==='string'?strToU8(v):v]))),{type:'array'}),grid=(wb,n)=>bookUtils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:null});
  const full=createDeliveryWorkbook({rows,report,include:{register:true},context:'Whole project | 5 of 6 project deliverables',logos:{arx:{bytes:pngBytes,width:200,height:100}}}),wb=open(full);
- assert.deepEqual(full.sheets,['Summary','Progress and blockage','Disciplines','Assets','RIBA stages','Deliverables']);assert.deepEqual(wb.SheetNames,full.sheets);assert.equal(full.fileName,'M1_Delivery_Status_'+asOf+'.xlsx');
+ assert.deepEqual(full.sheets,['Summary','Progress & vendor-dependent','Disciplines','Assets','RIBA stages','Deliverables']);assert.deepEqual(wb.SheetNames,full.sheets);assert.equal(full.fileName,'M1_Delivery_Status_'+asOf+'.xlsx');
  const summary=grid(wb,'Summary'),line=label=>summary.find(r=>r[0]===label);
  assert.deepEqual(line('Submitted to SAPAC').slice(0,3),['Submitted to SAPAC',1,.2]);assert.deepEqual(line('Total').slice(0,3),['Total',5,1]);
  assert.deepEqual(line('Mainland'),['Mainland',2,0,0,0,1,1,0,1,.5]);assert.deepEqual(line('Subsea'),['Subsea',1,0,0,0,0,0,1,0,0]);
@@ -186,7 +186,7 @@ test('executive Excel export follows the selection and the chosen parts, with ed
  assert.deepEqual(grid(wb,'Assets').filter(r=>/-/.test(r[0]||'')&&typeof r[1]==='number').map(r=>r[0]),['Island-A33','Mainland-P01','Subsea-SS1']);
  const list=grid(wb,'Deliverables');assert.equal(list.filter(r=>/^DOC-/.test(r[0]||'')).length,5);assert.equal(list.find(r=>r[0]==='DOC-1')[7],'Submitted to SAPAC');
  // Charts: overall ring + one per region on the summary, one bar chart per breakdown; each reads the sheet beside it.
- const pageCharts=(full.files['xl/drawings/drawing2.xml'].match(/<c:chart /g)||[]).length;assert.equal(pageCharts,5,'Island: overall, STR, blockage; Mainland: overall, STR');
+ const pageCharts=(full.files['xl/drawings/drawing2.xml'].match(/<c:chart /g)||[]).length;assert.equal(pageCharts,6,'Island: overall, excluding vendor-dependent, STR, vendor-dependent (the RIBA 5 ARCH deliverable); Mainland: overall, STR');
  const charts=Object.keys(full.files).filter(n=>/^xl\/charts\//.test(n));assert.equal(charts.length,7+pageCharts);
  assert.equal(charts.filter(n=>full.files[n].includes('<c:doughnutChart>')).length,4+pageCharts);assert.equal(charts.filter(n=>full.files[n].includes('percentStacked')).length,3);
  const ring=full.files['xl/charts/chart1.xml'],at=+Object.keys(wb.Sheets.Summary).find(k=>/^A[0-9]+$/.test(k)&&wb.Sheets.Summary[k].v==='Outstanding').slice(1);assert.ok(ring.includes("'Summary'!$B$"+at+':$B$'+(at+5)));assert.ok(ring.includes('B5367A')&&ring.includes('7CC243'));
@@ -196,32 +196,44 @@ test('executive Excel export follows the selection and the chosen parts, with ed
  const lean=grid(open(few),'Summary');assert.ok(!lean.some(r=>r[0]==='Island'||r[0]==='Status'));assert.ok(lean.some(r=>r[0]==='Key figures'));assert.ok(lean.some(r=>r[0]==='ARX'));
  assert.deepEqual(EXPORT_SECTIONS.map(x=>x[0]),['overall','completion','regions','highlights','disciplines','assets','stages','register']);
 });
-test('highest progress ranks disciplines by completion and keeps vendor-dependent disciplines out of the ranking',async()=>{
+test('highest progress ranks disciplines on the other deliverables and reports vendor-dependent deliverables apart',async()=>{
  const make=(id,discipline,state,scopeId='Island-A33',stage='05')=>({id,name:'DOC-'+id,scopeId,assetLabel:scopeId,region:'Island',discipline,stage,state,category:'Drawings'});
  const rows=[make(1,'STR','submitted'),make(2,'STR','outstanding'),make(3,'CVL','approved'),make(4,'CVL','mace','Island-A36'),make(5,'WUT','returned'),make(6,'ARCH','submitted'),make(7,'MECH','outstanding'),make(8,'GEO','progress')];
- const top=deliveryHighlights(rows);assert.deepEqual(top.ranked.map(g=>[g.label,g.rate.completed,g.rate.completion]),[['CVL',2,1],['STR',1,.5],['GEO',0,0],['WUT',0,0]]);
- assert.deepEqual(top.vendor.map(g=>g.label),['ARCH','MECH']);assert.deepEqual(VENDOR_DISCIPLINES,['ARCH','MECH','ELE','PLU','FFI','FLS','ELV','BMS','MEP']);
+ // Rule: RIBA 5 of ARCH and building services; RIBA 3 and 4 of the STP, DCP, SWRO and switchgear in any discipline.
+ assert.deepEqual(VENDOR_DISCIPLINES,['ARCH','MECH','ELE','PLU','FFI','FLS','ELV','BMS','MEP']);assert.deepEqual(VENDOR_ASSETS,{'Island-ST1':'STP','Island-DC1':'DCP','Island-SG1':'Switchgear','Mainland-SG2':'Switchgear','Mainland-SWR':'SWRO'});
+ for(const [discipline,scopeId,stage,expected] of [['ARCH','Island-A33','05','discipline'],['FLS','Island-A33','05','discipline'],['ARCH','Island-A33','42',null],['STR','Island-A33','05',null],['STR','Island-ST1','42','STP'],['CVL','Island-DC1','32','DCP'],['ELE','Island-SG1','42','Switchgear'],['STR','Mainland-SG2','32','Switchgear'],['CVL','Mainland-SWR','42','SWRO'],['STR','Island-ST1','05',null],['STR','Island-ST1','22',null],['ELE','Island-ST1','05','discipline'],['CVL','Mainland-SIO','42',null]])assert.equal(vendorGroup({discipline,scopeId,stage}),expected,[discipline,scopeId,stage].join(' '));
+ // Chilled water (code CW) is mechanical even on a civil sheet: vendor-dependent at RIBA 5, ranked under MECH otherwise.
+ const chilled=stage=>({...make(90,'CVL','outstanding','Island-G01',stage),name:'M1-102-SAP-G01-'+stage+'-CW601-DWG-XX-000001-R00'});
+ assert.equal(progressDiscipline(chilled('42')),'MECH');assert.equal(progressDiscipline({discipline:'CVL',name:'M1-102-SAP-G01-42-CV601-DWG-XX-000001-R00'}),'CVL');assert.equal(vendorGroup(chilled('05')),'discipline');assert.equal(vendorGroup(chilled('42')),null);
+ assert.deepEqual(deliveryHighlights([chilled('42'),make(91,'CVL','submitted')]).ranked.map(g=>[g.label,g.counts.total]),[['CVL',1],['MECH',1]]);
+ const top=deliveryHighlights(rows);assert.equal(top.openCounts.total,6);assert.deepEqual(top.ranked.map(g=>[g.label,g.rate.completed,g.rate.completion]),[['CVL',2,1],['STR',1,.5],['GEO',0,0],['WUT',0,0]]);
+ assert.deepEqual(top.vendor.map(g=>g.label),['ARCH','MECH']);assert.equal(top.vendorCounts.total,2);assert.deepEqual(top.vendorParts,{discipline:2});
  // Excel: one page, Island and Mainland apart, each with completion doughnuts that print percentages.
- const more=[...rows,make(9,'CVL','submitted','Mainland-P01'),make(10,'ELE','outstanding','Mainland-P01'),make(11,'MAR','outstanding','Subsea-SS1')].map(r=>({...r,region:r.scopeId.split('-')[0]}));
+ const more=[...rows,make(9,'CVL','submitted','Mainland-P01'),make(10,'ELE','outstanding','Mainland-P01'),make(11,'MAR','outstanding','Subsea-SS1'),make(12,'ARCH','outstanding','Island-A33','42'),make(13,'STR','outstanding','Island-ST1','42'),make(14,'STR','outstanding','Island-ST1','05'),make(15,'CVL','outstanding','Mainland-SWR','32')].map(r=>({...r,region:r.scopeId.split('-')[0]}));
  const report={asOf,rows:more,sources:{midp:1,tracker:1,logs:[]}},book=createDeliveryWorkbook({rows:more,report,include:{split:{disciplines:'asset',assets:'nonsense'}}});
  const wb=readBook(zipSync(Object.fromEntries(Object.entries(book.files).map(([n,v])=>[n,typeof v==='string'?strToU8(v):v]))),{type:'array'}),grid=n=>bookUtils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:null}),first=n=>grid(n).map(r=>r[0]);
- const page=grid('Progress and blockage'),at=label=>page.findIndex(r=>r[0]===label),island=at('Island · 8 deliverables'),mainland=at('Mainland · 2 deliverables');assert.ok(island>0&&mainland>island);
- const block=from=>page.slice(from).filter(r=>typeof r[1]==='number').slice(0,7).map(r=>r.slice(0,6));
- assert.deepEqual(block(island).slice(0,6),[['All disciplines',8,4,4,.5,1],['1.  CVL',2,2,0,1,.25],['2.  STR',2,1,1,.5,.25],['3.  GEO',1,0,1,0,.125],['4.  WUT',1,0,1,0,.125],['Blockage · vendor-dependent',2,1,1,.5,.25]]);
- assert.deepEqual(block(mainland).slice(0,3),[['All disciplines',2,1,1,.5,1],['1.  CVL',1,1,0,1,.5],['Blockage · vendor-dependent',1,0,1,0,.5]]);
- const names=page.map(r=>r[0]||'');assert.ok(names.some(v=>/^Vendor-dependent in Island: ARCH 100\.0% \(1 of 1\) · MECH 0\.0% \(0 of 1\)$/.test(v)));assert.ok(names.some(v=>/^1 deliverable outside Island and Mainland \(Subsea\) is not shown/.test(v)));assert.ok(names.some(v=>/rely on vendor information/.test(v)));assert.ok(!names.some(v=>/^\d\.  (ARCH|MECH|ELE)/.test(v)));
- const rings=Object.values(book.files).filter(v=>typeof v==='string'&&v.includes("'Progress and blockage'!"));assert.equal(rings.length,8,'Island: overall, three leaders, blockage; Mainland: overall, one leader, blockage');
- assert.ok(rings.every(v=>v.includes('<c:doughnutChart>')&&v.includes('<c:showPercent val="1"/>')));assert.equal(rings.filter(v=>v.includes('B3261E')).length,2);assert.ok(rings.some(v=>v.includes('Blockage · 50.0%')));
+ const page=grid('Progress & vendor-dependent'),at=label=>page.findIndex(r=>r[0]===label),island=at('Island · 11 deliverables'),mainland=at('Mainland · 3 deliverables');assert.ok(island>0&&mainland>island);
+ const block=from=>page.slice(from).filter(r=>typeof r[1]==='number').slice(0,7).map(r=>r.slice(0,6)),held=from=>{const i=page.findIndex((r,k)=>k>from&&r[0]==='Vendor-dependent deliverables');return [page[i].slice(1,5),page[i+1].slice(0,5),page[i+2][0]];};
+ // The ranking uses only the deliverables that are not vendor-dependent: RIBA 4 ARCH is ranked, RIBA 5 ARCH is not.
+ assert.deepEqual(block(island).slice(0,7),[['All disciplines',11,4,7,4/11,1],['Excluding vendor-dependent',8,3,5,3/8,8/11],['1.  CVL',2,2,0,1,2/11],['2.  STR',3,1,2,1/3,3/11],['3.  ARCH',1,0,1,0,1/11],['4.  GEO',1,0,1,0,1/11],['5.  WUT',1,0,1,0,1/11]]);
+ assert.deepEqual(block(mainland).slice(0,3),[['All disciplines',3,1,2,1/3,1],['Excluding vendor-dependent',1,1,0,1,1/3],['1.  CVL',1,1,0,1,1/3]]);
+ // Vendor-dependent deliverables as a share of the whole parcel, submitted or not.
+ assert.deepEqual(held(island),[['Quantity','Rest of parcel','Share of parcel','Submitted'],['Deliverables',3,8,3/11,1],'Made up of: RIBA 5 ARCH, MEP, FLS, BMS 2 · RIBA 3 and 4 STP 1']);
+ assert.deepEqual(held(mainland),[['Quantity','Rest of parcel','Share of parcel','Submitted'],['Deliverables',2,1,2/3,0],'Made up of: RIBA 5 ARCH, MEP, FLS, BMS 1 · RIBA 3 and 4 SWRO 1']);
+ const names=page.map(r=>r[0]||'');assert.ok(names.includes('Subsea (1 deliverable) is not on this page.'));assert.ok(names.includes('Vendor-dependent % = vendor-dependent deliverables ÷ all deliverables in the parcel.'));
+ assert.ok(names.includes('Vendor-dependent deliverables = all RIBA 5 of ARCH, MEP, FLS and BMS (ARCH, MECH, ELE, PLU, FFI, FLS, ELV, BMS, MEP), plus all RIBA 3 and 4 of the STP, DCP, SWRO and switchgear.'));assert.ok(!names.some(v=>/lockage|locked/.test(v)));
+ const rings=Object.values(book.files).filter(v=>typeof v==='string'&&v.includes("'Progress &amp; vendor-dependent'!"));assert.equal(rings.length,10,'Island: overall, excluding vendor-dependent, three leaders, vendor-dependent; Mainland: overall, excluding, one leader, vendor-dependent');assert.equal(rings.filter(v=>v.includes('Excl. vendor-dependent · ')).length,2);assert.ok(rings.some(v=>v.includes('Excl. vendor-dependent · 37.5%')));
+ assert.ok(rings.every(v=>v.includes('<c:doughnutChart>')&&v.includes('<c:showPercent val="1"/>')));assert.equal(rings.filter(v=>v.includes('B3261E')).length,2);assert.ok(rings.some(v=>v.includes('Vendor-dependent · 27.3%')));assert.ok(rings.some(v=>v.includes('Vendor-dependent · 66.7%')));
  // On its own, the page is the whole workbook.
- assert.deepEqual(createDeliveryWorkbook({rows:more,report,include:{overall:false,completion:false,regions:false,disciplines:false,assets:false,stages:false}}).sheets,['Progress and blockage']);
+ assert.deepEqual(createDeliveryWorkbook({rows:more,report,include:{overall:false,completion:false,regions:false,disciplines:false,assets:false,stages:false}}).sheets,['Progress & vendor-dependent']);
  // Split further: each discipline again with its assets underneath; an unknown split is ignored.
  const split=grid('Disciplines'),from=split.findIndex(r=>r[0]==='Each discipline split by asset');assert.ok(from>0);
- assert.deepEqual(split.slice(from+2).filter(r=>r[0]).slice(0,4).map(r=>[r[0],r[1]]),[['ARCH',1],['      Island-A33',1],['CVL',3],['      Island-A33',1]]);
+ assert.deepEqual(split.slice(from+2).filter(r=>r[0]).slice(0,4).map(r=>[r[0],r[1]]),[['ARCH',2],['      Island-A33',2],['CVL',4],['      Island-A33',1]]);
  assert.ok(!first('Assets').some(v=>/^Each asset split/.test(v||'')));assert.deepEqual(Object.keys(EXPORT_SPLITS),['disciplines','assets','stages']);
  // PowerPoint: one closing slide, only when asked for.
  const slides=async highlights=>Object.keys(unzipSync(await createDeliveryPpt(PptxGenJS,{rows,report,depth:'view',highlights}).write({outputType:'uint8array'}))).filter(n=>/^ppt\/slides\/slide\d+\.xml$/.test(n)).length;
  assert.equal(await slides(true),await slides(false)+1);
  const zip=unzipSync(await createDeliveryPpt(PptxGenJS,{rows,report,depth:'view',highlights:true}).write({outputType:'uint8array'})),last=Object.keys(zip).filter(n=>/^ppt\/slides\/slide\d+\.xml$/.test(n)).sort((a,b)=>parseInt(a.match(/\d+/)[0])-parseInt(b.match(/\d+/)[0])).at(-1),xml=strFromU8(zip[last]);
- assert.ok(xml.includes('Highest progress by discipline'));assert.ok(xml.includes('VENDOR-DEPENDENT'));assert.ok(xml.includes('not ranked against the others'));
+ assert.ok(xml.includes('Highest progress by discipline'));assert.ok(xml.includes('VENDOR-DEPENDENT DELIVERABLES'));assert.ok(xml.includes('Not ranked.'));
 });
 
