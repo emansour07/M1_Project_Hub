@@ -3,11 +3,12 @@
 import {DELIVERY_STATES,VENDOR_DISCIPLINES,deliveryCounts,deliveryRates,deliveryGroups,deliveryHighlights,statusLabel} from './delivery-monitor-core.mjs';
 import {stageLabel} from './delivery-core.mjs';
 
+// The progress and vendor-dependent page is withheld while the discipline assignment is reviewed (owner, 1 Dec 2026):
+// it is not offered in the dialog and is only built when asked for explicitly with include.highlights === true.
 export const EXPORT_SECTIONS=[
  ['overall','Overall status','Doughnut chart with the quantity and share of each status'],
  ['completion','Completion and approval','Completion %, approval % and the quantities behind them'],
  ['regions','Island / Mainland / Subsea','One doughnut and one line of figures per region'],
- ['highlights','Progress and vendor-dependent','One page: Island and Mainland doughnuts, top disciplines, and the vendor-dependent deliverables'],
  ['disciplines','Disciplines','Status quantities per discipline with a bar chart'],
  ['assets','Assets','Status quantities per asset with a bar chart'],
  ['stages','RIBA stages','Status quantities per RIBA stage with a bar chart'],
@@ -83,7 +84,7 @@ const notes=(s,r)=>NOTES.forEach((text,i)=>s.set(r+i,0,text,S.note));
 
 // Builds every part of the workbook. `logos` holds optional PNG bytes: {arx:{bytes,width,height}, sapac:{…}}.
 export function createDeliveryWorkbook({rows,report,context='All deliverables',include={},logos={},title='M1 delivery status'}){
- const on=k=>include[k]!==false&&(k!=='register'||include.register===true),counts=deliveryCounts(rows),rate=deliveryRates(counts),sheets=[],labels=DELIVERY_STATES.map(s=>s.label);
+ const on=k=>include[k]!==false&&(!['register','highlights'].includes(k)||include[k]===true),counts=deliveryCounts(rows),rate=deliveryRates(counts),sheets=[],labels=DELIVERY_STATES.map(s=>s.label);
  const banner=(s,heading)=>{s.set(0,0,heading,S.title).set(1,0,context,S.quiet).set(2,0,'Status at '+report.asOf,S.quiet);s.heights[0]=26;return 4;};
  // Summary
  const s=sheet('Summary',WIDTHS);sheets.push(s);let r=0;

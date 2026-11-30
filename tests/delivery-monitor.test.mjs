@@ -175,7 +175,7 @@ test('executive Excel export follows the selection and the chosen parts, with ed
  const rows=[make(1,'Island-A33','Island','ARCH','05','submitted',true),make(2,'Island-A33','Island','STR','05','outstanding',true),make(3,'Mainland-P01','Mainland','STR','42','mace',false),make(4,'Mainland-P01','Mainland','STR','05','approved',true),make(5,'Subsea-SS1','Subsea','MAR','05','returned',false)];
  const report={asOf,rows:[...rows,make(6,'Island-A36','Island','ARCH','05','outstanding',true)]},pngBytes=new Uint8Array([137,80,78,71]);
  const open=book=>readBook(zipSync(Object.fromEntries(Object.entries(book.files).map(([n,v])=>[n,typeof v==='string'?strToU8(v):v]))),{type:'array'}),grid=(wb,n)=>bookUtils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:null});
- const full=createDeliveryWorkbook({rows,report,include:{register:true},context:'Whole project | 5 of 6 project deliverables',logos:{arx:{bytes:pngBytes,width:200,height:100}}}),wb=open(full);
+ const full=createDeliveryWorkbook({rows,report,include:{register:true,highlights:true},context:'Whole project | 5 of 6 project deliverables',logos:{arx:{bytes:pngBytes,width:200,height:100}}}),wb=open(full);
  assert.deepEqual(full.sheets,['Summary','Progress & vendor-dependent','Disciplines','Assets','RIBA stages','Deliverables']);assert.deepEqual(wb.SheetNames,full.sheets);assert.equal(full.fileName,'M1_Delivery_Status_'+asOf+'.xlsx');
  const summary=grid(wb,'Summary'),line=label=>summary.find(r=>r[0]===label);
  assert.deepEqual(line('Submitted to SAPAC').slice(0,3),['Submitted to SAPAC',1,.2]);assert.deepEqual(line('Total').slice(0,3),['Total',5,1]);
@@ -194,7 +194,7 @@ test('executive Excel export follows the selection and the chosen parts, with ed
  // Choices: only the ticked parts are written; the list is off unless asked for.
  const few=createDeliveryWorkbook({rows,report,include:{overall:false,regions:false,highlights:false,assets:false,stages:false}});assert.deepEqual(few.sheets,['Summary','Disciplines']);assert.equal(Object.keys(few.files).filter(n=>/^xl\/charts\//.test(n)).length,1);
  const lean=grid(open(few),'Summary');assert.ok(!lean.some(r=>r[0]==='Island'||r[0]==='Status'));assert.ok(lean.some(r=>r[0]==='Key figures'));assert.ok(lean.some(r=>r[0]==='ARX'));
- assert.deepEqual(EXPORT_SECTIONS.map(x=>x[0]),['overall','completion','regions','highlights','disciplines','assets','stages','register']);
+ assert.deepEqual(EXPORT_SECTIONS.map(x=>x[0]),['overall','completion','regions','disciplines','assets','stages','register']);
 });
 test('highest progress ranks disciplines on the other deliverables and reports vendor-dependent deliverables apart',async()=>{
  const make=(id,discipline,state,scopeId='Island-A33',stage='05')=>({id,name:'DOC-'+id,scopeId,assetLabel:scopeId,region:'Island',discipline,stage,state,category:'Drawings'});
@@ -210,7 +210,7 @@ test('highest progress ranks disciplines on the other deliverables and reports v
  assert.deepEqual(top.vendor.map(g=>g.label),['ARCH','MECH']);assert.equal(top.vendorCounts.total,2);assert.deepEqual(top.vendorParts,{discipline:2});
  // Excel: one page, Island and Mainland apart, each with completion doughnuts that print percentages.
  const more=[...rows,make(9,'CVL','submitted','Mainland-P01'),make(10,'ELE','outstanding','Mainland-P01'),make(11,'MAR','outstanding','Subsea-SS1'),make(12,'ARCH','outstanding','Island-A33','42'),make(13,'STR','outstanding','Island-ST1','42'),make(14,'STR','outstanding','Island-ST1','05'),make(15,'CVL','outstanding','Mainland-SWR','32')].map(r=>({...r,region:r.scopeId.split('-')[0]}));
- const report={asOf,rows:more,sources:{midp:1,tracker:1,logs:[]}},book=createDeliveryWorkbook({rows:more,report,include:{split:{disciplines:'asset',assets:'nonsense'}}});
+ const report={asOf,rows:more,sources:{midp:1,tracker:1,logs:[]}},book=createDeliveryWorkbook({rows:more,report,include:{highlights:true,split:{disciplines:'asset',assets:'nonsense'}}});
  const wb=readBook(zipSync(Object.fromEntries(Object.entries(book.files).map(([n,v])=>[n,typeof v==='string'?strToU8(v):v]))),{type:'array'}),grid=n=>bookUtils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:null}),first=n=>grid(n).map(r=>r[0]);
  const page=grid('Progress & vendor-dependent'),at=label=>page.findIndex(r=>r[0]===label),island=at('Island · 11 deliverables'),mainland=at('Mainland · 3 deliverables');assert.ok(island>0&&mainland>island);
  const block=from=>page.slice(from).filter(r=>typeof r[1]==='number').slice(0,7).map(r=>r.slice(0,6)),held=from=>{const i=page.findIndex((r,k)=>k>from&&r[0]==='Vendor-dependent deliverables');return [page[i].slice(1,5),page[i+1].slice(0,5),page[i+2][0]];};
@@ -229,7 +229,9 @@ test('highest progress ranks disciplines on the other deliverables and reports v
  assert.equal(view.other,1);assert.deepEqual(view.parcels[0].leaders.map(l=>l.label),['1.  Infra','2.  STR','3.  ARCH','4.  GEO']);assert.deepEqual(view.parcels[0].vendor.parts,[{label:'RIBA 5 ARCH, MEP, FLS, BMS',total:2},{label:'RIBA 3 and 4 STP',total:1}]);
  assert.equal(deliveryProgressPage(rows.filter(r=>r.discipline==='STR')).parcels[0].remaining,null);assert.deepEqual(deliveryProgressPage([make(1,'STR','submitted','Subsea-SS1')].map(r=>({...r,region:'Subsea'}))),{parcels:[],other:1});
  // On its own, the page is the whole workbook.
- assert.deepEqual(createDeliveryWorkbook({rows:more,report,include:{overall:false,completion:false,regions:false,disciplines:false,assets:false,stages:false}}).sheets,['Progress & vendor-dependent']);
+ assert.deepEqual(createDeliveryWorkbook({rows:more,report,include:{highlights:true,overall:false,completion:false,regions:false,disciplines:false,assets:false,stages:false}}).sheets,['Progress & vendor-dependent']);
+ // Withheld during the discipline review: not offered, and not built unless asked for explicitly.
+ assert.deepEqual(createDeliveryWorkbook({rows:more,report}).sheets,['Summary','Disciplines','Assets','RIBA stages']);
  // Split further: each discipline again with its assets underneath; an unknown split is ignored.
  const split=grid('Disciplines'),from=split.findIndex(r=>r[0]==='Each discipline split by asset');assert.ok(from>0);
  assert.deepEqual(split.slice(from+2).filter(r=>r[0]).slice(0,4).map(r=>[r[0],r[1]]),[['ARCH',2],['      Island-A33',2],['CVL',4],['      Island-A33',1]]);
