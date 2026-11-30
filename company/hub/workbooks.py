@@ -73,7 +73,7 @@ def parse_mapping(rows):
     return result
 
 def scoped(row, scope):
-    scope=[{**a,"aliases":list(dict.fromkeys([*a.get("aliases",[]),CONFIRMED_ASSET_CODES.get(a["id"])]))} for a in scope]
+    scope=[{**a,"aliases":list(dict.fromkeys(v for v in [*a.get("aliases",[]),CONFIRMED_ASSET_CODES.get(a["id"])] if v))} for a in scope]
     parts = upper(row.get('name')).split('-')
     path = row.get('folderPath',[])
     parcel = upper(row.get('parcel')) or (parts[1] if len(parts)>1 else '')
