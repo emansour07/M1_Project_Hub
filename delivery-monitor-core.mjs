@@ -1,5 +1,14 @@
 import {deliverableCategory,deliverableStage,stageLabel,filterDeliverables} from './delivery-core.mjs';
 import {submissionResolver} from './submissions-core.mjs';
+import {NEW_ASSET_CODES} from './asset-code-policy.mjs';
+
+// Keep contractual identifiers familiar while showing the confirmed R01 code.
+// Scope IDs remain the stable grouping keys; these labels do not rename documents.
+export function deliveryAssetCodes(scopeId,asset){
+ const original=String(scopeId||'').replace(/^(Island|Mainland|Subsea)-/,'')||asset?.code||'–';
+ const contractual=/^EW-|^(SWR|SIO)$/.test(original)?'–':original;
+ return contractual+' / '+(NEW_ASSET_CODES[scopeId]||'–');
+}
 
 export const DELIVERY_STATES=[
  {key:'outstanding',label:'Outstanding',color:'#8a919b'},
@@ -73,7 +82,7 @@ export function buildDeliveryMonitor({midp,tracker,scope}={},asOf=today()){
   const id=candidates[0].id;if(!byId.has(id))byId.set(id,[]);byId.get(id).push(t);
  }
  const rows=entries.map(e=>{const asset=assetMap.get(e.scopeId),region=asset?.zone||(/^(Island|Mainland)-/.exec(e.scopeId||'')?.[1])||({'102':'Island','121':'Mainland'}[e.actualParcel])||'Region not confirmed';
-  return {...e,actualOriginator:e.actualOriginator||'Not assigned',category:deliverableCategory(e),stage:deliverableStage(e),contractual:contractualStage(e.scopeId,deliverableStage(e)),region,assetLabel:(asset?.code||e.scopeId||'Asset not assigned')+' · '+(e.scopeName||asset?.name||''),...deliveryState(e,byId.get(e.id)||[],tracker?.columns||[],asOf)};
+  return {...e,actualOriginator:e.actualOriginator||'Not assigned',category:deliverableCategory(e),stage:deliverableStage(e),contractual:contractualStage(e.scopeId,deliverableStage(e)),region,assetLabel:deliveryAssetCodes(e.scopeId,asset)+' · '+(e.scopeName||asset?.name||''),...deliveryState(e,byId.get(e.id)||[],tracker?.columns||[],asOf)};
  });
  return {rows,asOf,loaded:!!midp?.source,trackerLoaded:!!tracker?.source,ambiguousTracker,sources:{midp:midp?.source?.checkedAt||null,tracker:tracker?.source?.checkedAt||null,logs:midp?.submissionLogs||[],sync:midp?.submissionSync||null}};
 }
