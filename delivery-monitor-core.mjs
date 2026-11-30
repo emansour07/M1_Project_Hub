@@ -104,6 +104,15 @@ export function deliveryGroups(rows,level,withParents=false){
  const groups=new Map();for(const r of rows){const values=fields.map(k=>get(r,k)),id=JSON.stringify(values);if(!groups.has(id))groups.set(id,{id,value:get(r,level),label:fields.map(k=>label(r,k)).join(' / '),rows:[],path:Object.fromEntries(fields.map(k=>[k,get(r,k)]))});groups.get(id).rows.push(r);}
  return [...groups.values()].map(g=>({...g,counts:deliveryCounts(g.rows)})).sort((a,b)=>a.label.localeCompare(b.label,undefined,{numeric:true}));
 }
+// Disciplines whose deliverables wait on vendor information (owner-confirmed 1 Dec 2026): architecture and all building services.
+// They are reported beside the ranking, never inside it, so a vendor wait does not read as poor performance.
+export const VENDOR_DISCIPLINES=['ARCH','MECH','ELE','PLU','FFI','FLS','ELV','BMS','MEP'];
+// Highest progress: disciplines ranked by completion share (then by completed quantity), vendor-dependent ones listed apart.
+export function deliveryHighlights(rows){
+ const order=(a,b)=>b.rate.completion-a.rate.completion||b.rate.completed-a.rate.completed||a.label.localeCompare(b.label,undefined,{numeric:true});
+ const groups=deliveryGroups(rows,'discipline').map(g=>({value:g.value,label:g.label,counts:g.counts,rate:deliveryRates(g.counts),vendor:VENDOR_DISCIPLINES.includes(g.value)}));
+ return {ranked:groups.filter(g=>!g.vendor).sort(order),vendor:groups.filter(g=>g.vendor).sort(order)};
+}
 // start = levels already fixed by the selection. depth 'view' charts only the next level below the selection.
 // stageColumns puts RIBA stages side by side on each page instead of charting the stage level on its own pages.
 export function progressExportPlan(rows,depth='stage',start=0,stageColumns=false){

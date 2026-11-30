@@ -1,17 +1,21 @@
 // Executive Excel export of the delivery status dashboard: native, editable doughnut and bar charts that read from the cells beside them.
 // Figures are deliverable status quantities for the current selection, never engineering progress.
-import {DELIVERY_STATES,deliveryCounts,deliveryRates,deliveryGroups,statusLabel} from './delivery-monitor-core.mjs';
+import {DELIVERY_STATES,VENDOR_DISCIPLINES,deliveryCounts,deliveryRates,deliveryGroups,deliveryHighlights,statusLabel} from './delivery-monitor-core.mjs';
 import {stageLabel} from './delivery-core.mjs';
 
 export const EXPORT_SECTIONS=[
  ['overall','Overall status','Doughnut chart with the quantity and share of each status'],
  ['completion','Completion and approval','Completion %, approval % and the quantities behind them'],
  ['regions','Island / Mainland / Subsea','One doughnut and one line of figures per region'],
+ ['highlights','Highest progress','Disciplines ranked by completion, with the vendor-dependent disciplines shown apart'],
  ['disciplines','Disciplines','Status quantities per discipline with a bar chart'],
  ['assets','Assets','Status quantities per asset with a bar chart'],
  ['stages','RIBA stages','Status quantities per RIBA stage with a bar chart'],
  ['register','Deliverable list','Every deliverable in the selection, one row each']];
 const REGIONS=['Island','Mainland','Subsea'];
+// Breakdowns that can be split one level further, and what each may be split by.
+export const EXPORT_SPLITS={disciplines:[['asset','Asset'],['stage','RIBA stage']],assets:[['discipline','Discipline'],['stage','RIBA stage']],stages:[['discipline','Discipline'],['asset','Asset']]};
+export const VENDOR_NOTE='Vendor-dependent disciplines ('+VENDOR_DISCIPLINES.join(', ')+') rely on vendor information, so they are shown separately and are not ranked against the others.';
 const esc=v=>String(v??'').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const letter=i=>{let s='';for(i++;i;i=Math.floor((i-1)/26))s=String.fromCharCode(65+(i-1)%26)+s;return s;};
 const PX=9525,XML='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
@@ -49,6 +53,13 @@ export function barXml({title,series,labels,catRef}){
  return chartSpace(title,'<c:barChart><c:barDir val="bar"/><c:grouping val="percentStacked"/><c:varyColors val="0"/>'+series.map((s,i)=>'<c:ser><c:idx val="'+i+'"/><c:order val="'+i+'"/><c:tx>'+strRef(s.nameRef,[s.name])+'</c:tx>'+fill(s.colour)+'<c:invertIfNegative val="0"/><c:cat>'+strRef(catRef,labels)+'</c:cat><c:val>'+numRef(s.valRef,s.values)+'</c:val></c:ser>').join('')+'<c:gapWidth val="45"/><c:overlap val="100"/><c:axId val="50010"/><c:axId val="50020"/></c:barChart>'
   +'<c:catAx><c:axId val="50010"/><c:scaling><c:orientation val="maxMin"/></c:scaling><c:delete val="0"/><c:axPos val="l"/>'+axis+'<c:crossAx val="50020"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>'
   +'<c:valAx><c:axId val="50020"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="t"/><c:majorGridlines><c:spPr><a:ln w="9525"><a:solidFill><a:srgbClr val="ECECE8"/></a:solidFill></a:ln></c:spPr></c:majorGridlines>'+axis.replace('formatCode="General"','formatCode="0%"')+'<c:crossAx val="50010"/><c:crosses val="autoZero"/><c:crossBetween val="between"/></c:valAx>','b');
+}
+// Ranking: one bar per row, its length the completion share.
+export function rankXml({title,labels,values,catRef,valRef,nameRef}){
+ const axis='<c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:spPr><a:ln w="9525"><a:solidFill><a:srgbClr val="D6D6D1"/></a:solidFill></a:ln></c:spPr>'+font(900,false);
+ return chartSpace(title,'<c:barChart><c:barDir val="bar"/><c:grouping val="clustered"/><c:varyColors val="0"/><c:ser><c:idx val="0"/><c:order val="0"/><c:tx>'+strRef(nameRef,['Completion'])+'</c:tx>'+fill('228466')+'<c:invertIfNegative val="0"/><c:dLbls><c:numFmt formatCode="0.0%" sourceLinked="0"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>'+font(900,true)+'<c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/></c:dLbls><c:cat>'+strRef(catRef,labels)+'</c:cat><c:val>'+numRef(valRef,values)+'</c:val></c:ser><c:gapWidth val="45"/><c:axId val="50030"/><c:axId val="50040"/></c:barChart>'
+  +'<c:catAx><c:axId val="50030"/><c:scaling><c:orientation val="maxMin"/></c:scaling><c:delete val="0"/><c:axPos val="l"/><c:numFmt formatCode="General" sourceLinked="0"/>'+axis+'<c:crossAx val="50040"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>'
+  +'<c:valAx><c:axId val="50040"/><c:scaling><c:orientation val="minMax"/><c:max val="1"/><c:min val="0"/></c:scaling><c:delete val="0"/><c:axPos val="t"/><c:majorGridlines><c:spPr><a:ln w="9525"><a:solidFill><a:srgbClr val="ECECE8"/></a:solidFill></a:ln></c:spPr></c:majorGridlines><c:numFmt formatCode="0%" sourceLinked="0"/>'+axis+'<c:crossAx val="50030"/><c:crosses val="autoZero"/><c:crossBetween val="between"/></c:valAx>',null);
 }
 const anchor=(a,inner)=>'<xdr:twoCellAnchor editAs="oneCell"><xdr:from><xdr:col>'+a.col+'</xdr:col><xdr:colOff>'+(a.colOff||0)+'</xdr:colOff><xdr:row>'+a.row+'</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>'+a.col2+'</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>'+a.row2+'</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>'+inner+'<xdr:clientData/></xdr:twoCellAnchor>';
 function drawingXml(s){let id=1;
@@ -108,11 +119,22 @@ export function createDeliveryWorkbook({rows,report,context='All deliverables',i
    const spans=[[0,1],[1,5],[5,9]];groups.forEach((g,i)=>s.charts.push({col:spans[i][0],col2:spans[i][1],row:r,row2:r+13,xml:doughnutXml({title:g.label+' · '+g.counts.total.toLocaleString('en-GB'),labels,values:DELIVERY_STATES.map(st=>g.counts[st.key]),catRef:s.ref(2,area.first-1,7,area.first-1),valRef:s.ref(2,area.first+i,7,area.first+i),legend:on('overall')?null:'b'})}));r+=14;}
  }
  notes(s,r);s.fitPage=true;
+ if(on('highlights')){const top=deliveryHighlights(rows);if(top.ranked.length+top.vendor.length>1){
+  const h=sheet('Highest progress',WIDTHS);sheets.push(h);let at=banner(h,title+' · highest progress');
+  if(top.ranked.length){h.set(at,0,'Disciplines ranked by completion',S.section);at++;const groups=top.ranked.map((g,i)=>({...g,label:(i+1)+'.  '+g.label})),area=table(h,at,'Discipline',groups,null);
+   h.charts.push({col:11,row:at,col2:20,row2:at+Math.max(14,groups.length*2+4),xml:rankXml({title:'Completion by discipline',labels:groups.map(g=>g.label),values:groups.map(g=>g.rate.completion),catRef:h.ref(0,area.first,0,area.last),valRef:h.ref(8,area.first,8,area.last),nameRef:h.ref(8,area.first-1)})});at=area.end+2;}
+  if(top.vendor.length){h.set(at,0,'Vendor-dependent disciplines · shown separately',S.section);at++;h.set(at,0,VENDOR_NOTE,S.note);at++;at=table(h,at,'Discipline',top.vendor,null).end+2;}
+  notes(h,at);}}
  // One sheet per chosen breakdown.
  for(const [key,level,name,first] of [['disciplines','discipline','Disciplines','Discipline'],['assets','asset','Assets','Asset'],['stages','stage','RIBA stages','RIBA stage']]){
   if(!on(key))continue;const groups=deliveryGroups(rows,level);if(!groups.length)continue;
   const b=sheet(name,key==='assets'?[62,...WIDTHS.slice(1)]:WIDTHS);sheets.push(b);const top=banner(b,title+' · by '+first.toLowerCase()),area=table(b,top,first,groups,counts);
   bars(b,'Status share by '+first.toLowerCase(),area,groups,{col:11,row:top,col2:20,row2:top+Math.max(14,Math.min(60,groups.length*2+6))});notes(b,area.end+2);
+  // Optional second level: each group again, with its own split underneath.
+  const second=(EXPORT_SPLITS[key]||[]).find(([k])=>k===include.split?.[key]);
+  if(second){let at=area.end+6;b.set(at,0,'Each '+first.toLowerCase()+' split by '+second[1].replace(/^[A-Z](?=[a-z])/,c=>c.toLowerCase()),S.section);at++;b.set(at,0,first+' / '+second[1],S.headLeft);HEAD.forEach((h,i)=>b.set(at,i+1,h,S.head));b.heights[at]=32;at++;
+   const line=(label,c,styles)=>{const rate=deliveryRates(c);b.set(at,0,label,styles[0]).set(at,1,c.total,styles[1]);DELIVERY_STATES.forEach((st,i)=>b.set(at,i+2,c[st.key],styles[1]));b.set(at,8,rate.completion,styles[2]).set(at,9,rate.approval,styles[2]);at++;};
+   for(const g of groups){line(g.label,g.counts,[S.totalText,S.totalInt,S.totalPct]);for(const child of deliveryGroups(g.rows,second[0]))line('      '+child.label,child.counts,[S.cell,S.int,S.pct]);}}
  }
  if(on('register')&&rows.length){
   const g=sheet('Deliverables',[46,44,14,12,14,12,22,22,13,13,13]);sheets.push(g);const top=banner(g,title+' · deliverable list');

@@ -4,7 +4,8 @@ import PptxGenJS from 'pptxgenjs';
 import {unzipSync,strFromU8} from 'fflate';
 import {deliveryState,buildDeliveryMonitor,deliveryCounts,filterDeliveryMonitor,deliveryGroups,progressExportPlan,deliveryPath,deliveryValue,incomingStage,contractualStage,deliveryRates,deliveryAssetCodes} from '../delivery-monitor-core.mjs';
 import {createDeliveryPpt} from '../delivery-monitor-ppt.mjs';
-import {createDeliveryWorkbook,EXPORT_SECTIONS} from '../delivery-monitor-xlsx.mjs';
+import {createDeliveryWorkbook,EXPORT_SECTIONS,EXPORT_SPLITS} from '../delivery-monitor-xlsx.mjs';
+import {deliveryHighlights,VENDOR_DISCIPLINES} from '../delivery-monitor-core.mjs';
 import {read as readBook,utils as bookUtils} from 'xlsx';
 import {zipSync,strToU8} from 'fflate';
 const name='M1-102-SAP-US1-05-BM010-BNM-XX-900001-R00',entry=(id='one')=>({id,name,scopeId:'Island-A33',scopeAsset:'US1',scopeName:'Accommodation',discipline:'ARCH',category:'Models',plannedDate:'2026-12-01'}),asOf='2026-11-28';
@@ -175,7 +176,7 @@ test('executive Excel export follows the selection and the chosen parts, with ed
  const report={asOf,rows:[...rows,make(6,'Island-A36','Island','ARCH','05','outstanding',true)]},pngBytes=new Uint8Array([137,80,78,71]);
  const open=book=>readBook(zipSync(Object.fromEntries(Object.entries(book.files).map(([n,v])=>[n,typeof v==='string'?strToU8(v):v]))),{type:'array'}),grid=(wb,n)=>bookUtils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:null});
  const full=createDeliveryWorkbook({rows,report,include:{register:true},context:'Whole project | 5 of 6 project deliverables',logos:{arx:{bytes:pngBytes,width:200,height:100}}}),wb=open(full);
- assert.deepEqual(full.sheets,['Summary','Disciplines','Assets','RIBA stages','Deliverables']);assert.deepEqual(wb.SheetNames,full.sheets);assert.equal(full.fileName,'M1_Delivery_Status_'+asOf+'.xlsx');
+ assert.deepEqual(full.sheets,['Summary','Highest progress','Disciplines','Assets','RIBA stages','Deliverables']);assert.deepEqual(wb.SheetNames,full.sheets);assert.equal(full.fileName,'M1_Delivery_Status_'+asOf+'.xlsx');
  const summary=grid(wb,'Summary'),line=label=>summary.find(r=>r[0]===label);
  assert.deepEqual(line('Submitted to SAPAC').slice(0,3),['Submitted to SAPAC',1,.2]);assert.deepEqual(line('Total').slice(0,3),['Total',5,1]);
  assert.deepEqual(line('Mainland'),['Mainland',2,0,0,0,1,1,0,1,.5]);assert.deepEqual(line('Subsea'),['Subsea',1,0,0,0,0,0,1,0,0]);
@@ -185,13 +186,34 @@ test('executive Excel export follows the selection and the chosen parts, with ed
  assert.deepEqual(grid(wb,'Assets').filter(r=>/-/.test(r[0]||'')&&typeof r[1]==='number').map(r=>r[0]),['Island-A33','Mainland-P01','Subsea-SS1']);
  const list=grid(wb,'Deliverables');assert.equal(list.filter(r=>/^DOC-/.test(r[0]||'')).length,5);assert.equal(list.find(r=>r[0]==='DOC-1')[7],'Submitted to SAPAC');
  // Charts: overall ring + one per region on the summary, one bar chart per breakdown; each reads the sheet beside it.
- const charts=Object.keys(full.files).filter(n=>/^xl\/charts\//.test(n));assert.equal(charts.length,7);
+ const charts=Object.keys(full.files).filter(n=>/^xl\/charts\//.test(n));assert.equal(charts.length,8);assert.equal(charts.filter(n=>full.files[n].includes('clustered')).length,1);
  assert.equal(charts.filter(n=>full.files[n].includes('<c:doughnutChart>')).length,4);assert.equal(charts.filter(n=>full.files[n].includes('percentStacked')).length,3);
  const ring=full.files['xl/charts/chart1.xml'],at=+Object.keys(wb.Sheets.Summary).find(k=>/^A[0-9]+$/.test(k)&&wb.Sheets.Summary[k].v==='Outstanding').slice(1);assert.ok(ring.includes("'Summary'!$B$"+at+':$B$'+(at+5)));assert.ok(ring.includes('B5367A')&&ring.includes('7CC243'));
  assert.ok(full.files['xl/drawings/drawing1.xml'].includes('ARX logo'));assert.equal(full.files['xl/media/image1.png'],pngBytes);assert.ok(!Object.values(full.files).some(v=>typeof v==='string'&&/<f>/.test(v)),'no formulas are written');
  // Choices: only the ticked parts are written; the list is off unless asked for.
- const few=createDeliveryWorkbook({rows,report,include:{overall:false,regions:false,assets:false,stages:false}});assert.deepEqual(few.sheets,['Summary','Disciplines']);assert.equal(Object.keys(few.files).filter(n=>/^xl\/charts\//.test(n)).length,1);
+ const few=createDeliveryWorkbook({rows,report,include:{overall:false,regions:false,highlights:false,assets:false,stages:false}});assert.deepEqual(few.sheets,['Summary','Disciplines']);assert.equal(Object.keys(few.files).filter(n=>/^xl\/charts\//.test(n)).length,1);
  const lean=grid(open(few),'Summary');assert.ok(!lean.some(r=>r[0]==='Island'||r[0]==='Status'));assert.ok(lean.some(r=>r[0]==='Key figures'));assert.ok(lean.some(r=>r[0]==='ARX'));
- assert.deepEqual(EXPORT_SECTIONS.map(x=>x[0]),['overall','completion','regions','disciplines','assets','stages','register']);
+ assert.deepEqual(EXPORT_SECTIONS.map(x=>x[0]),['overall','completion','regions','highlights','disciplines','assets','stages','register']);
+});
+test('highest progress ranks disciplines by completion and keeps vendor-dependent disciplines out of the ranking',async()=>{
+ const make=(id,discipline,state,scopeId='Island-A33',stage='05')=>({id,name:'DOC-'+id,scopeId,assetLabel:scopeId,region:'Island',discipline,stage,state,category:'Drawings'});
+ const rows=[make(1,'STR','submitted'),make(2,'STR','outstanding'),make(3,'CVL','approved'),make(4,'CVL','mace','Island-A36'),make(5,'WUT','returned'),make(6,'ARCH','submitted'),make(7,'MECH','outstanding'),make(8,'GEO','progress')];
+ const top=deliveryHighlights(rows);assert.deepEqual(top.ranked.map(g=>[g.label,g.rate.completed,g.rate.completion]),[['CVL',2,1],['STR',1,.5],['GEO',0,0],['WUT',0,0]]);
+ assert.deepEqual(top.vendor.map(g=>g.label),['ARCH','MECH']);assert.deepEqual(VENDOR_DISCIPLINES,['ARCH','MECH','ELE','PLU','FFI','FLS','ELV','BMS','MEP']);
+ // Excel: its own sheet, the ranking chart reads the completion column, vendor block follows with its note.
+ const report={asOf,rows,sources:{midp:1,tracker:1,logs:[]}},book=createDeliveryWorkbook({rows,report,include:{split:{disciplines:'asset',assets:'nonsense'}}});
+ const wb=readBook(zipSync(Object.fromEntries(Object.entries(book.files).map(([n,v])=>[n,typeof v==='string'?strToU8(v):v]))),{type:'array'}),grid=n=>bookUtils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:null}),first=n=>grid(n).map(r=>r[0]);
+ const page=first('Highest progress');assert.deepEqual(page.filter(v=>/^\d\.  /.test(v||'')),['1.  CVL','2.  STR','3.  GEO','4.  WUT']);
+ assert.ok(page.indexOf('ARCH')>page.indexOf('Vendor-dependent disciplines · shown separately'));assert.ok(page.some(v=>/rely on vendor information/.test(v||'')));assert.ok(!page.some(v=>/^\d\.  (ARCH|MECH)/.test(v||'')));
+ const rank=Object.values(book.files).find(v=>typeof v==='string'&&v.includes('clustered'));assert.ok(rank.includes("'Highest progress'!$I$"));
+ // Split further: each discipline again with its assets underneath; an unknown split is ignored.
+ const split=grid('Disciplines'),from=split.findIndex(r=>r[0]==='Each discipline split by asset');assert.ok(from>0);
+ assert.deepEqual(split.slice(from+2).filter(r=>r[0]).slice(0,4).map(r=>[r[0],r[1]]),[['ARCH',1],['      Island-A33',1],['CVL',2],['      Island-A33',1]]);
+ assert.ok(!first('Assets').some(v=>/^Each asset split/.test(v||'')));assert.deepEqual(Object.keys(EXPORT_SPLITS),['disciplines','assets','stages']);
+ // PowerPoint: one closing slide, only when asked for.
+ const slides=async highlights=>Object.keys(unzipSync(await createDeliveryPpt(PptxGenJS,{rows,report,depth:'view',highlights}).write({outputType:'uint8array'}))).filter(n=>/^ppt\/slides\/slide\d+\.xml$/.test(n)).length;
+ assert.equal(await slides(true),await slides(false)+1);
+ const zip=unzipSync(await createDeliveryPpt(PptxGenJS,{rows,report,depth:'view',highlights:true}).write({outputType:'uint8array'})),last=Object.keys(zip).filter(n=>/^ppt\/slides\/slide\d+\.xml$/.test(n)).sort((a,b)=>parseInt(a.match(/\d+/)[0])-parseInt(b.match(/\d+/)[0])).at(-1),xml=strFromU8(zip[last]);
+ assert.ok(xml.includes('Highest progress by discipline'));assert.ok(xml.includes('VENDOR-DEPENDENT'));assert.ok(xml.includes('not ranked against the others'));
 });
 
