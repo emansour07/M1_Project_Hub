@@ -1,7 +1,7 @@
 // Confirmed replacements from M1-MAC-ALL-GID-BIM-0014-R01.
-// WP1, SL1, SL2 and the four Island external-works codes remain unconfirmed.
+// WP1 and the four Island external-works codes remain unconfirmed.
 export const NEW_ASSET_CODES = Object.freeze({
- 'Mainland-SWR':'SW1','Mainland-SP':'SWP','Mainland-WT1':'W01','Mainland-WT2':'W02',
+ 'Mainland-SWR':'SW1','Mainland-SP':'SWP','Mainland-WT1':'WT1','Mainland-WT2':'WT2','Mainland-SL1':'SLS','Mainland-SL2':'SM5',
  'Mainland-SG2':'SG2','Mainland-G03':'G03','Mainland-FP1':'W03','Mainland-VS1':'SVS',
  'Mainland-DI1':'H01','Mainland-SIO':'SWO','Mainland-EW-GRD':'ESC','Mainland-EW-ROD':'ERF',
  'Mainland-EW-LAN':'ESH','Mainland-EW-UTL':'ESU','Island-DC1':'DC1','Island-G01':'G01',

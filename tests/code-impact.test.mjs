@@ -25,7 +25,7 @@ test('impact uses file evidence, collapses aliases/formats/revisions and exclude
  assert.equal(codeImpact({scope,midp:{entries:[e]}}).affectedModels,0);
 });
 test('pending codes remain unchanged and active requires progress/status evidence',()=>{
- for(const id of ['Mainland-WP1','Mainland-SL1','Mainland-SL2','Island-EW-GRD','Island-EW-ROD','Island-EW-LAN','Island-EW-UTL'])assert.equal(NEW_ASSET_CODES[id],undefined);
+ for(const id of ['Mainland-WP1','Island-EW-GRD','Island-EW-ROD','Island-EW-LAN','Island-EW-UTL'])assert.equal(NEW_ASSET_CODES[id],undefined);
  assert(trackerActive({log:15}));assert(trackerActive({fields:{X:'Submitted'}}));assert(!trackerActive({files:[{}],log:null,fields:{G:'Yes'}}));
  assert.deepEqual(JSON.parse(fs.readFileSync(new URL('../company/hub/asset-code-policy.json',import.meta.url))),NEW_ASSET_CODES);
 });

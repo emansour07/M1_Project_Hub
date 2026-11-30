@@ -1,3 +1,4 @@
+import {confirmedCodeScope} from './asset-code-policy.mjs';
 const text=v=>String(v??'').trim();
 const upper=v=>text(v).toUpperCase();
 // Owner-confirmed scope exclusion, 16 November 2026; source workbooks remain read-only.
@@ -33,7 +34,7 @@ function zoneHint(file){
 }
 export function scopeMatch(file,policy){
  if(!policy?.rows?.length)return null;
- const zone=zoneHint(file),rows=policy.rows.filter(r=>!zone||r.zone===zone),parts=upper(file.name).split('-'),isName=parts[0]==='M1'&&parts.length>=6,asset=isName?parts[3]:null;
+ const zone=zoneHint(file),rows=confirmedCodeScope(policy.rows).filter(r=>!zone||r.zone===zone),parts=upper(file.name).split('-'),isName=parts[0]==='M1'&&parts.length>=6,asset=isName?parts[3]:null;
  const pick=(code,context=false)=>rows.filter(r=>r.aliases.includes(code)&&(zone||context||!r.ambiguous.includes(code)||r.proposed===code));
  if(asset&&!['XXX','YYY','ZZZ'].includes(asset)){
   const found=pick(asset);if(found.length===1)return found[0];

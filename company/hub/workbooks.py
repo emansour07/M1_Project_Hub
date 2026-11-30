@@ -1,5 +1,8 @@
 """Header-based M1 workbook readers. Missing values never become zero progress."""
 import io
+import json
+from pathlib import Path
+CONFIRMED_ASSET_CODES=json.loads(Path(__file__).with_name("asset-code-policy.json").read_text())
 import re
 from datetime import date, datetime
 from collections import defaultdict
@@ -70,6 +73,7 @@ def parse_mapping(rows):
     return result
 
 def scoped(row, scope):
+    scope=[{**a,"aliases":list(dict.fromkeys([*a.get("aliases",[]),CONFIRMED_ASSET_CODES.get(a["id"])]))} for a in scope]
     parts = upper(row.get('name')).split('-')
     path = row.get('folderPath',[])
     parcel = upper(row.get('parcel')) or (parts[1] if len(parts)>1 else '')
@@ -219,7 +223,7 @@ def tracker_data(data,scope,midp,src):
     columns += [c for c in LEAD if not any(x['key']==c['key'] for x in columns)]
     for key,e in expected.items():
         if key in known: continue
-        result.append({**e,'id':'midp:'+e['id'],'key':key,'row':None,'missingFromTracker':True,'midp':True,'origin':'MIDP — not in tracker',
+        result.append({**e,'id':'midp:'+e['id'],'key':key,'row':None,'missingFromTracker':True,'midp':True,'origin':'MIDP â€” not in tracker',
             'discipline':discipline(e['name']),'files':[],'fields':{c['key']:e['name'] if c['label']=='Name' else e['description'] if c['label']=='Description' else None for c in columns}})
     wb.close();values.close()
     return {'source':src,'columns':columns,'rows':result,'expectedModels':len(expected),'missingFromTracker':sum(r['missingFromTracker'] for r in result)}

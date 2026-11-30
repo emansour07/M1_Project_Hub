@@ -52,3 +52,8 @@ test('owner excludes A51 from both fresh and cached scope without editing source
  const current=await getScope(env);assert.equal(current.rows.length,2);assert.equal(original.rows.length,3);
  assert.notEqual(current.revision,original.revision);
 });
+
+test('confirmed R01 numbers remain in scope while old TIDP filenames are retained',()=>{
+ const rows=[['Mainland-WT1','WT1','MW1','121'],['Mainland-SL1','SLS','SL1','121'],['Mainland-SL2','SM5','SL2','121'],['Island-A33','USA','US1','102'],['Mainland-EW-UTL','ESU','EW-UTL','121']].map(([id,next,old,parcel])=>({id,next,code:old,aliases:[old],ambiguous:[],parcel,zone:parcel==='102'?'Island':'Mainland'}));
+ for(const r of rows){assert.equal(scopedFile({name:`M1-${r.parcel}-SAP-${r.next}-05-BM012-BNM-XX-900001.rvt`},{rows})?.scopeId,r.id);}
+});
