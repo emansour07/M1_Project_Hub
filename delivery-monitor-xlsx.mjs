@@ -117,7 +117,7 @@ export function createDeliveryWorkbook({rows,report,context='All deliverables',i
  if(on('register')&&rows.length){
   const g=sheet('Deliverables',[46,44,14,12,14,12,22,22,13,13,13]);sheets.push(g);const top=banner(g,title+' · deliverable list');
   ['Deliverable','Description','Category','Region','Asset','Discipline','RIBA stage','Status','Planned date','Submitted to SAPAC','Submitted to MACE'].forEach((h,i)=>g.set(top,i,h,S.headLeft));g.heights[top]=30;
-  rows.forEach((x,i)=>[x.name,x.description,x.category,x.region,x.scopeId,x.discipline,stageLabel(x.stage),statusLabel(x.state),x.plannedDate,x.sapacDate,x.maceDate].forEach((v,c)=>g.set(top+1+i,c,String(v??''),S.cell)));
+  rows.forEach((x,i)=>[x.name,x.description,x.category,x.region,x.assetLabel,x.discipline,stageLabel(x.stage),statusLabel(x.state),x.plannedDate,x.sapacDate,x.maceDate].forEach((v,c)=>g.set(top+1+i,c,String(v??''),S.cell)));
  }
  // Package parts.
  const files={},types=[],pictures=new Map();let charts=0;
