@@ -75,7 +75,8 @@ export function deliveryState(row,trackerRows=[],columns=[],asOf=today()){
 // The TIDP tab is the reference discipline of everything listed on it (owner rule, 1 Dec 2026). This check only asks whether
 // the discipline code inside the document number belongs to that tab. The map is read from how the TIDPs use each code;
 // codes every discipline uses (models, general, cover sheets) are not checked.
-export const DISCIPLINE_CODES={AR:['ARCH'],ST:['STR'],HV:['MECH'],ME:['MECH'],CW:['MECH'],EL:['ELE'],LV:['ELE'],MV:['ELE'],PL:['PLU'],FF:['FFI'],FL:['FLS'],FP:['FLS'],LC:['ELV'],BS:['BMS'],IN:['BMS'],RD:['CVL'],CV:['CVL','EWK'],GR:['CVL'],DU:['DRT'],WU:['WUT'],WS:['WUT'],GS:['GEO'],LS:['LAND','LAN'],MR:['MAR'],SW:['SIGN']};
+// FF, PL, CW and WS are sub-disciplines of mechanical (owner), so all four are correct on a MECH tab.
+export const DISCIPLINE_CODES={AR:['ARCH'],ST:['STR'],HV:['MECH'],ME:['MECH'],CW:['MECH'],EL:['ELE'],LV:['ELE'],MV:['ELE'],PL:['PLU','MECH'],FF:['FFI','MECH'],FL:['FLS'],FP:['FLS'],LC:['ELV'],BS:['BMS'],IN:['BMS'],RD:['CVL'],CV:['CVL','EWK'],GR:['CVL'],DU:['DRT'],WU:['WUT'],WS:['WUT','MECH'],GS:['GEO'],LS:['LAND','LAN'],MR:['MAR'],SW:['SIGN']};
 export const SHARED_CODES=['BM','GEXXX','GE','GB','CS','SOWXX'];
 export function disciplineCodeCheck(r){
  const code=(String(r.name||'').split('-')[5]||'').replace(/\d.*$/,''),tab=r.discipline||'',belongs=DISCIPLINE_CODES[code];

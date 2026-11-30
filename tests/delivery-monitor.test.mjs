@@ -245,7 +245,9 @@ test('highest progress ranks disciplines on the other deliverables and reports v
 test('discipline code check: the TIDP tab is the reference and only the code in the number is judged',()=>{
  const check=(discipline,code)=>disciplineCodeCheck({discipline,name:'M1-102-SAP-G01-42-'+code+'-DWG-XX-000001-R00',description:'ANY TITLE ABOUT HVAC'});
  assert.deepEqual(check('CVL','CW601'),{code:'CW',result:'wrong',belongs:['MECH'],note:'Number carries CW (MECH) but sits on the CVL tab'});
- assert.equal(check('MECH','CW601').result,'ok');assert.equal(check('LAN','AR014').result,'wrong');assert.equal(check('ARCH','SW721').result,'wrong');assert.equal(check('ARCH','AR014').result,'ok');
+ assert.equal(check('MECH','CW601').result,'ok');
+ // FF, PL, CW and WS are mechanical sub-disciplines; FF, PL and WS stay correct on their own tabs too.
+ for(const [tab,code] of [['MECH','FF344'],['MECH','PL321'],['MECH','WS604'],['FFI','FF344'],['PLU','PL321'],['WUT','WS604']])assert.equal(check(tab,code).result,'ok',tab+' '+code);assert.equal(check('CVL','WS604').result,'wrong');assert.equal(check('LAN','AR014').result,'wrong');assert.equal(check('ARCH','SW721').result,'wrong');assert.equal(check('ARCH','AR014').result,'ok');
  // Codes that serve more than one tab, and codes every discipline uses.
  assert.equal(check('EWK','CV606').result,'ok');assert.equal(check('CVL','CV606').result,'ok');assert.equal(check('STR','CV605').result,'wrong');assert.equal(check('LAN','LS500').result,'ok');assert.equal(check('LAND','LS500').result,'ok');
  for(const code of ['BM010','GEXXX','CS000','GB001'])assert.equal(check('ELE',code).result,'shared',code);assert.equal(check('MECH','FD600').result,'unknown');
