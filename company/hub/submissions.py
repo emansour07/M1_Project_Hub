@@ -78,7 +78,7 @@ def resolver(entries,scope):
     def add(index,k,e):
         values=index.setdefault(k,[])
         if not any(c['id']==e['id'] for c in values):values.append(e)
-    prior_codes={'Mainland-EW-UTL':['XXX'],'Mainland-EW-ROD':['XXX'],'Mainland-EW-LAN':['XXX']}
+    prior_codes={'Mainland-EW-UTL':['XXX'],'Mainland-EW-ROD':['XXX'],'Mainland-EW-LAN':['XXX'],'Island-EW-GRD':['YYY'],'Island-EW-ROD':['XXX'],'Island-EW-LAN':['XXX'],'Island-EW-UTL':['XXX']}
     def legacy_codes(e,k):
         return {'BM001':['ROD'],'RD608':['XXX'],'CV601':['YYY'],'GR602':['YYY'],'GR603':['YYY'],'GEXXX':['YYY'],'GS902':['YYY']}.get(k.split('-')[5],[]) if e.get('scopeId')=='Mainland-EW-GRD' else prior_codes.get(e.get('scopeId'),[])
     def literal_key(value):
@@ -91,7 +91,7 @@ def resolver(entries,scope):
         for k in numbers(e['name']):
             for code in legacy_codes(e,k):
                 p=k.split('-');p[3]=code;add(legacy,literal_key('-'.join(p)),e)
-                if p[1]=='121':p[1]='FXX';add(legacy,literal_key('-'.join(p)),e)
+                if p[1] in ['102','121']:p[1]='FXX';add(legacy,literal_key('-'.join(p)),e)
         for k in numbers(e['name']) or [key(e['name'])]:add(exact,k,e)
         for k in identity_keys(e['name'],scope):
             add(aliases,k,e);p=k.split('-')

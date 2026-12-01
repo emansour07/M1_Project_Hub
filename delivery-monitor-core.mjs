@@ -53,15 +53,16 @@ function trackerEvidence(r,columns){
  if([explicit,...states].some(s=>/^not\s*(?:yet\s*)?started(?:\s*yet)?$/i.test(s)))return 'outstanding';
  return null;
 }
+export const deliveryStatusLabel=row=>statusLabel(row.state)+(row.maceOnly?' · MACE record only':'');
 export function deliveryState(row,trackerRows=[],columns=[],asOf=today()){
  const sapac=latestSubmission(row.submissions?.arxSapac,asOf),mace=latestSubmission(row.submissions?.sapacMace,asOf),internal=latestSubmission(row.internalSubmission,asOf);
  // ARX reports two positions for a MIDP deliverable: submitted by ARX to SAPAC, and submitted by SAPAC to MACE.
  // SAPAC's own scope beyond the MIDP is not reported: log entries that match no MIDP deliverable never reach here.
  if(sapac||mace){
   // The latest round decides. A later SAPAC submission supersedes an earlier MACE round, including its return.
-  const current=mace&&(!sapac||mace.date>=sapac.date)?mace:sapac,isReturn=returned(current.status);
+  const current=mace&&(!sapac||mace.date>=sapac.date)?mace:sapac,isReturn=returned(current.status),maceOnly=!!mace&&!sapac&&!isReturn;
   // With MACE: approved once MACE's latest code is Approved or Approved w/ comments; otherwise still under review.
-  return {...(internal?{internalDate:internal.date}:{}),state:isReturn?'returned':current===mace?(/^approved\b/i.test(current.status||'')?'approved':'mace'):'submitted',evidence:(current===mace?'SAPAC–MACE':'ARX–SAPAC')+' log · '+(current.status||'Outcome not supplied'),sapacDate:sapac?.date||null,maceDate:mace?.date||null,outcome:current.status,reference:current.references};
+  return {...(internal?{internalDate:internal.date}:{}),maceOnly,state:isReturn?'returned':current===mace?(/^approved\b/i.test(current.status||'')?'approved':'mace'):'submitted',evidence:(current===mace?'SAPAC–MACE':'ARX–SAPAC')+' log · '+(current.status||'Outcome not supplied')+(maceOnly?' · MACE record only; no ARX–SAPAC record':''),sapacDate:sapac?.date||null,maceDate:mace?.date||null,outcome:current.status,reference:current.references};
  }
  if(internal)return {state:'progress',evidence:'Internal review started '+internal.date,internalDate:internal.date,maceDate:mace?.date||null,internalOnly:!mace};
  const states=trackerRows.map(r=>trackerEvidence(r,columns));

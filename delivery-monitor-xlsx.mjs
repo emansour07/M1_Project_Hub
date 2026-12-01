@@ -1,6 +1,6 @@
 // Executive Excel export of the delivery status dashboard: native, editable doughnut and bar charts that read from the cells beside them.
 // Figures are deliverable status quantities for the current selection, never engineering progress.
-import {DELIVERY_STATES,VENDOR_DISCIPLINES,deliveryCounts,deliveryRates,deliveryGroups,deliveryHighlights,statusLabel} from './delivery-monitor-core.mjs';
+import {DELIVERY_STATES,VENDOR_DISCIPLINES,deliveryCounts,deliveryRates,deliveryGroups,deliveryHighlights,statusLabel,deliveryStatusLabel} from './delivery-monitor-core.mjs';
 import {stageLabel} from './delivery-core.mjs';
 import {mainRegisterTable} from './delivery-gaps-ui.mjs';
 
@@ -164,7 +164,7 @@ export function createDeliveryWorkbook({rows,report,registerRows=null,context='A
  }else if(on('register')&&rows.length&&registerRows===null){
   const g=sheet('Deliverables',[46,44,14,12,14,12,22,22,13,13,13]);sheets.push(g);const top=banner(g,title+' · deliverable list');
   ['Deliverable','Description','Category','Region','Asset','Discipline','RIBA stage','Status','Planned date','Submitted to SAPAC','Submitted to MACE'].forEach((h,i)=>g.set(top,i,h,S.headLeft));g.heights[top]=30;
-  rows.forEach((x,i)=>[x.name,x.description,x.category,x.region,x.assetLabel,x.discipline,stageLabel(x.stage),statusLabel(x.state),x.plannedDate,x.sapacDate,x.maceDate].forEach((v,c)=>g.set(top+1+i,c,String(v??''),S.cell)));
+  rows.forEach((x,i)=>[x.name,x.description,x.category,x.region,x.assetLabel,x.discipline,stageLabel(x.stage),deliveryStatusLabel(x),x.plannedDate,x.sapacDate,x.maceDate].forEach((v,c)=>g.set(top+1+i,c,String(v??''),S.cell)));
  }
  // Package parts.
  const files={},types=[],pictures=new Map();let charts=0;

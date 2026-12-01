@@ -86,6 +86,17 @@ test('confirmed external-works code updates retain full historical identities an
  const collision={id:'other',scopeId:'Mainland-EW-UTL',name:'M1-121-SAP-ESU-05-WU630-DWG-XX-000001'};
  assert.equal(matchLog([...rows,collision],log).ambiguous.length,1);
 });
+
+test('Island external works retain submissions after confirmed placeholder asset codes change',()=>{
+ const specs=[['ROD','ERF','XXX','RD608'],['GRD','ESC','YYY','CV601'],['LAN','ESH','XXX','LS001'],['UTL','ESU','XXX','WU630']];
+ const rows=specs.map(([id,code,,discipline])=>({id,scopeId:'Island-EW-'+id,name:`M1-102-SAP-${code}-05-${discipline}-DWG-XX-000001`}));
+ const report={rows:specs.map(([,code,old,discipline])=>({name:`M1-102-SAP-${old}-05-${discipline}-DWG-XX-000001-R00.pdf`,date:'2026-11-26'}))};
+ assert.equal(matchLog(rows,report).matched,4);
+ assert.equal(matchLog(rows,{rows:report.rows.map(r=>({...r,name:r.name.replace('-102-SAP-','-FXX-ARX-').replace('-DWG-','-PDF-')}))}).matched,4);
+ for(const name of ['M1-121-SAP-XXX-05-RD608-DWG-XX-000001','M1-102-SAP-XXX-42-RD608-DWG-XX-000001','M1-102-SAP-XXX-05-RD608-DWG-XX-000002'])assert.equal(matchLog(rows,{rows:[{name}]}).matched,0);
+ const collision={...rows[0],id:'second'};
+ assert.equal(matchLog([...rows,collision],{rows:[report.rows[0]]}).ambiguous.length,1);
+});
 test('combined binders are omitted from unmatched entries without hiding numbered drawings or schedules',()=>{
  const names=['00-MAINLAND STORMWATER PDF BINDER.pdf','PW-BIND.pdf','MAINLAND_ROADS_BINDER.pdf','BAR BENDING SCHEDULE IWT.xlsx','CRS IWT.xlsx','M1-121-SAP-ESU-05-WU630-DWG-XX-999999_Binder.pdf'];
  const m=matchLog([],{rows:names.map(name=>({name}))});assert.deepEqual(m.unmatched.map(r=>r.name),[names[3],names[5]]);

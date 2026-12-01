@@ -45,10 +45,10 @@ export function submissionResolver(entries,scope=[]){
  const exact=new Map(),aliases=new Map(),loose=new Map(),legacy=new Map(),add=(index,key,e)=>{if(!index.has(key))index.set(key,[]);if(!index.get(key).some(c=>c.id===e.id))index.get(key).push(e);};
  // Confirmed R01 changes in the source TIDPs. Placeholder asset codes are indexed
  // per complete document number, never treated as a global alias for one asset.
- const priorCodes={'Mainland-EW-UTL':['XXX'],'Mainland-EW-ROD':['XXX'],'Mainland-EW-LAN':['XXX']};
+ const priorCodes={'Mainland-EW-UTL':['XXX'],'Mainland-EW-ROD':['XXX'],'Mainland-EW-LAN':['XXX'],'Island-EW-GRD':['YYY'],'Island-EW-ROD':['XXX'],'Island-EW-LAN':['XXX'],'Island-EW-UTL':['XXX']};
  const legacyCodes=(e,key)=>e.scopeId==='Mainland-EW-GRD'?({BM001:['ROD'],RD608:['XXX'],CV601:['YYY'],GR602:['YYY'],GR603:['YYY'],GEXXX:['YYY'],GS902:['YYY']}[key.split('-')[5]]||[]):priorCodes[e.scopeId]||[];
  const literalKey=value=>{const p=value.split('-');if(p[2]==='ARX')p[2]='SAP';if(p[6]==='PDF')p[6]='DWG';return p.join('-');};
- for(const e of entries)for(const key of documentNumbers(e.name))for(const code of legacyCodes(e,key)){const p=key.split('-');p[3]=code;add(legacy,literalKey(p.join('-')),e);if(p[1]==='121'){p[1]='FXX';add(legacy,literalKey(p.join('-')),e);}}
+ for(const e of entries)for(const key of documentNumbers(e.name))for(const code of legacyCodes(e,key)){const p=key.split('-');p[3]=code;add(legacy,literalKey(p.join('-')),e);if(['102','121'].includes(p[1])){p[1]='FXX';add(legacy,literalKey(p.join('-')),e);}}
  for(const e of entries){for(const key of documentNumbers(e.name).length?documentNumbers(e.name):[documentKey(e.name)])add(exact,key,e);for(const key of identityKeys(e.name,scope)){add(aliases,key,e);const p=key.split('-');if(p[0]==='M1'){p[1]='*';add(loose,p.join('-'),e);}}}
  return value=>{
   const numbers=documentNumbers(value),raw=numbers.length?numbers:[documentKey(value)],found=new Map();

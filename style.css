@@ -241,3 +241,6 @@
 .project-links-grid a:hover,.project-links-grid a:focus-visible{background:#f2f5f4;outline:2px solid #c7d7d3;outline-offset:-2px}
 .project-links-grid strong{font-size:15px;font-weight:600}.project-links-grid small{display:block;margin-top:4px;font-size:12px;color:#6b7784}
 @media(max-width:700px){.project-links-grid{grid-template-columns:1fr;gap:24px}}
+
+/* MACE evidence without an ARX–SAPAC log: counted once; no inferred submission date. */
+#delivery-monitor .dm-mace-note,#delivery-monitor .dm-mace-only td:first-child>strong,#delivery-monitor .dm-mace-only .monitor-status{color:#7551A8}

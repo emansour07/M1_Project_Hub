@@ -115,6 +115,16 @@ class HistoricalExternalWorksTests(TestCase):
         self.assertEqual(list(result['byId']),['road'])
 
 class SubmissionExclusionTests(TestCase):
+    def test_island_legacy_codes_preserve_submissions_without_ambiguous_credit(self):
+        specs=[('ROD','ERF','XXX','RD608'),('GRD','ESC','YYY','CV601'),('LAN','ESH','XXX','LS001'),('UTL','ESU','XXX','WU630')]
+        entries=[dict(id=i,scopeId='Island-EW-'+i,name=f'M1-102-SAP-{code}-05-{disc}-DWG-XX-000001') for i,code,old,disc in specs]
+        rows=[dict(name=f'M1-102-SAP-{old}-05-{disc}-DWG-XX-000001-R00.pdf',date='2026-11-26') for i,code,old,disc in specs]
+        self.assertEqual(match(entries,dict(rows=rows))['matched'],4)
+        self.assertEqual(match(entries,dict(rows=[{**r,'name':r['name'].replace('-102-SAP-','-FXX-ARX-').replace('-DWG-','-PDF-')} for r in rows]))['matched'],4)
+        for name in ['M1-121-SAP-XXX-05-RD608-DWG-XX-000001','M1-102-SAP-XXX-42-RD608-DWG-XX-000001','M1-102-SAP-XXX-05-RD608-DWG-XX-000002']:
+            self.assertEqual(match(entries,dict(rows=[dict(name=name)]))['matched'],0)
+        self.assertEqual(len(match(entries+[{**entries[0],'id':'second'}],dict(rows=[rows[0]]))['ambiguous']),1)
+
     def test_workflow_and_federation_rules(self):
         workflow='DC1 (DCP) - Design Drawings (RIBA 3) Electrical workflow - Araner'
         entry={'id':'one','name':NAME}

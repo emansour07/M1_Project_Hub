@@ -124,8 +124,8 @@ test('two reported positions: Submitted to SAPAC from the ARX log, Submitted to 
  const sapac=log('2026-11-10','Approved'),mace=log('2026-11-12','Approved');
  // ARX log only: with SAPAC. Both logs: the later MACE round is the position. MACE log only: still reported as with MACE.
  assert.equal(deliveryState({...entry(),submissions:{arxSapac:sapac}},[],[],asOf).state,'submitted');
- assert.deepEqual(deliveryState({...entry(),submissions:{arxSapac:sapac,sapacMace:mace}},[],[],asOf),{state:'approved',evidence:'SAPAC–MACE log · Approved',sapacDate:'2026-11-10',maceDate:'2026-11-12',outcome:'Approved',reference:'R1'});
- assert.deepEqual(deliveryState({...entry(),submissions:{sapacMace:mace}},[{fields:{deliveryStatus:'Not started'}}],[],asOf),{state:'approved',evidence:'SAPAC–MACE log · Approved',sapacDate:null,maceDate:'2026-11-12',outcome:'Approved',reference:'R1'});
+ assert.deepEqual(deliveryState({...entry(),submissions:{arxSapac:sapac,sapacMace:mace}},[],[],asOf),{maceOnly:false,state:'approved',evidence:'SAPAC–MACE log · Approved',sapacDate:'2026-11-10',maceDate:'2026-11-12',outcome:'Approved',reference:'R1'});
+ assert.deepEqual(deliveryState({...entry(),submissions:{sapacMace:mace}},[{fields:{deliveryStatus:'Not started'}}],[],asOf),{maceOnly:true,state:'approved',evidence:'SAPAC–MACE log · Approved · MACE record only; no ARX–SAPAC record',sapacDate:null,maceDate:'2026-11-12',outcome:'Approved',reference:'R1'});
  // Returns by either party stay orange; a later ARX resubmission to SAPAC supersedes the MACE round.
  assert.equal(deliveryState({...entry(),submissions:{sapacMace:log('2026-11-12','Revise and resubmit')}},[],[],asOf).state,'returned');
  assert.equal(deliveryState({...entry(),submissions:{arxSapac:log('2026-11-20','Approved'),sapacMace:log('2026-11-12','Rejected')}},[],[],asOf).state,'submitted');
@@ -274,3 +274,20 @@ test('utilities rule: dry utilities show as DUT like wet utilities as WUT, while
  assert.equal(disciplineName('DRT'),'DUT');assert.equal(tidpDisciplineName('DUT'),'DRT');assert.equal(tidpDisciplineName('STR'),'STR');assert.equal(withDisciplineRules(undefined),undefined);
 });
 
+
+
+test('MIDP MACE-only submissions count once as completed and are labelled without inventing a SAPAC date',()=>{
+ const entries=['Under review','Approved w/ comments','Rejected'].map((status,i)=>({...entry(String(i)),submissions:{sapacMace:log('2026-11-12',status)}}));
+ const result=buildDeliveryMonitor({midp:{source:{},entries},scope},asOf);
+ assert.deepEqual(result.rows.map(r=>r.maceOnly),[true,true,false]);
+ assert.deepEqual(result.rows.map(r=>r.state),['mace','approved','returned']);
+ assert.ok(result.rows.every(r=>r.sapacDate===null));
+ assert.equal(deliveryRates(deliveryCounts(result.rows)).completed,2);
+ assert.match(result.rows[0].evidence,/MACE record only/);
+ const withBoth={...entries[0],submissions:{...entries[0].submissions,arxSapac:log('2026-11-10','')}};
+ assert.equal(deliveryState(withBoth,[],[],asOf).maceOnly,false);
+ assert.equal(deliveryState({...entry(),submissions:{sapacMace:log('2027-01-01','')}},[],[],asOf).maceOnly,undefined);
+ const wb=createDeliveryWorkbook({rows:result.rows,report:result,include:{register:true}});
+ const files=wb.files;
+ assert.ok(Object.entries(files).some(([path,bytes])=>/worksheets\/sheet.*xml$/.test(path)&&String(bytes).includes('MACE record only')));
+});
