@@ -291,3 +291,19 @@ test('MIDP MACE-only submissions count once as completed and are labelled withou
  const files=wb.files;
  assert.ok(Object.entries(files).some(([path,bytes])=>/worksheets\/sheet.*xml$/.test(path)&&String(bytes).includes('MACE record only')));
 });
+
+
+test('filtered assets and disciplines retain whole-project stage columns, including empty stages, in PPT',async()=>{
+ const rows=[{...entry(),assetLabel:'A33',region:'Island',stage:'05',state:'progress'}];
+ const stages=['22','32','42','05'];
+ const plan=progressExportPlan(rows,'stage',1,true,stages);
+ assert.deepEqual(plan.map(p=>p.level),['asset','discipline']);
+ assert.ok(plan.every(p=>JSON.stringify(p.stages)===JSON.stringify(stages)));
+ assert.equal(plan[0].groups[0].counts.total,1);
+ assert.deepEqual(progressExportPlan(rows,'view',1,true,['05'])[0].stages,['05']);
+ const report={asOf,sources:{logs:[]}};
+ const ppt=createDeliveryPpt(PptxGenJS,{rows,report,depth:'asset',start:1,stageColumns:true,stageList:stages});
+ const files=unzipSync(new Uint8Array(await ppt.write({outputType:'arraybuffer'})));
+ const slide=Object.entries(files).filter(([p])=>/^ppt\/charts\/chart.*xml$/.test(p)).map(([,b])=>strFromU8(b)).join('');
+ for(const stage of ['RIBA 2','RIBA 3','RIBA 4','RIBA 5'])assert.ok(slide.includes(stage),stage);
+});

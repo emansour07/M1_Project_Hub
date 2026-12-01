@@ -154,8 +154,8 @@ export function deliveryHighlights(rows){
 }
 // start = levels already fixed by the selection. depth 'view' charts only the next level below the selection.
 // stageColumns puts RIBA stages side by side on each page instead of charting the stage level on its own pages.
-export function progressExportPlan(rows,depth='stage',start=0,stageColumns=false){
- const all=stageColumns?deliveryStages(rows):[],stages=all.length>1&&all.length<=MAX_STAGE_COLUMNS?all:null;
+export function progressExportPlan(rows,depth='stage',start=0,stageColumns=false,stageList=null){
+ const all=stageColumns?(stageList||deliveryStages(rows)):[],stages=all.length>=(stageList?1:2)&&all.length<=MAX_STAGE_COLUMNS?all:null;
  let last=depth==='view'?Math.min(start,HIERARCHY.length-1):HIERARCHY.indexOf(depth);const first=Math.min(start,last);if(stages&&last===3&&first<3)last=2;
  return HIERARCHY.slice(first,last+1).flatMap(level=>{const groups=deliveryGroups(rows,level,true),perPage=level==='stage'?7:level==='discipline'?8:10,pages=[];for(let i=0;i<groups.length;i+=perPage)pages.push({level,groups:groups.slice(i,i+perPage),part:Math.floor(i/perPage)+1,parts:Math.ceil(groups.length/perPage),stages:level==='stage'?null:stages});return pages;});
 }
