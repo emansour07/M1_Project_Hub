@@ -1,3 +1,4 @@
+import {organizeTeamWorkspace} from './team-workspace.mjs';
 import {illustrateReviewGuide} from './review-illustration.mjs';
 import {installWorkspaceGuide,installWeeklySteps} from './workspace-guide.mjs';
 // Refined from ACC_Review_Workflow_M1.docx. NWC and the MACE publication gate
@@ -27,4 +28,5 @@ export function installReviewGuide(H){
  installWorkspaceGuide(start,H);
  document.getElementById('review-checklist-reset').onclick=()=>guide.querySelectorAll('input[type=checkbox]').forEach(c=>c.checked=false);illustrateReviewGuide(guide,H.config);activate(0);
  installWeeklySteps(actions,H);
+ organizeTeamWorkspace({duties,nav,start,guide,actions,H});
 }

@@ -210,3 +210,22 @@
 :where(.page) .knowledge-tabs{gap:6px;margin-bottom:12px;padding-bottom:10px}:where(.page) .knowledge-tabs button{padding:7px 12px;font-size:13px}
 :where(.page) th{padding:8px 10px;font-size:10.5px;font-weight:600}:where(.page) td{padding:8px 10px;font-size:12px;line-height:1.4}
 :where(.page) .tag{border-radius:20px;padding:2px 8px;font-size:11px}
+
+/* Team workspace: retain the project illustrations, reduce repeated card framing. */
+.team-compact .panel{border:0;box-shadow:none;border-radius:0;padding:18px 0;background:transparent;margin:0}
+.team-compact>.knowledge-tabs{margin-bottom:14px}.team-compact h2{font-size:20px}.team-compact .tw-plain{font-size:15px}
+.team-compact .tw-steps{gap:0}.team-compact .tw-step{grid-template-columns:minmax(0,1fr) 180px;padding:20px 0;gap:28px}
+.team-compact .tw-step>.tw-shot{width:180px}.team-compact .tw-step>.tw-shot img{width:100%;height:108px;object-fit:cover;object-position:top}
+.team-compact .tw-step h3{font-size:17px}.team-compact .tw-step .tw-links{margin:12px 0}
+.team-disclosure{border-top:1px solid var(--line);padding:12px 0;margin-top:12px}.team-disclosure>summary{cursor:pointer;font-size:14px;font-weight:600;padding:4px 0}
+.team-disclosure>div{padding-top:12px}.team-disclosure .tw-facts{font-size:14px}.team-compact .tw-step-more>.panel{background:transparent}
+.team-compact .tw-detail{grid-template-columns:minmax(0,1fr) 230px}.team-compact .tw-detail .tw-shot{max-width:230px}
+.team-compact .tw-journey button{padding:8px 5px}.team-compact .tw-journey strong{font-size:14px}.team-compact .tw-journey small{font-size:12px}
+.team-prepare{display:grid;grid-template-columns:minmax(0,1fr) 230px;gap:24px}.team-prepare>section{grid-column:1}.team-preparation-shot{grid-column:2;grid-row:1/3;padding-top:20px}
+.team-reference-shots{display:flex;gap:20px}.team-reference-shots figure{max-width:200px}
+.team-snapshot-open{padding:0;border:0;background:white;width:100%;cursor:zoom-in;border-radius:0}.team-snapshot-open:focus-visible{outline:3px solid #397fbe;outline-offset:2px}
+.team-snapshot-dialog{max-width:94vw;max-height:94vh;padding:16px;border:1px solid var(--line);border-radius:12px}.team-snapshot-dialog::backdrop{background:#111b}.team-snapshot-dialog img{display:block;max-width:85vw;max-height:76vh;object-fit:contain;margin:12px auto}.team-snapshot-dialog>button{display:block;margin-left:auto}
+.team-manage{position:relative;font-size:14px}.team-manage summary{cursor:pointer}.team-manage>div{position:absolute;right:0;top:28px;min-width:210px;padding:12px;background:white;border:1px solid var(--line);border-radius:8px;z-index:5}.team-manage a{display:block;padding:7px}
+.team-compact .guide-folder-grid{display:block}.team-compact .guide-folder-grid article{border:0;border-bottom:1px solid var(--line);border-radius:0;padding:12px 0}.team-compact .guide-folder-grid svg{float:left;margin-right:14px}
+.team-compact .tw-shot figcaption{font-size:12px}.team-compact .tw-tasks{grid-template-columns:1fr 1fr}.team-compact .tw-how{font-size:14px}
+@media(max-width:700px){.team-compact .tw-step{grid-template-columns:minmax(0,1fr) 110px;gap:12px}.team-compact .tw-step>.tw-shot{width:110px}.team-compact .tw-step>.tw-shot img{height:85px}.team-compact .tw-detail,.team-prepare{grid-template-columns:1fr}.team-preparation-shot{grid-column:1;grid-row:auto;max-width:220px}.team-compact .tw-tasks{grid-template-columns:1fr}.team-compact .tw-journey{grid-template-columns:repeat(2,minmax(0,1fr))}.team-compact .tw-step .team-disclosure{grid-column:1/-1}.team-compact .tw-facts{grid-template-columns:1fr}.team-compact .tw-facts dd{margin-bottom:8px}}

@@ -19,7 +19,7 @@ from openpyxl import load_workbook
 from .models import Snapshot
 
 STAGES={'arxSapac':'ARX → SAPAC','sapacMace':'SAPAC → MACE'}
-FIELDS='name title date reference status workflowStatus revision'.split()
+FIELDS='name title date reference status workflowStatus workflowName revision'.split()
 def text(v):return '' if v is None else str(v).strip()
 def numbers(v):
     s=re.sub(r'\s*-\s*','-',re.sub('[–—−_]','-',text(v).upper()))
@@ -38,6 +38,13 @@ def is_bound_package(value):
 def is_supporting_attachment(value):
     name=re.split(r'[/\\]',text(value))[-1]
     return not numbers(name) and bool(re.search(r'^(?:M1[-_]MAC[-_]ALL[-_]CHK[-_]BIM[-_]0015)(?:[-_.\s]|$)|^CRS(?:[-_.\s]|$)',name,re.I))
+
+EXCLUDED_WORKFLOWS=["DC1 (DCP) - Design Drawings (RIBA 3) Electrical workflow - Araner","DC1 (DCP) - Design Drawings (RIBA 3) Mechanical workflow - Araner"]
+def is_excluded_workflow(value):
+    def normalized(v):return re.sub(r'\s*([()-])\s*',r'\1',re.sub(r'\s+',' ',re.sub('[–—−]','-',text(v).upper())))
+    return any(normalized(value)==normalized(w) for w in EXCLUDED_WORKFLOWS)
+def is_supplementary_federation(value):
+    return any(n.split('-')[5:7]==['BM100','BFM'] for n in numbers(value))
 
 def mappings(value=None):
     value=[] if value is None else value
@@ -131,7 +138,7 @@ def validate(data):
         if re.search(r'\bVOID(?:ED)?\b',r['workflowStatus'],re.I):void+=1;continue
         if not r['date']:missing+=1
         elif r['date']>asof:raise ValueError('Submission date is after the log date: '+r['name'])
-        identity=tuple(r[k].upper() if k=='name' else r[k] for k in ['name','date','reference','revision','status','workflowStatus','title'])
+        identity=tuple(r[k].upper() if k=='name' else r[k] for k in ['name','date','reference','revision','status','workflowStatus','title','workflowName'])
         if identity in seen:duplicate+=1;continue
         seen.add(identity);rows.append(r)
     if not rows:raise ValueError('No non-void documents found. The saved log is unchanged.')
@@ -141,7 +148,7 @@ def validate(data):
 def match(entries,report,scope=None,include_suggestions=False):
     scope=confirmed_scope(scope or []);resolve=resolver(entries,scope);rules={key(r['source']):r for r in report.get('mappings',[])};groups={};unmatched=[];ambiguous=[]
     for r in report.get('rows',[]):
-        if is_bound_package(r['name']) or is_supporting_attachment(r['name']):continue
+        if is_bound_package(r['name']) or is_supporting_attachment(r['name']) or is_supplementary_federation(r['name']) or is_excluded_workflow(r.get('workflowName')):continue
         override=rules.get(key(r['name']))
         if not override:
             keys=set(identity_keys(r['name'],scope));targets={json.dumps(rule,sort_keys=True) for source,rule in rules.items() if keys.intersection(identity_keys(source,scope))}
@@ -174,7 +181,7 @@ def attach(snapshot):
     for r in reviews:
         if re.search(r'\bVOID(?:ED)?\b',r.get('status',''),re.I):continue
         created=r.get('created');created=datetime.fromtimestamp(created/1000,timezone(timedelta(hours=3))).date().isoformat() if isinstance(created,(int,float)) else None
-        internalrows.extend(dict(name=f['name'],date=created,reference=r['id'],revision=f.get('version',''),status=f.get('status','')) for f in r.get('files',[]))
+        internalrows.extend(dict(name=f['name'],date=created,reference=r['id'],revision=f.get('version',''),status=f.get('status',''),workflowName=r.get('workflowName') or (r.get('workflow') or {}).get('name') or r.get('name','')) for f in r.get('files',[]))
     internalmatch=match(entries,{'rows':internalrows},scope)['byId'];out=[]
     for e in entries:
         submissions={r['stage']:m['byId'][e['id']] for r,m in joined if e['id'] in m['byId']}

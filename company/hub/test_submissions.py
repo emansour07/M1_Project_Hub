@@ -99,3 +99,13 @@ class HistoricalExternalWorksTests(TestCase):
         entries=[{'id':'road','scopeId':'Mainland-EW-ROD','name':'M1-121-SAP-ERF-05-CV601-DWG-XX-000001'},{'id':'grading','scopeId':'Mainland-EW-GRD','name':'M1-121-SAP-ESC-05-CV601-DWG-XX-000001'}]
         result=match(entries,{'rows':[{'name':'M1-121-SAP-XXX-05-CV601-DWG-XX-000001.pdf'}]})
         self.assertEqual(list(result['byId']),['road'])
+
+class SubmissionExclusionTests(TestCase):
+    def test_workflow_and_federation_rules(self):
+        workflow='DC1 (DCP) - Design Drawings (RIBA 3) Electrical workflow - Araner'
+        entry={'id':'one','name':NAME}
+        rows=[{'name':NAME,'workflowName':workflow},{'name':'other.pdf','workflowName':workflow.replace('Electrical','Mechanical')},{'name':'M1-FXX-SAP-MVS-05-BM100-BFM-XX-900018.nwd'},{'name':'Bar Bending Schedule IWT.xlsx'},{'name':NAME,'workflowName':workflow.replace('RIBA 3','RIBA 4')}]
+        result=match([entry],{'rows':rows})
+        self.assertEqual(result['matched'],1)
+        self.assertEqual(result['byId']['one']['entries'],1)
+        self.assertEqual([r['name'] for r in result['unmatched']],['Bar Bending Schedule IWT.xlsx'])

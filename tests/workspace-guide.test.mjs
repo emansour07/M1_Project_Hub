@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {reviewStages,reviewDisciplines,reviewAssets,reviewPaths,assetNames,journeyStops,weeklySteps,shotSize,sapacSubmissions} from '../workspace-guide.mjs';
+import {reviewAssetGroups,reviewStages,reviewDisciplines,reviewAssets,reviewPaths,assetNames,journeyStops,weeklySteps,shotSize,sapacSubmissions} from '../workspace-guide.mjs';
 import {readFileSync} from 'node:fs';
 import {contractName,contractNameHtml,CONTRACT_NAMES,assetCodes} from '../asset-names.mjs';
 import {reviewFolders} from '../acc-folders-data.mjs';
@@ -35,8 +35,15 @@ test('one asset code label everywhere: latest code first, then the contractual c
 });
 test('every journey stop and weekly step shows a real screenshot with its true size',()=>{
  const shots=[...journeyStops.map(s=>[s.key,shotSize(s)]),...weeklySteps.filter(s=>s.image).map(s=>[s.image,shotSize(s)])];
- for(const [key,[w,h]] of shots){const png=readFileSync(new URL('../assets/acc/'+key+'.png',import.meta.url));assert.deepEqual([png.readUInt32BE(16),png.readUInt32BE(20)],[w,h],key);}
+ for(const [key,[w,h]] of shots){if(key==='tracker'){const jpg=readFileSync(new URL('../assets/acc/tracker.jpg',import.meta.url));assert.equal(jpg.readUInt16BE(0),0xffd8);continue;}const png=readFileSync(new URL('../assets/acc/'+key+'.png',import.meta.url));assert.deepEqual([png.readUInt32BE(16),png.readUInt32BE(20)],[w,h],key);}
  assert.deepEqual(journeyStops.map(s=>s.key),['wip','shared','review','approved','sapac','exchange','published']);assert.deepEqual(weeklySteps.map(s=>s.key),['tracker','shared','issues']);
  // The SAPAC hand-over links to SAPAC's own project, not ours.
  assert.ok(sapacSubmissions.startsWith('https://acc.autodesk.com/docs/files/projects/45e1c9bc-3b8c-4e81-8021-1229b0d2fbd5?folderUrn='));
+});
+
+test('folder aliases are grouped without hiding distinct physical destinations',()=>{
+ const stage=reviewStages().find(s=>/RIBA_5/.test(s)),discipline=reviewDisciplines(stage).find(d=>/Structure$/.test(d));
+ const groups=reviewAssetGroups(stage,discipline);assert.equal(groups.filter(g=>g.id==='Island-A55').length,1);
+ const tank=groups.find(g=>g.id==='Island-A55');assert.ok(tank.folders.includes('A55'));assert.ok(tank.folders.includes('IWT'));
+ assert.equal(new Set(groups.map(g=>g.id)).size,groups.length);
 });

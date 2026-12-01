@@ -99,3 +99,18 @@ test('supporting checklists and CRS stay outside submission quantities while bar
  assert.equal(matchLog(entries,{rows}).matched,kept.length);
  assert.equal(rows.length,8);
 });
+
+test('excluded Araner workflows persist through grouped rows and never exclude another DC1 workflow',()=>{
+ const electrical='DC1 (DCP) - Design Drawings (RIBA 3) Electrical workflow - Araner', mechanical=electrical.replace('Electrical','Mechanical');
+ const headers=['ID','Workflow','Created on','File name'];
+ const matrix=[headers,['A',electrical,'2026-11-30',name+'.pdf'],['','','',name+'.dwg'],['B',mechanical,'2026-11-30','unknown.pdf'],['C','','2026-11-30','other.pdf'],['D',electrical.replace('RIBA 3','RIBA 4'),'2026-11-30',name+'.pdf']];
+ const rows=mapLogRows(matrix,0,suggestColumns(headers),'ISO',true);assert.equal(rows[1].workflowName,electrical);assert.equal(rows[3].workflowName,'');
+ const report=validateLog({...input(),asOf:'2026-11-30',rows});assert.equal(report.rows[0].workflowName,electrical);
+ const m=matchLog(entries,report);assert.equal(m.matched,1);assert.equal(m.byId[entries[0].id].entries,1);assert.deepEqual(m.unmatched.map(r=>r.name),['other.pdf']);
+ assert.equal(matchLog(entries,{rows:[{name,workflowName:'  dc1   (DCP) \u2013 Design Drawings (RIBA 3) Electrical workflow \u2013 Araner  '}]}).matched,0);
+ assert.equal(matchLog(entries,{rows:[{name,workflowName:electrical.replace('Araner','ARX')}]}).matched,1);
+});
+test('federation attachments stay supplementary across formats while discipline models and BBS remain',()=>{
+ const federation='M1-FXX-SAP-MVS-05-BM100-BFM-XX-900018';const rows=['.nwd','.nwc','.ifc'].map(x=>({name:federation+x}));rows.push({name:'Bar Bending Schedule IWT.xlsx'},{name});
+ const m=matchLog(entries,{rows});assert.equal(m.matched,1);assert.deepEqual(m.unmatched.map(r=>r.name),['Bar Bending Schedule IWT.xlsx']);
+});
