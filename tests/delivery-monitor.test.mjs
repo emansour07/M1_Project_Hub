@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import PptxGenJS from 'pptxgenjs';
 import {unzipSync,strFromU8} from 'fflate';
-import {deliveryState,buildDeliveryMonitor,deliveryCounts,filterDeliveryMonitor,deliveryGroups,progressExportPlan,deliveryPath,deliveryValue,incomingStage,contractualStage,deliveryRates,deliveryAssetCodes} from '../delivery-monitor-core.mjs';
+import {deliveryState,buildDeliveryMonitor,deliveryCounts,filterDeliveryMonitor,deliveryGroups,progressExportPlan,deliveryPath,deliverySplit,deliveryValue,incomingStage,contractualStage,deliveryRates,deliveryAssetCodes} from '../delivery-monitor-core.mjs';
 import {createDeliveryPpt} from '../delivery-monitor-ppt.mjs';
 import {createDeliveryWorkbook,EXPORT_SECTIONS,EXPORT_SPLITS} from '../delivery-monitor-xlsx.mjs';
 import {withDisciplineRules,disciplineName,tidpDisciplineName} from '../delivery-core.mjs';
@@ -306,4 +306,14 @@ test('filtered assets and disciplines retain whole-project stage columns, includ
  const files=unzipSync(new Uint8Array(await ppt.write({outputType:'arraybuffer'})));
  const slide=Object.entries(files).filter(([p])=>/^ppt\/charts\/chart.*xml$/.test(p)).map(([,b])=>strFromU8(b)).join('');
  for(const stage of ['RIBA 2','RIBA 3','RIBA 4','RIBA 5'])assert.ok(slide.includes(stage),stage);
+});
+
+
+test('asset and discipline selections never auto-switch stage columns into stage rows',()=>{
+ assert.equal(deliverySplit({asset:['a']}),'discipline');
+ assert.equal(deliverySplit({discipline:['STR']}),'asset');
+ assert.equal(deliverySplit({asset:['a'],discipline:['STR']}),'discipline');
+ assert.equal(deliverySplit({asset:['a','b'],discipline:['STR']}),'asset');
+ assert.equal(deliverySplit({asset:['a'],discipline:['STR']},false),'stage');
+ assert.equal(deliverySplit({},true,'stage'),'stage');
 });

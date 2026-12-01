@@ -21,7 +21,7 @@ import operationsHtml from './operations.html';
 const templates={submissionsHtml,progressFormHtml,progressRequestsHtml,assuranceImportHtml,receivedImportHtml,companyEditorHtml,operationsHtml,adminHtml,trackerEditorHtml,contentEditorHtml,remindersHtml,requirementsHtml};
 export class M1State extends DurableObject {
  constructor(ctx,env){super(ctx,env);this.storage=ctx.storage;this.application=new M1Application(ctx.storage,env,templates);}
- fetch(request){return this.application.fetch(request);}
+ async fetch(request){const r=await this.application.fetch(request),h=new Headers(r.headers);h.set('X-M1-State-Release','2026-12-01-island-matching');return new Response(r.body,{status:r.status,headers:h});}
  async tick(){await ensureModelAlarm(this.storage,this.application.env.FORMA_SYNC_ENABLED==='true');return this.application.tick();}
  async assuranceTick(){if(this.application.env.FORMA_SYNC_ENABLED==='true')return syncIssues(this.application.env);}
  async progressMailTick(){return progressMailTick(this.application.env);}

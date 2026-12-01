@@ -107,6 +107,7 @@ export function buildDeliveryMonitor({midp,tracker,scope}={},asOf=today()){
 // One place for the value a deliverable is grouped and filtered by, including the fallbacks shown to users.
 export const deliveryValue=(r,k)=>k==='asset'?r.scopeId||'Asset not assigned':k==='discipline'?r.discipline||'Unclassified':k==='responsibility'?r.scopeResponsibility||'ARX':k==='actualOriginator'?r.actualOriginator||'Not assigned':r[k];
 // The hierarchy position is the run of single selections from the top: region, then asset, discipline, stage.
+export function deliverySplit(filters={},stageColumns=true,split=null){return split||(stageColumns?['asset','discipline']:HIERARCHY.slice(1)).find(k=>filters[k]?.length!==1)||(stageColumns?'discipline':'stage');}
 export function deliveryPath(filters={}){const path=[];for(const k of HIERARCHY){if(filters[k]?.length!==1)break;path.push(k);}return path;}
 export function filterDeliveryMonitor(rows,filters={}){
  const matches=(key,value)=>!filters[key]?.length||filters[key].includes(value),{asset,...rest}=filters;
