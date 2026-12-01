@@ -1,9 +1,9 @@
 // Team workspace · "Folders & file journey": a plain guide to the real ACC folders for people new to ACC and BIM.
 // Folder names and screenshots are read from the project itself; nothing here changes ACC.
 import {reviewFolders} from './acc-folders-data.mjs';
-import {contractName} from './asset-names.mjs';
+import {contractName,assetCodes} from './asset-names.mjs';
 // Descriptive name of the asset a folder or code belongs to (from the scope register), and its contractual name.
-export function assetNames(code){const key=String(code||'').split('_')[0].toUpperCase(),found=reviewFolders.assetNames[key];return {name:found?found[0]:'',contract:contractName(key)};}
+export function assetNames(code){const key=String(code||'').split('_')[0].toUpperCase(),found=reviewFolders.assetNames[key];return {name:found?found[0]:'',contract:contractName(key),codes:assetCodes(key).id?assetCodes(key).label:''};}
 
 const SIDES=['4.1_Issued_For_Review','4.2_Approved_Review'];
 const pretty=name=>String(name).replace(/^[\d.]+_/,'').replace(/_/g,' ');
@@ -56,12 +56,12 @@ export function installWorkspaceGuide(panel,H){
   <p class="eyebrow">PLAIN WORDS</p><dl class="tw-words">${WORDS.map(([a,b])=>'<div><dt>'+a+'</dt><dd>'+esc(b)+'</dd></div>').join('')}</dl></section>`;
  const $=id=>panel.querySelector('#'+id);
  const show=i=>{const s=STOPS[i];panel.querySelectorAll('[data-tw-stop]').forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));
-  $('tw-detail').innerHTML='<div><p class="eyebrow">STOP '+(i+1)+' OF '+STOPS.length+' · '+esc(s.folder)+'</p><p class="tw-plain">'+esc(s.plain)+'</p><dl class="tw-facts">'+s.facts.map(([a,b])=>'<dt>'+a+'</dt><dd>'+esc(b)+'</dd>').join('')+'</dl><p class="tw-path">'+esc(s.example)+'</p>'+(s.asset?'<p class="tw-asset"><b>'+s.asset+'</b> '+esc(assetNames(s.asset).name)+(assetNames(s.asset).contract?'<small class="contract-name">'+esc(assetNames(s.asset).contract)+'</small>':'')+'</p>':'')+'<p class="quiet">'+esc(s.note)+'</p>'+links[s.key]+'</div><figure class="tw-shot"><img src="'+image(s.key)+'" alt="ACC folder tree showing '+esc(s.example)+'" loading="lazy" width="388" height="550"><figcaption>From ACC, '+esc(reviewFolders.readOn)+'</figcaption></figure>';};
+  $('tw-detail').innerHTML='<div><p class="eyebrow">STOP '+(i+1)+' OF '+STOPS.length+' · '+esc(s.folder)+'</p><p class="tw-plain">'+esc(s.plain)+'</p><dl class="tw-facts">'+s.facts.map(([a,b])=>'<dt>'+a+'</dt><dd>'+esc(b)+'</dd>').join('')+'</dl><p class="tw-path">'+esc(s.example)+'</p>'+(s.asset?'<p class="tw-asset"><b>'+esc(assetNames(s.asset).codes||s.asset)+'</b> '+esc(assetNames(s.asset).name)+(assetNames(s.asset).contract?'<small class="contract-name">'+esc(assetNames(s.asset).contract)+'</small>':'')+'</p>':'')+'<p class="quiet">'+esc(s.note)+'</p>'+links[s.key]+'</div><figure class="tw-shot"><img src="'+image(s.key)+'" alt="ACC folder tree showing '+esc(s.example)+'" loading="lazy" width="388" height="550"><figcaption>From ACC, '+esc(reviewFolders.readOn)+'</figcaption></figure>';};
  panel.querySelector('.tw-journey').onclick=e=>{const b=e.target.closest('[data-tw-stop]');if(b)show(Number(b.dataset.twStop));};show(0);
  const stage=$('tw-stage'),discipline=$('tw-discipline'),asset=$('tw-asset'),fill=(select,values,keep)=>{select.innerHTML=values.map(v=>'<option value="'+esc(v)+'">'+esc(pretty(v))+'</option>').join('');if(values.includes(keep))select.value=keep;};
  const words={stage:'This stage has no folder here yet.',discipline:'This discipline has no folder here yet.',asset:'There is no asset folder here yet.'};
  const paint=()=>{const p=reviewPaths(stage.value,discipline.value,asset.value);$('tw-upload').textContent=p.upload.path.join(' › ');$('tw-approved').textContent=p.approved.path.join(' › ');
-  const named=assetNames(asset.value);$('tw-asset-name').innerHTML=asset.value&&named.name?'<b>'+esc(asset.value)+'</b> '+esc(named.name)+(named.contract?'<small class="contract-name">'+esc(named.contract)+'</small>':''):'';
+  const named=assetNames(asset.value);$('tw-asset-name').innerHTML=asset.value&&named.name?'<b>'+esc(named.codes||asset.value)+'</b> '+esc(named.name)+(named.contract?'<small class="contract-name">'+esc(named.contract)+'</small>':''):'';
   const gaps=[p.upload.missing&&'Upload: '+words[p.upload.missing],p.approved.missing&&'Approved destination: '+words[p.approved.missing]].filter(Boolean);$('tw-finder-note').textContent=gaps.length?gaps.join(' ')+' Ask the BIM team to create it before you start the review.':'Both folders exist. Upload, then choose the approved destination when you start the review.';$('tw-finder-note').classList.toggle('tw-warn',gaps.length>0);};
  const assetsFor=()=>{const list=reviewAssets(stage.value,discipline.value);asset.innerHTML=(list.length?'':'<option value="">No asset folders yet</option>')+list.map(v=>'<option value="'+esc(v)+'">'+esc(v+(assetNames(v).name?' — '+assetNames(v).name:''))+'</option>').join('');paint();};
  stage.onchange=()=>{fill(discipline,reviewDisciplines(stage.value),discipline.value.replace(/^[\d.]+_/,''));const same=reviewDisciplines(stage.value).find(d=>d.replace(/^[\d.]+_/,'')===discipline.dataset.name);if(same)discipline.value=same;assetsFor();};

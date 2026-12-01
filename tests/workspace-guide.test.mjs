@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {reviewStages,reviewDisciplines,reviewAssets,reviewPaths,assetNames} from '../workspace-guide.mjs';
-import {contractName,contractNameHtml,CONTRACT_NAMES} from '../asset-names.mjs';
+import {contractName,contractNameHtml,CONTRACT_NAMES,assetCodes} from '../asset-names.mjs';
 import {reviewFolders} from '../acc-folders-data.mjs';
 
 test('folder finder builds paths only from folders that exist in ACC',()=>{
@@ -16,10 +16,19 @@ test('folder finder builds paths only from folders that exist in ACC',()=>{
  const early=reviewStages().find(s=>/RIBA_4/.test(s)),d=reviewDisciplines(early)[0];assert.equal(reviewPaths(early,d,'').upload.path.length,4);assert.match(reviewFolders.readOn,/^\d{4}-\d{2}-\d{2}$/);
 });
 test('assets carry two names: the descriptive name and, where the client file confirms it, the contractual name',()=>{
- assert.deepEqual(assetNames('A33'),{name:'Utility Staff Accommodation Building',contract:'Utility Staff accommodation Block A'});assert.deepEqual(assetNames('US1'),assetNames('A33'));
- assert.deepEqual(assetNames('WT1'),{name:'Mainland & Island Transfer Water Tank Phase 1',contract:'Water Tank 1'});assert.equal(assetNames('WT2').contract,'Water Tank 2');
- assert.equal(assetNames('SG1_MV_SWITCH_GEAR_BUILDING').contract,'MV Switchgears Building');assert.deepEqual(assetNames('General Report'),{name:'',contract:''});
+ assert.deepEqual(assetNames('A33'),{name:'Utility Staff Accommodation Building',contract:'Utility Staff accommodation Block A',codes:'USA / A33'});assert.deepEqual(assetNames('US1'),assetNames('A33'));
+ assert.deepEqual(assetNames('WT1'),{name:'Mainland & Island Transfer Water Tank Phase 1',contract:'Water Tank 1',codes:'WT1 / WT1'});assert.equal(assetNames('WT2').contract,'Water Tank 2');
+ assert.equal(assetNames('SG1_MV_SWITCH_GEAR_BUILDING').contract,'MV Switchgears Building');assert.deepEqual(assetNames('General Report'),{name:'',contract:'',codes:''});
  // Lookups by scope id or by any of the asset's codes; unconfirmed assets have no contractual name.
  assert.equal(contractName('Island-A36'),'Utility Staff accommodation Block B');assert.equal(contractName('USC'),'Utility Staff accommodation Block C');assert.equal(contractName('Mainland-DI1'),'');assert.equal(contractName('Island-EW-UTL'),'');assert.equal(contractName(''),'');
  assert.equal(contractNameHtml('A57'),'<small class="contract-name">Water Tank 3</small>');assert.equal(contractNameHtml('Mainland-SWR'),'');assert.equal(Object.keys(CONTRACT_NAMES).length,17);
+});
+test('one asset code label everywhere: latest code first, then the contractual code',()=>{
+ // The same asset resolves from its scope id or from any code a section happens to hold.
+ for(const key of ['Island-A33','A33','US1','USA'])assert.deepEqual(assetCodes(key),{id:'Island-A33',latest:'USA',contract:'A33',label:'USA / A33'},key);
+ assert.equal(assetCodes('STP').label,'ST1 / ST1');assert.equal(assetCodes('MW2').label,'WT2 / A49');assert.equal(assetCodes('TP1').label,'SS1 / SS1');assert.equal(assetCodes('SG1_MV_SWITCH_GEAR_BUILDING').label,'MVS / SG1');
+ // No confirmed code is shown as a dash; external works and SWRO assets have no contractual code.
+ assert.equal(assetCodes('Mainland-EW-UTL').label,'ESU / –');assert.equal(assetCodes('Island-EW-UTL').label,'– / –');assert.equal(assetCodes('Mainland-WP1').label,'– / WP1');assert.equal(assetCodes('Mainland-SWR').label,'SW1 / –');
+ // A code shared by two assets, or one that is not an asset, is shown as it is, never guessed.
+ assert.deepEqual(assetCodes('EW-LAN'),{id:'',latest:'',contract:'',label:'EW-LAN'});assert.equal(assetCodes('P02').label,'P02');assert.equal(assetCodes('Unassigned').label,'Unassigned');assert.equal(assetCodes(undefined).label,'');
 });

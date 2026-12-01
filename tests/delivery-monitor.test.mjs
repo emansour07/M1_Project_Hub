@@ -13,16 +13,16 @@ const name='M1-102-SAP-US1-05-BM010-BNM-XX-900001-R00',entry=(id='one')=>({id,na
 const log=(date,status)=>({date,status,history:[{date,statuses:status?[status]:[],reference:'R1'}]});
 const scope={rows:[{id:'Island-A33',code:'A33',proposed:'US1',zone:'Island',parcel:'102',aliases:['A33','US1','USA']}]};
 
-test('delivery labels show contractual and confirmed R01 codes without changing grouping or document numbers',()=>{
- assert.equal(deliveryAssetCodes('Island-A33',scope.rows[0]),'A33 / USA');
- assert.equal(deliveryAssetCodes('Island-SG1'),'SG1 / MVS');
- assert.equal(deliveryAssetCodes('Mainland-VS1'),'VS1 / SVS');
+test('delivery labels show the latest R01 code then the contractual code without changing grouping or document numbers',()=>{
+ assert.equal(deliveryAssetCodes('Island-A33',scope.rows[0]),'USA / A33');
+ assert.equal(deliveryAssetCodes('Island-SG1'),'MVS / SG1');
+ assert.equal(deliveryAssetCodes('Mainland-VS1'),'SVS / VS1');
  assert.equal(deliveryAssetCodes('Island-DC1'),'DC1 / DC1');
- assert.equal(deliveryAssetCodes('Mainland-EW-UTL'),'– / ESU');
+ assert.equal(deliveryAssetCodes('Mainland-EW-UTL'),'ESU / –');
  assert.equal(deliveryAssetCodes('Island-EW-UTL'),'– / –');
- assert.equal(deliveryAssetCodes('Mainland-WP1'),'WP1 / –');
+ assert.equal(deliveryAssetCodes('Mainland-WP1'),'– / WP1');
  const r=buildDeliveryMonitor({midp:{source:{},entries:[entry()]},scope},asOf).rows[0];
- assert.equal(r.assetLabel,'A33 / USA · Accommodation');assert.equal(r.name,name);assert.equal(deliveryValue(r,'asset'),'Island-A33');
+ assert.equal(r.assetLabel,'USA / A33 · Accommodation');assert.equal(r.name,name);assert.equal(deliveryValue(r,'asset'),'Island-A33');
  assert.equal(filterDeliveryMonitor([r],{asset:['Island-A33']}).length,1);
 });
 test('all four approved outcomes use latest round and later resubmission clears orange',()=>{

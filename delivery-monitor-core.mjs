@@ -1,13 +1,10 @@
 import {deliverableCategory,deliverableStage,stageLabel,filterDeliverables,withDisciplineRules} from './delivery-core.mjs';
 import {submissionResolver} from './submissions-core.mjs';
-import {NEW_ASSET_CODES} from './asset-code-policy.mjs';
+import {assetCodes} from './asset-names.mjs';
 
-// Keep contractual identifiers familiar while showing the confirmed R01 code.
+// Latest (R01) code first, then the contractual code: the same label every dashboard section uses.
 // Scope IDs remain the stable grouping keys; these labels do not rename documents.
-export function deliveryAssetCodes(scopeId,asset){
- const original=String(scopeId||'').replace(/^(Island|Mainland|Subsea)-/,'')||asset?.code||'–';
- const contractual=/^EW-|^(SWR|SIO)$/.test(original)?'–':original;
- return contractual+' / '+(NEW_ASSET_CODES[scopeId]||'–');
+export function deliveryAssetCodes(scopeId){return assetCodes(scopeId).label;
 }
 
 export const DELIVERY_STATES=[
