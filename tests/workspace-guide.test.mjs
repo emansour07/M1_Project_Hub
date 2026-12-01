@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {reviewStages,reviewDisciplines,reviewAssets,reviewPaths,assetNames} from '../workspace-guide.mjs';
+import {reviewStages,reviewDisciplines,reviewAssets,reviewPaths,assetNames,journeyStops,weeklySteps,shotSize,sapacSubmissions} from '../workspace-guide.mjs';
+import {readFileSync} from 'node:fs';
 import {contractName,contractNameHtml,CONTRACT_NAMES,assetCodes} from '../asset-names.mjs';
 import {reviewFolders} from '../acc-folders-data.mjs';
 
@@ -31,4 +32,11 @@ test('one asset code label everywhere: latest code first, then the contractual c
  assert.equal(assetCodes('Mainland-EW-UTL').label,'ESU / –');assert.equal(assetCodes('Island-EW-UTL').label,'– / –');assert.equal(assetCodes('Mainland-WP1').label,'– / WP1');assert.equal(assetCodes('Mainland-SWR').label,'SW1 / –');
  // A code shared by two assets, or one that is not an asset, is shown as it is, never guessed.
  assert.deepEqual(assetCodes('EW-LAN'),{id:'',latest:'',contract:'',label:'EW-LAN'});assert.equal(assetCodes('P02').label,'P02');assert.equal(assetCodes('Unassigned').label,'Unassigned');assert.equal(assetCodes(undefined).label,'');
+});
+test('every journey stop and weekly step shows a real screenshot with its true size',()=>{
+ const shots=[...journeyStops.map(s=>[s.key,shotSize(s)]),...weeklySteps.filter(s=>s.image).map(s=>[s.image,shotSize(s)])];
+ for(const [key,[w,h]] of shots){const png=readFileSync(new URL('../assets/acc/'+key+'.png',import.meta.url));assert.deepEqual([png.readUInt32BE(16),png.readUInt32BE(20)],[w,h],key);}
+ assert.deepEqual(journeyStops.map(s=>s.key),['wip','shared','review','approved','sapac','exchange','published']);assert.deepEqual(weeklySteps.map(s=>s.key),['tracker','shared','issues']);
+ // The SAPAC hand-over links to SAPAC's own project, not ours.
+ assert.ok(sapacSubmissions.startsWith('https://acc.autodesk.com/docs/files/projects/45e1c9bc-3b8c-4e81-8021-1229b0d2fbd5?folderUrn='));
 });

@@ -171,7 +171,7 @@
 /* Asset names: the descriptive name is the main one; the contractual name sits under it, small and italic. */
 .contract-name{display:block;font-style:italic;font-size:11px;font-weight:400;line-height:1.3;color:#6f7680}
 /* Team workspace: folders and file journey. */
-.tw-guide .panel{margin-bottom:12px}.tw-journey{list-style:none;margin:12px 0;padding:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.tw-guide .panel{margin-bottom:12px}.tw-journey{list-style:none;margin:12px 0;padding:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
 .tw-journey li{position:relative}.tw-journey li:not(:last-child)::after{content:"›";position:absolute;right:-8px;top:30%;font-size:18px;color:#9aa0a8;z-index:1}
 .tw-journey button{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:1px;width:100%;height:100%;border:1px solid var(--line);background:#fff;border-radius:10px;padding:10px 6px 9px;text-align:center;cursor:pointer;font:inherit;color:var(--ink)}
 .tw-journey button[aria-pressed=true]{border-color:#111;box-shadow:inset 0 -3px #111}.tw-journey i{display:block;width:34px;height:26px;margin:6px auto 7px;border-radius:3px 4px 5px 5px;position:relative;background:var(--tw)}
@@ -187,7 +187,14 @@
 .tw-finder{display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:12px}.tw-finder label{font-size:12px;color:#6f7680;display:grid;gap:3px}.tw-finder select{max-width:min(100%,340px)}.tw-warn{color:#b3261e}
 .tw-name{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}.tw-name span{border:1px solid var(--line);border-radius:6px;padding:5px 8px;text-align:center;background:#fff}.tw-name b{display:block;font:600 13px Consolas,monospace}.tw-name small{display:block;margin:0;color:#6f7680;font-size:11px}
 .tw-words{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 22px;margin:6px 0 0}.tw-words div{display:grid;grid-template-columns:110px 1fr;gap:8px;padding:5px 0;border-bottom:1px solid #eeeeea;font-size:13px}.tw-words dt{font-weight:600}.tw-words dd{margin:0}
-@media(max-width:820px){.tw-journey{grid-template-columns:repeat(3,minmax(0,1fr))}.tw-journey li::after{display:none}.tw-detail,.tw-side,.tw-tasks,.tw-words{grid-template-columns:1fr}}
+.tw-tasks article>.button{margin-top:8px}
+/* Weekly sharing & team actions: three numbered steps, same look as the journey. */
+.tw-steps{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:14px}.tw-step{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,420px);gap:20px;align-items:start;border-top:1px solid var(--line);padding-top:14px}.tw-step-text:only-child,.tw-step-more{grid-column:1/-1}
+.tw-step h3{display:flex;align-items:center;gap:8px;font-size:15px;margin:0 0 6px}.tw-num{display:inline-grid;place-items:center;flex:none;width:26px;height:26px;border-radius:50%;background:#111;color:#fff;font-size:13px}
+.tw-files{display:grid;gap:2px;margin:0 0 8px;font-size:12px;color:#6f7680}.tw-files code{color:var(--ink);overflow-wrap:anywhere}.tw-how{margin:0 0 10px;padding-left:20px;font-size:13px}.tw-how li{margin:2px 0}.tw-links{display:flex;flex-wrap:wrap;gap:6px;margin:0}
+.tw-step-more>.panel{margin:0;background:#fafaf8}.tw-step>.tw-shot{justify-self:start;max-width:100%}.tw-step>.tw-shot img{width:auto;max-width:100%}
+@media(min-width:1101px){.guide-folder-grid{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(max-width:820px){.tw-journey{grid-template-columns:repeat(4,minmax(0,1fr))}.tw-journey li::after{display:none}.tw-detail,.tw-side,.tw-tasks,.tw-words,.tw-step{grid-template-columns:1fr}}
 /* One look for every page (owner-approved style, 1 Dec 2026): the compact frame of Delivery status, colour for meaning only. */
 .page-heading{padding:18px 0 12px;align-items:flex-end;gap:20px}h1{font-size:26px;letter-spacing:-.8px;line-height:1.15}
 .page-heading .subtitle,.subtitle{margin:4px 0 0;font-size:12px;line-height:1.5}.page-heading .eyebrow{margin:0 0 4px}
