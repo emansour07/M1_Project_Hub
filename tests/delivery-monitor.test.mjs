@@ -19,8 +19,8 @@ test('delivery labels show the latest R01 code then the contractual code without
  assert.equal(deliveryAssetCodes('Mainland-VS1'),'SVS / VS1');
  assert.equal(deliveryAssetCodes('Island-DC1'),'DC1 / DC1');
  assert.equal(deliveryAssetCodes('Mainland-EW-UTL'),'ESU / –');
- assert.equal(deliveryAssetCodes('Island-EW-UTL'),'– / –');
- assert.equal(deliveryAssetCodes('Mainland-WP1'),'– / WP1');
+ assert.equal(deliveryAssetCodes('Island-EW-UTL'),'ESU / –');
+ assert.equal(deliveryAssetCodes('Mainland-WP1'),'WP1 / WP1');
  const r=buildDeliveryMonitor({midp:{source:{},entries:[entry()]},scope},asOf).rows[0];
  assert.equal(r.assetLabel,'USA / A33 · Accommodation');assert.equal(r.name,name);assert.equal(deliveryValue(r,'asset'),'Island-A33');
  assert.equal(filterDeliveryMonitor([r],{asset:['Island-A33']}).length,1);

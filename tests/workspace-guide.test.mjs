@@ -29,7 +29,7 @@ test('one asset code label everywhere: latest code first, then the contractual c
  for(const key of ['Island-A33','A33','US1','USA'])assert.deepEqual(assetCodes(key),{id:'Island-A33',latest:'USA',contract:'A33',label:'USA / A33'},key);
  assert.equal(assetCodes('STP').label,'ST1 / ST1');assert.equal(assetCodes('MW2').label,'WT2 / A49');assert.equal(assetCodes('TP1').label,'SS1 / SS1');assert.equal(assetCodes('SG1_MV_SWITCH_GEAR_BUILDING').label,'MVS / SG1');
  // No confirmed code is shown as a dash; external works and SWRO assets have no contractual code.
- assert.equal(assetCodes('Mainland-EW-UTL').label,'ESU / –');assert.equal(assetCodes('Island-EW-UTL').label,'– / –');assert.equal(assetCodes('Mainland-WP1').label,'– / WP1');assert.equal(assetCodes('Mainland-SWR').label,'SW1 / –');
+ assert.equal(assetCodes('Mainland-EW-UTL').label,'ESU / –');assert.equal(assetCodes('Island-EW-UTL').label,'ESU / –');assert.equal(assetCodes('Mainland-WP1').label,'WP1 / WP1');assert.equal(assetCodes('Mainland-SWR').label,'SW1 / –');
  // A code shared by two assets, or one that is not an asset, is shown as it is, never guessed.
  assert.deepEqual(assetCodes('EW-LAN'),{id:'',latest:'',contract:'',label:'EW-LAN'});assert.equal(assetCodes('P02').label,'P02');assert.equal(assetCodes('Unassigned').label,'Unassigned');assert.equal(assetCodes(undefined).label,'');
 });
