@@ -19,3 +19,12 @@ test('owner-reviewed comparison retains missing codes, scope and confirmed uncha
  assert.equal(rows.find(r=>r.id==='Mainland-WP1').r01,'-');
  assert.equal(rows.find(r=>r.id==='Mainland-VS1').r00,'VM2');
 });
+test('current codes include later confirmations without rewriting revision history',()=>{
+ const rows=comparisonRows(),values=fieldValues(filenameFields.find(f=>f.key==='asset'));
+ for(const [id,code] of Object.entries({'Island-EW-GRD':'ESC','Island-EW-ROD':'ERF','Island-EW-LAN':'ESH','Island-EW-UTL':'ESU','Mainland-WP1':'WP1'})){
+  const row=rows.find(r=>r.id===id);
+  assert.equal(row.r00,'-');assert.equal(row.r01,'-');assert.equal(row.current,code);
+  assert(values.some(v=>v.code===code&&v.description.endsWith(row.name)));
+ }
+ assert.equal(rows.find(r=>r.id==='Subsea-SS1SS2').current,'SS1 / SS2');
+});
