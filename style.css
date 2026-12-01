@@ -194,3 +194,12 @@
 .panel{padding:16px 16px 14px;border-radius:10px}.panel-title{margin-bottom:10px}.panel-title h2,.panel>h2{font-size:15px;letter-spacing:-.2px}.panel-title .eyebrow{margin-bottom:3px}
 .kpi{padding:2px 16px}.kpi>span{margin-bottom:2px}.kpi strong{font-size:22px;line-height:1.25;letter-spacing:-.4px}.kpi small{margin-top:2px}
 @media(max-width:600px){h1{font-size:22px}.page-heading{padding:14px 0 10px}}
+/* Style pass, step two: compact filters, controls, tabs and tables on every page.
+   :where(.page) adds no weight, so each rule only replaces the matching base rule; the page-specific rules of
+   Delivery status and Deliverables & MIDP keep winning. */
+:where(.page) .filters{gap:8px;margin:10px 0;flex-wrap:wrap}:where(.page) label{font-size:10.5px}
+:where(.page) input,:where(.page) select{min-height:32px;padding:5px 9px;margin-top:4px;border-color:#e2e2dd;background:#fff;color:#16181b}
+:where(.page) button,:where(.page) .button{padding:7px 12px;font-size:12.5px;border-color:#e2e2dd}
+:where(.page) .knowledge-tabs{gap:6px;margin-bottom:12px;padding-bottom:10px}:where(.page) .knowledge-tabs button{padding:7px 12px;font-size:13px}
+:where(.page) th{padding:8px 10px;font-size:10.5px;font-weight:600}:where(.page) td{padding:8px 10px;font-size:12px;line-height:1.4}
+:where(.page) .tag{border-radius:20px;padding:2px 8px;font-size:11px}
