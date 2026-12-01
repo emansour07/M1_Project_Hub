@@ -3,6 +3,8 @@
   "Mainland-SP": "SWP",
   "Mainland-WT1": "WT1",
   "Mainland-WT2": "WT2",
+  "Mainland-SL1": "SLS",
+  "Mainland-SL2": "SM5",
   "Mainland-SG2": "SG2",
   "Mainland-G03": "G03",
   "Mainland-FP1": "W03",
@@ -31,6 +33,9 @@
   "Subsea-SS1": "SS1",
   "Subsea-SS2": "SS2",
   "Island-DT1": "DT1",
-  "Mainland-SL1": "SLS",
-  "Mainland-SL2": "SM5"
+  "Mainland-WP1": "WP1",
+  "Island-EW-GRD": "ESC",
+  "Island-EW-ROD": "ERF",
+  "Island-EW-LAN": "ESH",
+  "Island-EW-UTL": "ESU"
 }
