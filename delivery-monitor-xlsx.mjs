@@ -2,6 +2,7 @@
 // Figures are deliverable status quantities for the current selection, never engineering progress.
 import {DELIVERY_STATES,VENDOR_DISCIPLINES,deliveryCounts,deliveryRates,deliveryGroups,deliveryHighlights,statusLabel} from './delivery-monitor-core.mjs';
 import {stageLabel} from './delivery-core.mjs';
+import {mainRegisterTable} from './delivery-gaps-ui.mjs';
 
 // The progress and vendor-dependent page is withheld while the discipline assignment is reviewed (owner, 1 Dec 2026):
 // it is not offered in the dialog and is only built when asked for explicitly with include.highlights === true.
@@ -83,7 +84,7 @@ const NOTES=['Figures are quantities of deliverables by status. They are not eng
 const notes=(s,r)=>NOTES.forEach((text,i)=>s.set(r+i,0,text,S.note));
 
 // Builds every part of the workbook. `logos` holds optional PNG bytes: {arx:{bytes,width,height}, sapac:{…}}.
-export function createDeliveryWorkbook({rows,report,context='All deliverables',include={},logos={},title='M1 delivery status'}){
+export function createDeliveryWorkbook({rows,report,registerRows=null,context='All deliverables',include={},logos={},title='M1 delivery status'}){
  const on=k=>include[k]!==false&&(!['register','highlights'].includes(k)||include[k]===true),counts=deliveryCounts(rows),rate=deliveryRates(counts),sheets=[],labels=DELIVERY_STATES.map(s=>s.label);
  const banner=(s,heading)=>{s.set(0,0,heading,S.title).set(1,0,context,S.quiet).set(2,0,'Status at '+report.asOf,S.quiet);s.heights[0]=26;return 4;};
  // Summary
@@ -157,7 +158,10 @@ export function createDeliveryWorkbook({rows,report,context='All deliverables',i
    const line=(label,c,styles)=>{const rate=deliveryRates(c);b.set(at,0,label,styles[0]).set(at,1,c.total,styles[1]);DELIVERY_STATES.forEach((st,i)=>b.set(at,i+2,c[st.key],styles[1]));b.set(at,8,rate.completion,styles[2]).set(at,9,rate.approval,styles[2]);at++;};
    for(const g of groups){line(g.label,g.counts,[S.totalText,S.totalInt,S.totalPct]);for(const child of deliveryGroups(g.rows,second[0]))line('      '+child.label,child.counts,[S.cell,S.int,S.pct]);}}
  }
- if(on('register')&&rows.length){
+ if(on('register')&&registerRows?.length){
+  const table=mainRegisterTable(registerRows),g=sheet('Deliverables',table[0].map((h,i)=>[0,1,13,14,15,17,18].includes(i)?55:20));sheets.push(g);const top=banner(g,title+' · register');
+  table.forEach((row,i)=>row.forEach((v,c)=>g.set(top+i,c,String(v??''),i?S.cell:S.headLeft)));g.heights[top]=30;
+ }else if(on('register')&&rows.length&&registerRows===null){
   const g=sheet('Deliverables',[46,44,14,12,14,12,22,22,13,13,13]);sheets.push(g);const top=banner(g,title+' · deliverable list');
   ['Deliverable','Description','Category','Region','Asset','Discipline','RIBA stage','Status','Planned date','Submitted to SAPAC','Submitted to MACE'].forEach((h,i)=>g.set(top,i,h,S.headLeft));g.heights[top]=30;
   rows.forEach((x,i)=>[x.name,x.description,x.category,x.region,x.assetLabel,x.discipline,stageLabel(x.stage),statusLabel(x.state),x.plannedDate,x.sapacDate,x.maceDate].forEach((v,c)=>g.set(top+1+i,c,String(v??''),S.cell)));
