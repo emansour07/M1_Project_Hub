@@ -36,8 +36,32 @@ export function setupProjectFeatures(helpers){
 }
 function setupKnowledgeTabs(){
  const hub=$('knowledge'),nav=document.createElement('div');nav.className='knowledge-tabs';nav.setAttribute('role','tablist');nav.setAttribute('aria-label','Knowledge hub sections');
+ const usefulLinks=document.createElement('section');usefulLinks.className='panel';
+ const folder=code=>'urn:adsk.wipemea:fs.folder:co.'+code;
+ const linkGroups=[
+  ['Plan & track',[
+   ['TIDPs','Discipline delivery plans',acc(folder('3hNWncQDQZqVV9YPTm7Pyg'))],
+   ['MIDP','Consolidated delivery plan',acc(folder('2yq8fVilSXijk7ixwBZdrg'))],
+   ['Model progress tracker','Update model progress',acc(folder('kzFcCskdT0STsx3N2xYM8A'),'urn:adsk.wipemea:dm.lineage:8Uhmx_-pRTGvI__MKFA_-A')]
+  ]],
+  ['Design references',[
+   ['Reference drawings & models','Original design by asset and discipline',acc(folder('6tClIOPzQGyEeWnblrUTng'))],
+   ['Masterplans','Island and Mainland source plans',acc(folder('61BiSUG5S0OsJDevxFisjA'))]
+  ]],
+  ['Share & coordinate',[
+   ['Shared Island · 3.6','Island shared models',acc(folder('VehAR6QsSlSwFkACDHnCtQ'))],
+   ['Shared Mainland · 3.7','Mainland shared models',acc(folder('6wa3eF4wR-eI0UzMqkyB7g'))],
+   ['ACC issues','Coordination and project issues','https://acc.autodesk.eu/docs/issues/projects/'+H.config.projectId]
+  ]],
+  ['Submit & review',[
+   ['Review folder · 4.0','Review submission packages',acc(folder('kWJCSblxQaaYrIWQVDZeow'))],
+   ['ACC review workflows','Review status and comments','https://acc.autodesk.eu/docs/reviews/projects/'+H.config.projectId],
+   ['Submission logs','ARX–SAPAC and SAPAC–MACE logs',acc(folder('THJaD6sLT3iRZummzaHBsA'))]
+  ]]
+ ];
+ usefulLinks.innerHTML='<div class="panel-title"><div><p class="eyebrow">PROJECT SHORTCUTS</p><h2>Useful links</h2><p class="quiet">Open the project folders and working files in ACC.</p></div></div><div class="project-links-grid">'+linkGroups.map(([title,links])=>'<section><h3>'+H.esc(title)+'</h3><ul>'+links.map(([label,description,url])=>'<li><a href="'+H.esc(url)+'" target="_blank" rel="noopener"><span><strong>'+H.esc(label)+'</strong><small>'+H.esc(description)+'</small></span><span aria-hidden="true">↗</span></a></li>').join('')+'</ul></section>').join('')+'</div>';
  const mapping=[document.querySelector('#knowledge .knowledge-intro'),document.querySelector('#knowledge .knowledge-layout')];
- const groups=[['masterplans','Masterplans',[$('project-masterplans').closest('section')]],['scope','Assets & scope',[$('division-rows').closest('section')]],['delivery','Delivery matrix',[$('knowledge-delivery-matrix')]],['codes','Codes & naming',mapping],['organisation','Organisation',[$('project-orgchart').closest('section')]]];
+ const groups=[['masterplans','Masterplans',[$('project-masterplans').closest('section')]],['scope','Assets & scope',[$('division-rows').closest('section')]],['delivery','Delivery matrix',[$('knowledge-delivery-matrix')]],['codes','Codes & naming',mapping],['organisation','Organisation',[$('project-orgchart').closest('section')]],['links','Useful links',[usefulLinks]]];
  hub.querySelector('.page-heading').after(nav);
  const activate=key=>{for(const [id] of groups){const active=id===key;$('knowledge-tab-'+id).setAttribute('aria-selected',String(active));$('knowledge-tab-'+id).tabIndex=active?0:-1;$('knowledge-panel-'+id).hidden=!active;}};
  for(const [id,title,nodes] of groups){const button=document.createElement('button');button.id='knowledge-tab-'+id;button.textContent=title;button.type='button';button.setAttribute('role','tab');button.setAttribute('aria-controls','knowledge-panel-'+id);button.onclick=()=>activate(id);nav.append(button);const panel=document.createElement('div');panel.id='knowledge-panel-'+id;panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby',button.id);for(const node of nodes)panel.append(node);hub.append(panel);}

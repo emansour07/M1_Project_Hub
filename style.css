@@ -232,3 +232,12 @@
 
 .submission-register-tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0}.submission-register-tools [role=group]{display:flex;gap:4px}.submission-register-tools button[aria-pressed=true]{background:#111;color:#fff;border-color:#111}.submission-register-tools select{max-width:min(100%,480px)}.submission-register-tools>span{font-size:13px;color:#53616f}.submission-workflow{min-width:260px;max-width:420px;white-space:normal}.submission-workflow strong{font-weight:600}.submission-workflow small{display:block;margin-top:5px;color:#53616f;white-space:nowrap}#gaps-error:empty{display:none}
 
+/* Compact project reference shortcuts. */
+.project-links-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 40px}
+.project-links-grid h3{margin:0 0 8px;font-size:14px;color:#52616d}
+.project-links-grid ul{list-style:none;padding:0;margin:0}
+.project-links-grid li+li{border-top:1px solid #e8ebed}
+.project-links-grid a{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:14px 10px;text-decoration:none;color:inherit;border-radius:6px}
+.project-links-grid a:hover,.project-links-grid a:focus-visible{background:#f2f5f4;outline:2px solid #c7d7d3;outline-offset:-2px}
+.project-links-grid strong{font-size:15px;font-weight:600}.project-links-grid small{display:block;margin-top:4px;font-size:12px;color:#6b7784}
+@media(max-width:700px){.project-links-grid{grid-template-columns:1fr;gap:24px}}
