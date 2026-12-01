@@ -81,6 +81,20 @@ class SubmissionTests(TestCase):
         updated=attach({'entries':self.entries+[dict(id='corrected',name='UNMATCHED-001')]})
         self.assertEqual(updated['submissionGaps']['rows'],[])
 
+    def test_workflow_quantities_and_mapped_register(self):
+        from .submissions import submission_gap_details
+        missing=NAME.replace('900001','900002')
+        rows=[dict(name=n,reference='1',workflowName='Utilities',date='2026-11-20') for n in [NAME+'.rvt',NAME+'.nwc',missing+'.rvt',missing.replace('-BNM-','-BGM-')+'.dwfx']]
+        rows.append(dict(name=NAME+'-R01.ifc',reference='2',workflowName='Utilities',date='2026-11-25'))
+        report=dict(stage='arxSapac',source='log.xlsx',asOf='2026-11-30',rows=rows)
+        d=submission_gap_details(report,match(self.entries,report))
+        self.assertEqual(d['quantities'],dict(total=2,mapped=1,unmapped=1))
+        self.assertEqual(len(d['mappedRows']),3)
+        self.assertEqual(d['mappedRows'][0]['workflowCounts'],dict(total=2,mapped=1,unmapped=1))
+        self.assertEqual(d['mappedRows'][2]['workflowCounts'],dict(total=1,mapped=1,unmapped=0))
+        self.assertEqual(d['rows'][0]['workflowName'],'Utilities')
+        self.assertEqual(d['mappedRows'][0]['midpName'],self.entries[0]['name'])
+
 class HistoricalExternalWorksTests(TestCase):
     def test_supporting_attachments_keep_bar_bending_schedules(self):
         excluded=['M1-MAC-ALL-CHK-BIM-0015-R00_M1_MAINLAND.xlsx','M1-MAC-ALL-CHK-BIM-0015-R01_M1_ISLAND.xlsx','CRS A55.xlsx','CRS_VS1_Answer.xlsx']

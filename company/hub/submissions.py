@@ -168,13 +168,33 @@ def match(entries,report,scope=None,include_suggestions=False):
             for singular,plural in [('revision','revisions'),('status','statuses')]:
                 if r.get(singular) and r[singular] not in e[plural]:e[plural].append(r[singular])
         byid[ident]=dict(matchReasons=list(dict.fromkeys(r['matchReason'] for r in rows)),sourceNames=list(dict.fromkeys(r['name'] for r in rows)),first=dates[0] if dates else None,latest=last,date=last,status=' / '.join(dict.fromkeys(r['status'] for r in latest if r.get('status'))),references=', '.join(dict.fromkeys(r['reference'] for r in latest if r.get('reference'))),history=sorted(events.values(),key=lambda r:(r['date'],r['reference'])),entries=len(rows))
-    return dict(byId=byid,matched=len(byid),unmatched=unmatched,ambiguous=ambiguous)
+    names={e['id']:e['name'] for e in entries}
+    return dict(byId=byid,matched=len(byid),unmatched=unmatched,ambiguous=ambiguous,matchedRows=[{**r,'midpId':ident,'midpName':names.get(ident,'')} for ident,rs in groups.items() for r in rs])
 def reports():return [s.data for s in Snapshot.objects.filter(key__in=['submissions/'+k for k in STAGES]).order_by('key') if s.data.get('stage') in STAGES]
+def submission_quantity_key(r):
+    p=key(r.get('name')).split('-')
+    if len(p)==9 and p[0]=='M1':
+        if p[6]=='PDF':p[6]='DWG'
+        if re.fullmatch(r'BM\d+',p[5]) and p[6] in ['BGM','BNM']:p[6]='BNM'
+    return 'midp:'+str(r['midpId']) if r.get('midpId') else 'number:'+'-'.join(p)
+
+def submission_quantities(rows):
+    allkeys=set();mapped=set();unmapped=set()
+    for r in rows:
+        k=r.get('deliverableKey') or submission_quantity_key(r);allkeys.add(k)
+        (mapped if r.get('kind')=='Mapped' else unmapped).add(k)
+    return dict(total=len(allkeys),mapped=len(mapped),unmapped=len(unmapped))
+
 def submission_gap_details(report,matched):
     if not report or report.get('stage')!='arxSapac':return None
-    fields=['name','title','date','reference','revision','status','reason','sourceRow']
-    rows=[{**{k:r.get(k) for k in fields},'kind':kind} for kind,rs in [('Not in the MIDP',matched['unmatched']),('More than one match',matched['ambiguous'])] for r in rs]
-    return dict(stage='arxSapac',source=report.get('source'),asOf=report.get('asOf'),total=len(report['rows']),rows=rows)
+    fields=['name','title','date','reference','workflowName','revision','status','sourceRow','midpName']
+    def row(r,kind):return {**{k:r.get(k) for k in fields},'kind':kind,'reason':r.get('reason') or r.get('matchReason',''),'deliverableKey':submission_quantity_key(r),'workflowKey':'id:'+str(r['reference']) if r.get('reference') else 'name:'+(r.get('workflowName') or 'Not provided')}
+    rows=[row(r,kind) for kind,rs in [('Not in the MIDP',matched['unmatched']),('More than one match',matched['ambiguous'])] for r in rs]
+    mappedrows=[row(r,'Mapped') for r in matched.get('matchedRows',[])];allrows=mappedrows+rows;groups={}
+    for r in allrows:groups.setdefault(r['workflowKey'],[]).append(r)
+    counts={k:submission_quantities(rs) for k,rs in groups.items()}
+    for r in allrows:r['workflowCounts']=counts[r['workflowKey']]
+    return dict(stage='arxSapac',source=report.get('source'),asOf=report.get('asOf'),total=len(report['rows']),rows=rows,mappedRows=mappedrows,quantities=submission_quantities(allrows))
 
 def attach(snapshot):
     entries=snapshot.get('entries',[]);scope=scope_rows();joined=[(r,match(entries,r,scope)) for r in reports()];internal=Snapshot.objects.filter(key='snapshot').first();reviews=(internal.data.get('current') or internal.data).get('reviews',[]) if internal else [];internalrows=[]

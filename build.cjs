@@ -22,6 +22,8 @@ for(const file of ['asset-code-policy.mjs','submissions-core.mjs','code-impact.m
 
 fs.copyFileSync('node_modules/pptxgenjs/dist/pptxgen.bundle.js','pages/assets/pptxgen.bundle.js');
 fs.copyFileSync('node_modules/pptxgenjs/LICENSE','pages/assets/PptxGenJS-LICENSE.txt');
+fs.copyFileSync('node_modules/xlsx/xlsx.mjs','pages/assets/xlsx.mjs');
+fs.copyFileSync('node_modules/xlsx/LICENSE','pages/assets/SheetJS-LICENSE.txt');
 // Zip writer for the Excel dashboard export, and the SAPAC logo when the official file has been added.
 fs.copyFileSync('node_modules/fflate/esm/browser.js','pages/assets/fflate.mjs');fs.copyFileSync('node_modules/fflate/LICENSE','pages/assets/fflate-LICENSE.txt');
 // Real ACC folder screenshots used by the Team workspace guide.
