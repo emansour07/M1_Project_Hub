@@ -27,5 +27,6 @@ fs.copyFileSync('node_modules/xlsx/LICENSE','pages/assets/SheetJS-LICENSE.txt');
 // Zip writer for the Excel dashboard export, and the SAPAC logo when the official file has been added.
 fs.copyFileSync('node_modules/fflate/esm/browser.js','pages/assets/fflate.mjs');fs.copyFileSync('node_modules/fflate/LICENSE','pages/assets/fflate-LICENSE.txt');
 // Real ACC folder screenshots used by the Team workspace guide.
+for(const f of ['m1-island-cover.png','m1-mainland-cover.png'])fs.copyFileSync('assets/'+f,'pages/assets/'+f);
 fs.mkdirSync('pages/assets/acc',{recursive:true});for(const f of fs.readdirSync('assets/acc'))fs.copyFileSync('assets/acc/'+f,'pages/assets/acc/'+f);
 for(const f of ['sapac.png','sapac.svg'])if(fs.existsSync('assets/'+f))fs.copyFileSync('assets/'+f,'pages/assets/'+f);

@@ -244,3 +244,22 @@
 
 /* MACE evidence without an ARX–SAPAC log: counted once; no inferred submission date. */
 #delivery-monitor .dm-mace-note,#delivery-monitor .dm-mace-only td:first-child>strong,#delivery-monitor .dm-mace-only .monitor-status{color:#7551A8}
+
+/* Project opening cover. Imagery is separate from measured delivery status. */
+.m1-project-cover{display:grid;grid-template-columns:minmax(260px,.8fr) minmax(0,1.7fr);background:#17191a;color:white;border-radius:16px;overflow:hidden;margin:0 0 30px;min-height:270px}
+.m1-cover-copy{padding:34px;display:flex;flex-direction:column;justify-content:center}
+.m1-cover-copy .eyebrow{color:#bbb;font-size:10px;letter-spacing:.2em}
+.m1-cover-copy h2{font-size:clamp(25px,2.7vw,42px);line-height:1.12;letter-spacing:-.035em;margin:12px 0}
+.m1-cover-copy>p:not(.eyebrow){color:#d6d6d6;font-size:14px}
+.m1-cover-nav{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin-top:20px;font-size:12px}
+.m1-cover-nav button{background:#fff;color:#161616;border:0;padding:12px 16px;border-radius:6px}
+.m1-cover-nav a{color:white;text-decoration:none;border-bottom:1px solid #737373;padding-bottom:3px}
+.m1-cover-visual{position:relative;min-height:270px;aspect-ratio:2.2;overflow:hidden}
+.m1-cover-visual>img{display:block;width:100%;height:100%;object-fit:cover;object-position:center}
+.m1-cover-switch{position:absolute;right:18px;bottom:18px;display:flex;background:#ffffffed;padding:4px;border-radius:8px;box-shadow:0 2px 14px #0002}
+.m1-cover-switch button{padding:8px 16px;border:0;background:transparent;color:#222;font-size:12px;border-radius:5px}
+.m1-cover-switch button[aria-pressed=true]{background:#17191a;color:white}
+.m1-project-cover button:focus-visible,.m1-project-cover a:focus-visible{outline:3px solid #25b4be;outline-offset:3px}
+#delivery-monitor{scroll-margin-top:90px}
+@media(max-width:760px){.m1-project-cover{grid-template-columns:1fr}.m1-cover-copy{padding:24px}.m1-cover-visual{min-height:210px;aspect-ratio:1.9}.m1-cover-copy h2{font-size:30px}}
+@media print{.m1-project-cover{display:none}}
