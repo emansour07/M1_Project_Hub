@@ -117,7 +117,7 @@ test('PPTX stage columns: one native chart per RIBA stage, same rows, no separat
  assert.equal(Object.keys(zip).filter(n=>/^ppt\/slides\/slide\d+\.xml$/.test(n)).length,4);
  const charts=Object.keys(zip).filter(n=>/^ppt\/charts\/chart\d+\.xml$/.test(n));assert.equal(charts.length,1+3*3);
  const xml=charts.map(n=>strFromU8(zip[n]));for(const x of xml)assert.match(x,/externalData/);
- for(const name of ['RIBA 2 · 100%','RIBA 4 · 100%','RIBA 5'])assert.equal(xml.filter(x=>x.includes(name+'  |  ')).length,3);
+ for(const name of ['RIBA 2 · 100%','RIBA 4 · 42 · Tender','RIBA 5'])assert.equal(xml.filter(x=>x.includes(name+'  |  ')).length,3);
  assert.match(strFromU8(zip['ppt/slides/slide3.xml']),/by RIBA stage/);
 });
 test('two reported positions: Submitted to SAPAC from the ARX log, Submitted to MACE for MIDP items in the SAPAC log',()=>{

@@ -5,7 +5,7 @@ export const filenameFields=[
  {key:'parcel',label:'Parcel',sample:'102',note:'Use the numeric parcel: 102 for Island; 121 for Mainland. FXX is not the parcel code for this guide.',group:0},
  {key:'originator',label:'Originator',sample:'SAP',note:'The document originator code. This is separate from the delivery company assigned in the dashboard.',group:1},
  {key:'asset',label:'Asset',sample:'USA',note:'Use the current confirmed code for the correct parcel. The asset-code table retains R00 and R01 alongside the current code, including later confirmations.',asset:true},
- {key:'stage',label:'Design stage',sample:'05',note:'RIBA 2 = 22; RIBA 3 = 32; RIBA 4 = 42; RIBA 5 = 05. The picklist also contains intermediate and handover stages.',group:2},
+ {key:'stage',label:'Design stage',sample:'05',note:'RIBA 2 = 22; RIBA 3 = 32; RIBA 4 Tender = 42; RIBA 4 IFC = 50; RIBA 5 = 05. The received design stage is separate from the deliverable stage.',group:2},
  {key:'package',label:'Package / discipline',sample:'BM012',note:'Select the package / discipline / subdiscipline code for the document content.',group:3},
  {key:'type',label:'Document type',sample:'BNM',note:'This code describes the document. It is separate from the file extension: DWG means 2D Drawing; BNM means BIM Native Model (Live).',group:4},
  {key:'level',label:'Level',sample:'XX',note:'Select the applicable level. XX means Not Applicable; ZZ means Multiple Levels.',group:5},

@@ -17,7 +17,7 @@ export const DELIVERY_STATES=[
 ];
 export const HIERARCHY=['region','asset','discipline','stage'];
 // Short stage names for charts, and their delivery order (code 05 is RIBA 5, so code order would mislead).
-export const STAGE_SHORT={'21':'RIBA 2 · 50%','22':'RIBA 2 · 100%','31':'RIBA 3 · 50%','32':'RIBA 3 · 100%','41':'RIBA 4 · 50%','42':'RIBA 4 · 100%','50':'IFC','05':'RIBA 5','06':'Redline','07':'As-built','XX':'General','Not provided':'No stage'};
+export const STAGE_SHORT={'21':'RIBA 2 · 50%','22':'RIBA 2 · 100%','31':'RIBA 3 · 50%','32':'RIBA 3 · 100%','41':'RIBA 4 · 50%','42':'RIBA 4 · 42 · Tender','50':'RIBA 4 · 50 · IFC','05':'RIBA 5','06':'Redline','07':'As-built','XX':'General','Not provided':'No stage'};
 const STAGE_ORDER=['00','01','21','22','31','32','41','42','50','05','06','07','XX'],stageRank=c=>{const i=STAGE_ORDER.indexOf(c);return i<0?STAGE_ORDER.length:i;};
 export function deliveryStages(rows){return [...new Set(rows.map(r=>r.stage))].sort((a,b)=>stageRank(a)-stageRank(b)||String(a).localeCompare(String(b),undefined,{numeric:true}));}
 export const MAX_STAGE_COLUMNS=6;
@@ -30,6 +30,18 @@ const CONTRACT_STAGES={'RIBA 3':['42','05'],'RIBA 4':['05']};
 export const incomingStage=scopeId=>Object.keys(INCOMING).find(k=>INCOMING[k].includes(scopeId))||null;
 // true / false for a known asset, null when the asset's incoming stage is not confirmed.
 export function contractualStage(scopeId,stage){const incoming=incomingStage(scopeId);return incoming?CONTRACT_STAGES[incoming].includes(stage):null;}
+// Stage 50 is an additional IFC delivery stage, not a change to the contractual baseline.
+export const additionalStage=(scopeId,stage)=>stage==='50'&&incomingStage(scopeId)!==null;
+export function stageScope(scopeId,stage){return contractualStage(scopeId,stage)===true?'contractual':additionalStage(scopeId,stage)?'additional':null;}
+export function stageGroupScope(rows,stage,scopeId){
+ if(scopeId)return stageScope(scopeId,stage);
+ const relevant=rows.some(r=>r.stage===stage)?rows.filter(r=>r.stage===stage):rows;
+ const scopes=[...new Set(relevant.map(r=>stageScope(r.scopeId,stage)))];
+ return scopes.length===1?scopes[0]:null;
+}
+export function deliveryMatrixStages(rows){
+ return deliveryStages(rows.some(r=>incomingStage(r.scopeId))?[...rows,{stage:'50'}]:rows);
+}
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Dubai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const clean=v=>String(v??'').trim();
 const validDay=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'')&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
