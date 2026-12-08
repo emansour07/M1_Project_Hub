@@ -30,8 +30,9 @@ const CONTRACT_STAGES={'RIBA 3':['42','05'],'RIBA 4':['05']};
 export const incomingStage=scopeId=>Object.keys(INCOMING).find(k=>INCOMING[k].includes(scopeId))||null;
 // true / false for a known asset, null when the asset's incoming stage is not confirmed.
 export function contractualStage(scopeId,stage){const incoming=incomingStage(scopeId);return incoming?CONTRACT_STAGES[incoming].includes(stage):null;}
-// Stage 50 is an additional IFC delivery stage, not a change to the contractual baseline.
-export const additionalStage=(scopeId,stage)=>stage==='50'&&incomingStage(scopeId)!==null;
+// Added submissions: IFC (50) for every confirmed asset; received-design (32)
+// only for assets whose agreed sequence starts at RIBA 3. Contract colours stay unchanged.
+export const additionalStage=(scopeId,stage)=>stage==='50'&&incomingStage(scopeId)!==null||stage==='32'&&incomingStage(scopeId)==='RIBA 3';
 export function stageScope(scopeId,stage){return contractualStage(scopeId,stage)===true?'contractual':additionalStage(scopeId,stage)?'additional':null;}
 export function stageGroupScope(rows,stage,scopeId){
  if(scopeId)return stageScope(scopeId,stage);
@@ -40,7 +41,9 @@ export function stageGroupScope(rows,stage,scopeId){
  return scopes.length===1?scopes[0]:null;
 }
 export function deliveryMatrixStages(rows){
- return deliveryStages(rows.some(r=>incomingStage(r.scopeId))?[...rows,{stage:'50'}]:rows);
+ const required=new Set();
+ for(const row of rows){const incoming=incomingStage(row.scopeId);if(incoming)for(const stage of incoming==='RIBA 3'?['32','42','50','05']:['50','05'])required.add(stage);}
+ return deliveryStages([...rows,...[...required].map(stage=>({stage}))]);
 }
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Dubai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const clean=v=>String(v??'').trim();
