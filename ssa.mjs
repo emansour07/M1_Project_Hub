@@ -2,6 +2,13 @@
 const API='https://developer.api.autodesk.com/authentication/v2/token',enc=new TextEncoder();
 const b64url=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
 export const serviceConfigured=env=>['APS_CLIENT_ID','APS_CLIENT_SECRET','APS_SSA_ID','APS_SSA_KID','APS_SSA_PRIVATE_KEY'].every(k=>!!env[k]);
+// Fixed, owner-authorized December 9 TIDP description release; no create scope.
+export async function descriptionWriteToken(env){
+ const assertion=await serviceAssertion(env,Date.now(),['data:read','data:write']);
+ const r=await fetch(API,{method:'POST',redirect:'error',signal:AbortSignal.timeout(20000),headers:{Authorization:'Basic '+btoa(env.APS_CLIENT_ID+':'+env.APS_CLIENT_SECRET),'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'urn:ietf:params:oauth:grant-type:jwt-bearer',assertion,scope:'data:read data:write'})});
+ if(!r.ok)throw Error('Autodesk TIDP metadata authorization failed ('+r.status+').');
+ const t=await r.json();if(!t.access_token)throw Error('Autodesk TIDP metadata token is unavailable.');return t.access_token;
+}
 function der(tag,body){const n=body.length,length=n<128?[n]:n<256?[129,n]:n<65536?[130,n>>8,n&255]:[131,n>>16,(n>>8)&255,n&255];return new Uint8Array([tag,...length,...body]);}
 export function privateKeyBytes(pem){const bytes=Uint8Array.from(atob(pem.replace(/-----[^-]+-----/g,'').replace(/\s/g,'')),c=>c.charCodeAt(0));return pem.includes('BEGIN RSA PRIVATE KEY')?der(48,new Uint8Array([2,1,0,48,13,6,9,42,134,72,134,247,13,1,1,1,5,0,...der(4,bytes)])):bytes;}
 export async function serviceAssertion(env,now=Date.now(),scopes=['data:read']){

@@ -79,6 +79,8 @@ def scoped(row, scope):
     path = row.get('folderPath',[])
     parcel = upper(row.get('parcel')) or (parts[1] if len(parts)>1 else '')
     zone = {'102':'Island','121':'Mainland'}.get(parcel)
+    if len(parts)>3 and parts[3] in ['SS1','SS2'] and parcel in ['102','121','FYY','YYY']:
+        zone='Subsea'
     if not zone:
         zone = next((z for z in ['Mainland','Island','Subsea'] if re.search(r'\b'+z+r'\b',' '.join(path),re.I)),None)
     candidates = [a for a in scope if not zone or a['zone']==zone]
@@ -160,7 +162,8 @@ def midp_entries(data,scope,context=None,general=False):
                 'folderPath':[*list(context or []),sheet.title,discipline]}
             code=parts[6].upper() if len(parts)>6 else ''
             item['category']={'BNM':'Models','BGM':'Models','BFM':'Models','MOD':'Models','C3D':'Models','DWG':'Drawings','SDW':'Drawings','RPT':'Reports','REP':'Reports','RPR':'Reports','CAL':'Calculations','SPE':'Specifications','SPC':'Specifications','SCH':'Schedules'}.get(code,category)
-            keep=scoped(item,scope)
+            atm_general=general=='ATM' and (parts[3] in ['XXX','YYY','GEN','BIM','DCC'] or (parts[1]=='FXX' and parts[3]=='ESC'))
+            keep={**item,'scopeId':'Project-ATM-GEN','scopeAsset':'GEN','scopeName':'ATM general','sourceResponsibility':'ATM'} if atm_general else scoped(item,scope)
             if not keep and general and parts[3] in ['XXX','YYY','GEN','BIM','DCC']:
                 keep={**item,'scopeId':'Project-GEN','scopeAsset':'GEN','scopeName':'Project general'}
             if keep: entries.append(keep)

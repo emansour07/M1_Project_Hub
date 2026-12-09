@@ -1,4 +1,5 @@
 import {submissionsRoute,withSubmissionLogs} from './submissions.mjs';
+import {descriptionStatus} from './tidp-descriptions.mjs';
 import {assuranceRoute} from './assurance.mjs';
 import {receivedSnapshot,validateReceived} from './received.mjs';
 import {syncNextWorkbook} from './workbook-schedule.mjs';
@@ -75,6 +76,7 @@ export class M1Application {
   if(path==='/api/received'&&request.method==='GET')return json(await receivedSnapshot(env));
 
   if(path==='/health')return json({ok:true,project:'M1'});
+  if(path==='/api/tidp-descriptions'&&request.method==='GET')return json(await descriptionStatus(env));
 
   if(path==='/')return env.FRONTEND_URL?redirect(env.FRONTEND_URL):new Response('M1 project setup is pending.',{headers:{'Content-Type':'text/plain'}});
 

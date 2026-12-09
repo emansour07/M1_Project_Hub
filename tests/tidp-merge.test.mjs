@@ -6,6 +6,13 @@ import {syncTidpBatch,tidpSnapshot} from '../tidp-sync.mjs';
 import {unzipSync,strFromU8} from 'fflate';
 const scope={revision:1,rows:[{id:'Island-A',code:'A',name:'Asset A',zone:'Island',aliases:['A'],ambiguous:[],proposed:'A',filename:'M1-FXX-SAP-A-05-LD000-LOD-XX-000001-R01_TIDP_A.xlsx'}]};
 const source=(id='a',version=1)=>({itemId:id,version,versionId:id+':'+version,name:scope.rows[0].filename,checkedAt:Date.now()});
+test('ATM general TIDP includes general documents and unassigned FXX ground improvement once',()=>{
+ const book=read(fixture(),{type:'buffer'}),rows=utils.sheet_to_json(book.Sheets.ARCH,{header:1});
+ rows.splice(3,1,['M1-FXX-SAP-XXX-42-GEXXX-DCR-XX-700002','General basis'],['M1-FXX-SAP-ESC-42-GS902-DWG-XX-700102','Ground improvement'],['M1-102-SAP-OUTSIDE-42-GS902-DWG-XX-700103','Outside asset']);
+ book.Sheets.ARCH=utils.aoa_to_sheet(rows);
+ const out=extractTidp(write(book,{type:'buffer',bookType:'xlsx'}),{...source(),name:'M1-FXX-SAP-XXX-XX-LD000-LOD-XX-000002-R01_TIDP_ATM_GEN.xlsx'},scope);
+ assert.equal(out.entries.length,2);assert(out.entries.every(r=>r.scopeId==='Project-ATM-GEN'&&r.sourceResponsibility==='ATM'));assert.equal(out.coverage.omitted.length,1);
+});
 function fixture({planned='2026-11-16',approval='approved',outside=false}={}){
  const head=[];head[0]='DELIVERABLE (TITLE)';head[1]='DESCRIPTION';head[27]='Issue Date';head[54]='Planned Date';head[55]='Forecast Date';head[56]='MACE_ACC_Status';
  const fmt=[];fmt[2]='.rvt';fmt[3]='.nwc';const row=[];row[0]='M1-FXX-SAP-A-05-BM010-BNM-XX-000001-R00';row[1]='Model';row[2]='Yes';row[3]='Yes';row[17]='A';row[54]=planned;row[55]='2026-11-18';row[56]=approval;

@@ -100,6 +100,7 @@ def copy_delivery_sheet(original,target,wanted):
     target.page_margins=copy(original.page_margins);target.page_setup=copy(original.page_setup);target.print_options=copy(original.print_options)
 
 def introduction_scope(data,src,scope):
+    if re.search(r'_TIDP_ATM_GEN\.xlsx$',src['name'],re.I):return {'id':'Project-ATM-GEN','code':'GEN','name':'ATM general','zone':'Project','aliases':['GEN','BIM','DCC'],'general':'ATM'}
     if re.search(r'_TIDP_GEN\.xlsx$',src['name'],re.I):return {'id':'Project-GEN','code':'GEN','name':'Project general','zone':'Project','aliases':['GEN','BIM','DCC'],'general':True}
     context=source_scope(src['name'],scope)
     if context:return context

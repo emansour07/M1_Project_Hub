@@ -1,0 +1,207 @@
+[
+  {
+    "name": "M1-102-SAP-CRA-XX-LD000-LOD-XX-000001-R01_TIDP_CRA.xlsx",
+    "itemId": "urn:adsk.wipemea:dm.lineage:PGvto-elRNyz_uxhdZmVMg",
+    "description": "Task Information Delivery Plan (TIDP) - CRA - Gatehouse / Control Room | Island | Multiple design stages (Formerly A48)"
+  },
+  {
+    "name": "M1-102-SAP-CRC-XX-LD000-LOD-XX-000001-R01_TIDP_CRC.xlsx",
+    "itemId": "urn:adsk.wipemea:dm.lineage:tfr3NXF-RvSS5tnJ6Qpawg",
+    "description": "Task Information Delivery Plan (TIDP) - CRC - Gatehouse / Control Room | Island | Multiple design stages (Formerly C48)"
+  },
+  {
+    "name": "M1-102-SAP-CRD-XX-LD000-LOD-XX-000001-R01_TIDP_CRD.xlsx",
+    "itemId": "urn:adsk.wipemea:dm.lineage:PHq38QSlT8W_51hKR7GYgA",
+    "description": "Task Information Delivery Plan (TIDP) - CRD - Gatehouse / Control Room | Island | Multiple design stages (Formerly D48)"
+  },
+  {
+    "name": "M1-102-SAP-CRE-XX-LD000-LOD-XX-000001-R01_TIDP_CRE.xlsx",
+    "itemId": "urn:adsk.wipemea:dm.lineage:k7MC3-bbRpeG4FSJVPxhEg",
+    "description": "Task Information Delivery Plan (TIDP) - CRE - Gatehouse / Control Room | Island | Multiple design stages (Formerly E48)"
+  },
+  {
+    "name": "M1-102-SAP-DC1-XX-LD000-LOD-XX-000001-R01_TIDP_DC1.xlsx",
+    "itemId": "urn:adsk.wipemea:dm.lineage:ZtwOLmU0Q_aQHEuv2LZjtA",
+    "description": "Task Information Delivery Plan (TIDP) - DC1 - District Cooling Plant | Island | Multiple design stages (Formerly DC1)"
+  },
+  {
+    "name": "M1-102-SAP-DT1-XX-LD000-LOD-XX-000001-R00_TIDP_DT1.xlsx",
+    "itemId": "urn:adsk.wipemea:dm.lineage:ocQQnrI-Sp2VyAERPjJfcA",
+    "description": "Task Information Delivery Plan (TIDP) - DT1 - Underground Diesel Fuel Tank Farm | Island | Multiple design stages (Formerly DT1)"
+  },
+  {
+    "name": "M1-102-SAP-IWT-XX-LD000-LOD-XX-000001-R01_TIDP_IWT.xlsx",
+    "itemId": "urn:adsk.wipemea:dm.lineage:4fh4uCk7SaeYb3E3d_MoUg",
+    "description": "Task Information Delivery Plan (TIDP) - IWT - 2-Day Parcel Water Tank & Pump Room | Island | Multiple design stages (Formerly A55)"
+  },
+  {
+    "name": "M1-102-SAP-G01-XX-LD000-LOD-XX-000001-R01_TIDP_G01.xlsx",
+    "itemId": "urn:adsk.wipemea:dm.lineage:Qb4koPm4R5qEtcFZ32d-Qg",
+    "description": "Task Information Delivery Plan (TIDP) - G01 - Generator Farm Phase 1 Building | Island | Multiple design stages (Formerly G01)"
+  },
+  {
+    "name": "M1-102-SAP-G02-XX-LD000-LOD-XX-000001-R01_TIDP_G02.xlsx",
+    "itemId": "urn:adsk.wipemea:dm.lineage:GXGHgmdLQ8mPd92xMDxIHg",
+    "description": "Task Information Delivery Plan (TIDP) - G02 - Generator Farm Phase 2 Building | Island | Multiple design stages (Formerly G02)"
+  },
+  {
+    "name": "M1-102-SAP-MVS-XX-LD000-LOD-XX-000001-R01_TIDP_MVS.xlsx",
+    "itemId": "urn:adsk.wipemea:dm.lineage:PsNmlkh-QDaD9f9G3Yq_fw",
+    "description": "Task Information Delivery Plan (TIDP) - MVS - MV Switchgear Building | Island | Multiple design stages (Formerly SG1)"
+  },
+  {
+    "name": "M1-102-SAP-ES2-XX-LD000-LOD-XX-000001-R01_TIDP_ES2.xlsx",
+    "itemId": "urn:adsk.wipemea:dm.lineage:OxdVdxn-QI-UcDIkL-nG7g",
+    "description": "Task Information Delivery Plan (TIDP) - ES2 - Electrical Substation | Island | Multiple design stages (Formerly A52)"
+  },
+  {
+    "name": "M1-102-SAP-ST1-XX-LD000-LOD-XX-000001-R01_TIDP_ST1.xlsx",
+    "itemId": "urn:adsk.wipemea:dm.lineage:8IEZsbigQKGNktGayAlVug",
+    "description": "Task Information Delivery Plan (TIDP) - ST1 - Sewage Treatment Plant | Island | Multiple design stages (Formerly ST1)"
+  },
+  {
+    "name": "M1-102-SAP-USA-XX-LD000-LOD-XX-000001-R01_TIDP_USA.xlsx",
+    "itemId": "urn:adsk.wipemea:dm.lineage:NG4kS2HpTYu7emFjkO4Ibw",
+    "description": "Task Information Delivery Plan (TIDP) - USA - Utility Staff Accommodation Building | Island | Multiple design stages (Formerly A33)"
+  },
+  {
+    "name": "M1-102-SAP-USB-XX-LD000-LOD-XX-000001-R01_TIDP_USB.xlsx",
+    "itemId": "urn:adsk.wipemea:dm.lineage:_1O-uA23Tye34bPCskmvfQ",
+    "description": "Task Information Delivery Plan (TIDP) - USB - Utility Staff Accommodation Building | Island | Multiple design stages (Formerly A36)"
+  },
+  {
+    "name": "M1-102-SAP-USC-XX-LD000-LOD-XX-000001-R01_TIDP_USC.xlsx",
+    "itemId": "urn:adsk.wipemea:dm.lineage:TvP-eCUARa6Dk-Adi1zO8w",
+    "description": "Task Information Delivery Plan (TIDP) - USC - Utility Staff Accommodation Building | Island | Multiple design stages (Formerly A37)"
+  },
+  {
+    "name": "M1-102-SAP-WT3-XX-LD000-LOD-XX-000001-R01_TIDP_WT3.xlsx",
+    "itemId": "urn:adsk.wipemea:dm.lineage:JgFwPCqRQS2TUH2CbdglFg",
+    "description": "Task Information Delivery Plan (TIDP) - WT3 - Water Tank & Pump Room | Island | Multiple design stages (Formerly A57)"
+  },
+  {
+    "name": "M1-102-SAP-ERF-XX-LD000-LOD-XX-000001-R01_TIDP_Island_External_Works_Roads_Fencing_Gates.xlsx",
+    "itemId": "urn:adsk.wipemea:dm.lineage:i5c-0JI2TeGL6p0GC9ZdMg",
+    "description": "Task Information Delivery Plan (TIDP) - ERF - External Works - Roads, Fencing, Gates | Island | Multiple design stages (Formerly EW-ROD)"
+  },
+  {
+    "name": "M1-102-SAP-ESH-XX-LD000-LOD-XX-000002-R01_TIDP_Island_External_Works_Softscape_Hardscape.xlsx",
+    "itemId": "urn:adsk.wipemea:dm.lineage:kj1z0H4qT0qoNQw-7oywCg",
+    "description": "Task Information Delivery Plan (TIDP) - ESH - External Works - Softscape / Hardscape | Island | Multiple design stages (Formerly EW-LAN)"
+  },
+  {
+    "name": "M1-102-SAP-ESU-XX-LD000-LOD-XX-000003-R01_TIDP_Island_External_Works_Service_and_Utilities.xlsx",
+    "itemId": "urn:adsk.wipemea:dm.lineage:DQrJDgnUQLKWzW_Mi4Iozg",
+    "description": "Task Information Delivery Plan (TIDP) - ESU - External Works - Services and Utilities | Island | Multiple design stages (Formerly EW-UTL)"
+  },
+  {
+    "name": "M1-102-SAP-ESC-XX-LD000-LOD-XX-000001-R01_TIDP_Island_External_Works_Site_Clearance_Earthworks_Grading.xlsx",
+    "itemId": "urn:adsk.wipemea:dm.lineage:0KOe_xwhSUmScLxfEqGc2Q",
+    "description": "Task Information Delivery Plan (TIDP) - ESC - External Works - Site Clearance, Earthworks & Grading | Island | Multiple design stages (Formerly EW-GRD)"
+  },
+  {
+    "name": "M1-121-SAP-H01-XX-LD000-LOD-XX-000001-R01_TIDP_H01.xlsx",
+    "itemId": "urn:adsk.wipemea:dm.lineage:kTf7HqMiQ5GkXhnCgVVntQ",
+    "description": "Task Information Delivery Plan (TIDP) - H01 - Disinfection Building | Mainland | Multiple design stages (Formerly DI1)"
+  },
+  {
+    "name": "M1-121-SAP-W03-XX-LD000-LOD-XX-000001-R01_TIDP_W03.xlsx",
+    "itemId": "urn:adsk.wipemea:dm.lineage:Kfgfz7JwQ_uLmToS4g8qrQ",
+    "description": "Task Information Delivery Plan (TIDP) - W03 - Fire Water Tank & Pump Room | Mainland | Multiple design stages (Formerly FP1)"
+  },
+  {
+    "name": "M1-121-SAP-G03-XX-LD000-LOD-XX-000001-R01_TIDP_G03.xlsx",
+    "itemId": "urn:adsk.wipemea:dm.lineage:PI-jJYPbQSGeA6i0QFNHUw",
+    "description": "Task Information Delivery Plan (TIDP) - G03 - Outdoor Generator Plant | Mainland | Multiple design stages (Formerly G03)"
+  },
+  {
+    "name": "M1-121-SAP-WT1-XX-LD000-LOD-XX-000001-R01_TIDP_WT1.xlsx",
+    "itemId": "urn:adsk.wipemea:dm.lineage:KtE5DowtQCq8GARcZJQxwQ",
+    "description": "Task Information Delivery Plan (TIDP) - WT1 - Mainland & Island Transfer Water Tank Phase 1 | Mainland | Multiple design stages (Formerly WT1)"
+  },
+  {
+    "name": "M1-121-SAP-WT2-XX-LD000-LOD-XX-000001-R01_TIDP_WT2.xlsx",
+    "itemId": "urn:adsk.wipemea:dm.lineage:0yTiGfSGTuanSa0AY08MrA",
+    "description": "Task Information Delivery Plan (TIDP) - WT2 - Island Transfer Water Tank Phase 2 | Mainland | Multiple design stages (Formerly WT2)"
+  },
+  {
+    "name": "M1-121-SAP-SG2-XX-LD000-LOD-XX-000001-R01_TIDP_SG2.xlsx",
+    "itemId": "urn:adsk.wipemea:dm.lineage:G7IF-oKaSVGBqOSXoNuTUg",
+    "description": "Task Information Delivery Plan (TIDP) - SG2 - MV Switchgear Building | Mainland | Multiple design stages (Formerly SG2)"
+  },
+  {
+    "name": "M1-121-SAP-SLS-XX-LD000-LOD-XX-000001-R01_TIDP_Stormwater_Pump_Lift_Station_Building.xlsx",
+    "itemId": "urn:adsk.wipemea:dm.lineage:jykE_rvNSGK4j_uwPhBqtw",
+    "description": "Task Information Delivery Plan (TIDP) - SLS - Stormwater Pump / Lift Station Building | Mainland | Multiple design stages (Formerly SL1)"
+  },
+  {
+    "name": "M1-121-SAP-SM5-XX-LD000-LOD-XX-000002-R01_TIDP_Stormwater_Substation.xlsx",
+    "itemId": "urn:adsk.wipemea:dm.lineage:vZbJwaXySKGZVZe_4FWp8w",
+    "description": "Task Information Delivery Plan (TIDP) - SM5 - Stormwater Substation | Mainland | Multiple design stages (Formerly SL2)"
+  },
+  {
+    "name": "M1-121-SAP-SVS-XX-LD000-LOD-XX-000001-R01_TIDP_SVS.xlsx",
+    "itemId": "urn:adsk.wipemea:dm.lineage:sKUL7QBxSBWaM1GDWwhwRw",
+    "description": "Task Information Delivery Plan (TIDP) - SVS - Sewage Vacuum Station | Mainland | Multiple design stages (Formerly VS1)"
+  },
+  {
+    "name": "M1-121-SAP-SWO-XX-LD000-LOD-XX-000001-R01_TIDP_SWO.xlsx",
+    "itemId": "urn:adsk.wipemea:dm.lineage:4DKy2RhYQA2c-eurqLM2_Q",
+    "description": "Task Information Delivery Plan (TIDP) - SWO - Seawater Intakes and Outfalls (SWRO) | Mainland | Multiple design stages (Formerly SIO)"
+  },
+  {
+    "name": "M1-121-SAP-SWP-XX-LD000-LOD-XX-000001-R01_TIDP_SWP.xlsx",
+    "itemId": "urn:adsk.wipemea:dm.lineage:Vt6ktN3mTAm_TvSpJHi3yQ",
+    "description": "Task Information Delivery Plan (TIDP) - SWP - Stormwater Overflow Pond | Mainland | Multiple design stages (Formerly SP)"
+  },
+  {
+    "name": "M1-121-SAP-SW1-XX-LD000-LOD-XX-000001-R01_TIDP_SW1.xlsx",
+    "itemId": "urn:adsk.wipemea:dm.lineage:VzYMY_T7S_GxVWQqOdCXKw",
+    "description": "Task Information Delivery Plan (TIDP) - SW1 - SWRO Plant | Mainland | Multiple design stages (Formerly SWR)"
+  },
+  {
+    "name": "M1-121-SAP-WP1-XX-LD000-LOD-XX-000001-R01_TIDP_WP1.xlsx",
+    "itemId": "urn:adsk.wipemea:dm.lineage:ybVdaWTnSSKTMMVDcolfDA",
+    "description": "Task Information Delivery Plan (TIDP) - WP1 - Water & Firewater Pump Station Building | Mainland | Multiple design stages (Formerly WP1)"
+  },
+  {
+    "name": "M1-121-SAP-ERF-XX-LD000-LOD-XX-000001-R01_TIDP_Mainland_External_Works_Roads_Fencing_Gates.xlsx",
+    "itemId": "urn:adsk.wipemea:dm.lineage:ewqv076TR2G2WDtKz5rekQ",
+    "description": "Task Information Delivery Plan (TIDP) - ERF - External Works - Roads, Fencing, Gates | Mainland | Multiple design stages (Formerly EW-ROD)"
+  },
+  {
+    "name": "M1-121-SAP-ESH-XX-LD000-LOD-XX-000002-R01_TIDP_Mainland_External_Works_Softscape_Hardscape.xlsx",
+    "itemId": "urn:adsk.wipemea:dm.lineage:vyoiQgabRnK-bInoj_OXdA",
+    "description": "Task Information Delivery Plan (TIDP) - ESH - External Works - Softscape / Hardscape | Mainland | Multiple design stages (Formerly EW-LAN)"
+  },
+  {
+    "name": "M1-121-SAP-ESU-XX-LD000-LOD-XX-000003-R01_TIDP_Mainland_External_Works_Service_and_Utilities.xlsx",
+    "itemId": "urn:adsk.wipemea:dm.lineage:r3Ml70C1QHaTwGBXrURKTA",
+    "description": "Task Information Delivery Plan (TIDP) - ESU - External Works - Services and Utilities | Mainland | Multiple design stages (Formerly EW-UTL)"
+  },
+  {
+    "name": "M1-121-SAP-ESC-XX-LD000-LOD-XX-000001-R01_TIDP_Mainland_External_Works_Site_Clearance_Earthworks_Grading.xlsx",
+    "itemId": "urn:adsk.wipemea:dm.lineage:FC04CNBhQaW3eR2WoNxtCg",
+    "description": "Task Information Delivery Plan (TIDP) - ESC - External Works - Site Clearance, Earthworks & Grading | Mainland | Multiple design stages (Formerly EW-GRD)"
+  },
+  {
+    "name": "M1-FXX-SAP-XXX-XX-LD000-LOD-XX-000001-R01_TIDP_GEN.xlsx",
+    "itemId": "urn:adsk.wipemea:dm.lineage:nSd4jybOR3Gf6v6yk96Ebw",
+    "description": "Task Information Delivery Plan (TIDP) - Project general documents | Multiple design stages"
+  },
+  {
+    "name": "M1-FYY-SAP-SS1-XX-LD000-LOD-XX-000001-R01_TIDP_SS1.xlsx",
+    "itemId": "urn:adsk.wipemea:dm.lineage:z9OmJmu1T1OGn3xq9a48zg",
+    "description": "Task Information Delivery Plan (TIDP) - SS1 - Subsea Water Transmission Pipeline 1 | Subsea | Multiple design stages (Formerly SS1)"
+  },
+  {
+    "name": "M1-FYY-SAP-SS2-XX-LD000-LOD-XX-000001-R01_TIDP_SS2.xlsx",
+    "itemId": "urn:adsk.wipemea:dm.lineage:VrEuvc33RiSlMmsSpbc7dA",
+    "description": "Task Information Delivery Plan (TIDP) - SS2 - Subsea Water Transmission Pipeline 2 | Subsea | Multiple design stages (Formerly SS2)"
+  },
+  {
+    "name": "M1-FXX-SAP-XXX-XX-LD000-LOD-XX-000002-R01_TIDP_ATM_GEN.xlsx",
+    "itemId": null,
+    "description": "Task Information Delivery Plan (TIDP) - ATM general documents and ground improvement - multiple design stages"
+  }
+]

@@ -41,6 +41,7 @@ export function sourceScope(name,policy){
  return direct.length===1?direct[0]:scopeMatch({name,folderPath:[name.replaceAll('_',' ')]},policy);
 }
 export function introductionScope(bytes,source,policy){
+ if(/_TIDP_ATM_GEN\.xlsx$/i.test(source.name))return {id:'Project-ATM-GEN',code:'GEN',name:'ATM general',zone:'Project',aliases:['GEN','BIM','DCC'],general:true,atmGeneral:true};
  if(/_TIDP_GEN\.xlsx$/i.test(source.name))return {id:'Project-GEN',code:'GEN',name:'Project general',zone:'Project',aliases:['GEN','BIM','DCC'],proposed:'GEN',general:true};
  const known=sourceScope(source.name,policy);if(known)return known;
  const meta=unzipSync(bytes,{filter:f=>['xl/workbook.xml','xl/_rels/workbook.xml.rels','xl/sharedStrings.xml'].includes(f.name)&&f.originalSize<10000000}),xml=k=>meta[k]?strFromU8(meta[k]):'';
@@ -71,7 +72,8 @@ export function extractTidp(bytes,source,policy){
   for(let i=0;i<rows.length;i++)rows[i]||=[];
   const parsed=parseMidpDeliverables(rows,a.name).map(r=>{
    detected++;
-   const mapped=scopedFile({...r,folderPath:[context.zone,context.code,source.name.replaceAll('_',' '),a.name]},policy)||
+   const atmGeneral=context.atmGeneral&&(['XXX','YYY','GEN','BIM','DCC'].includes(r.name.split('-')[3])||(r.name.split('-')[1]==='FXX'&&r.name.split('-')[3]==='ESC'));
+   const mapped=(atmGeneral?{...r,scopeId:context.id,scopeAsset:'GEN',scopeName:context.name,sourceResponsibility:'ATM'}:null)||scopedFile({...r,folderPath:[context.zone,context.code,source.name.replaceAll('_',' '),a.name]},policy)||
     (context.general&&['XXX','YYY','GEN','BIM','DCC'].includes(r.name.split('-')[3])?{...r,scopeId:context.id,scopeAsset:'GEN',scopeName:context.name}:null);
    if(!mapped){omitted.push({sheet:a.name,row:r.row,name:r.name,reason:'Asset code does not match the project scope'});return null;}return {...mapped,id:source.itemId+'!'+r.id,sourceId:source.itemId,sourceName:source.name,sourceVersion:source.version,sourceUrl:tidpUrl(source.itemId),discipline:r.discipline||a.name};
   }).filter(Boolean);
