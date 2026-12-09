@@ -4,7 +4,7 @@ export function parseNamingRules(rows){
  if(!/Project.*Parcel/i.test(text(rows[0]?.[0]))||text(rows[1]?.[1]).toUpperCase()!=='CODE')throw Error('TIDP naming picklist layout changed.');
  return {fields:indices.map((column,i)=>({index:fields[i],label:labels[i],values:rows.slice(2).flatMap(r=>{const code=text(r[column]);return /^[A-Z0-9]+$/.test(code)?[{code,description:text(r[column-1])}]:[]})})),pattern:'Project-Parcel-Originator-Asset-Stage-Package-Type-Level-Number[-Revision]'};
 }
-export function originalParcelRules(rules){return {...rules,fields:(rules?.fields||[]).map(f=>f.index===1?{...f,values:f.values.filter(v=>v.code!=='FXX')}:f)};}
+export function originalParcelRules(rules){return {...rules,fields:(rules?.fields||[]).map(f=>f.index===1?{...f,values:[...f.values.filter(v=>!['XXX','YYY','FXX','FYY'].includes(v.code)),{code:'FXX',description:'Package F — General'},{code:'FYY',description:'Package F — Multiple parcels'}]}:f)};}
 export function expectedParcel(asset,mapping){let found=mapping.filter(r=>r.proposed===asset);if(!found.length)found=mapping.filter(r=>r.existing===asset&&!r.mappingPending);const codes=[...new Set(found.map(r=>String(r.section||'').replace('.','')).filter(v=>/^\d{3}$/.test(v)))];return codes.length===1?codes[0]:null;}
 export function checkName(name,mapping,rules){
  if(!mapping?.length||!rules?.fields?.length)return {state:'unchecked',issues:[],suggestion:null};

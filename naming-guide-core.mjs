@@ -2,7 +2,7 @@ import {namingReference as ref} from './naming-reference-data.mjs';
 import {NEW_ASSET_CODES} from './asset-code-policy.mjs';
 export const filenameFields=[
  {key:'project',label:'Project',sample:'M1',note:'M1 is the project code.',values:[{code:'M1',description:'M1 Project'}]},
- {key:'parcel',label:'Parcel',sample:'102',note:'Use the numeric parcel: 102 for Island; 121 for Mainland. FXX is not the parcel code for this guide.',group:0},
+ {key:'parcel',label:'Parcel',sample:'102',note:'102 = Island; 121 = Mainland. Use FXX for general Package F documents with no specific parcel, and FYY for documents covering both parcels. A missing or unknown location needs confirmation; it does not automatically mean FXX.',group:0},
  {key:'originator',label:'Originator',sample:'SAP',note:'The document originator code. This is separate from the delivery company assigned in the dashboard.',group:1},
  {key:'asset',label:'Asset',sample:'USA',note:'Use the current confirmed code for the correct parcel. The asset-code table retains R00 and R01 alongside the current code, including later confirmations.',asset:true},
  {key:'stage',label:'Design stage',sample:'05',note:'RIBA 2 = 22; RIBA 3 = 32; RIBA 4 = 42; RIBA 5 = 05. The delivery sequences are 32–42–05 or 42–05. Existing stage 22 deliverables are retained.',group:2},

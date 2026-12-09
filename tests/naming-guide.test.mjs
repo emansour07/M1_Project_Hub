@@ -2,7 +2,7 @@ import test from 'node:test';import assert from 'node:assert/strict';
 import {ref,filenameFields,fieldValues,comparisonRows} from '../naming-guide-core.mjs';
 test('filename guide covers all segments with numeric scoped parcels and source codes',()=>{
  assert.equal(filenameFields.length,11);
- assert.deepEqual(fieldValues(filenameFields.find(f=>f.key==='parcel')).map(v=>v.code),['102','121']);
+ assert.deepEqual(fieldValues(filenameFields.find(f=>f.key==='parcel')).map(v=>v.code),['102','121','FXX','FYY']);
  const stages=fieldValues(filenameFields.find(f=>f.key==='stage'));
  for(const code of ['22','32','42','05'])assert(stages.some(v=>v.code===code));
  assert(fieldValues(filenameFields.find(f=>f.key==='asset')).every(v=>/^[A-Z0-9]+$/.test(v.code)));
