@@ -5,7 +5,7 @@ export const serviceConfigured=env=>['APS_CLIENT_ID','APS_CLIENT_SECRET','APS_SS
 // Fixed, owner-authorized December 9 TIDP description release; no create scope.
 export async function descriptionWriteToken(env){
  const assertion=await serviceAssertion(env,Date.now(),['data:read','data:write']);
- const r=await fetch(API,{method:'POST',redirect:'error',signal:AbortSignal.timeout(20000),headers:{Authorization:'Basic '+btoa(env.APS_CLIENT_ID+':'+env.APS_CLIENT_SECRET),'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'urn:ietf:params:oauth:grant-type:jwt-bearer',assertion,scope:'data:read data:write'})});
+ const r=await fetch(API,{method:'POST',redirect:'manual',signal:AbortSignal.timeout(20000),headers:{Authorization:'Basic '+btoa(env.APS_CLIENT_ID+':'+env.APS_CLIENT_SECRET),'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'urn:ietf:params:oauth:grant-type:jwt-bearer',assertion,scope:'data:read data:write'})});
  if(!r.ok)throw Error('Autodesk TIDP metadata authorization failed ('+r.status+').');
  const t=await r.json();if(!t.access_token)throw Error('Autodesk TIDP metadata token is unavailable.');return t.access_token;
 }
