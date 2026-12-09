@@ -17,8 +17,8 @@ export const DELIVERY_STATES=[
 ];
 export const HIERARCHY=['region','asset','discipline','stage'];
 // Short stage names for charts, and their delivery order (code 05 is RIBA 5, so code order would mislead).
-export const STAGE_SHORT={'21':'RIBA 2 · 50%','22':'RIBA 2 · 100%','31':'RIBA 3 · 50%','32':'RIBA 3 · 100%','41':'RIBA 4 · 50%','42':'RIBA 4 · 42 · Tender','50':'RIBA 4 · 50 · IFC','05':'RIBA 5','06':'Redline','07':'As-built','XX':'General','Not provided':'No stage'};
-const STAGE_ORDER=['00','01','21','22','31','32','41','42','50','05','06','07','XX'],stageRank=c=>{const i=STAGE_ORDER.indexOf(c);return i<0?STAGE_ORDER.length:i;};
+export const STAGE_SHORT={'21':'RIBA 2 · 50%','22':'RIBA 2 · 100%','31':'RIBA 3 · 50%','32':'RIBA 3 · 100%','41':'RIBA 4 · 50%','42':'RIBA 4 · 42','05':'RIBA 5','06':'Redline','07':'As-built','XX':'General','Not provided':'No stage'};
+const STAGE_ORDER=['00','01','21','22','31','32','41','42','05','06','07','XX'],stageRank=c=>{const i=STAGE_ORDER.indexOf(c);return i<0?STAGE_ORDER.length:i;};
 export function deliveryStages(rows){return [...new Set(rows.map(r=>r.stage))].sort((a,b)=>stageRank(a)-stageRank(b)||String(a).localeCompare(String(b),undefined,{numeric:true}));}
 export const MAX_STAGE_COLUMNS=6;
 // Contractual scope, as highlighted green in the MIDP Summary (28 Nov 2026): the stages delivered after the stage received.
@@ -30,9 +30,9 @@ const CONTRACT_STAGES={'RIBA 3':['42','05'],'RIBA 4':['05']};
 export const incomingStage=scopeId=>Object.keys(INCOMING).find(k=>INCOMING[k].includes(scopeId))||null;
 // true / false for a known asset, null when the asset's incoming stage is not confirmed.
 export function contractualStage(scopeId,stage){const incoming=incomingStage(scopeId);return incoming?CONTRACT_STAGES[incoming].includes(stage):null;}
-// Added submissions: IFC (50) for every confirmed asset; received-design (32)
-// only for assets whose agreed sequence starts at RIBA 3. Contract colours stay unchanged.
-export const additionalStage=(scopeId,stage)=>stage==='50'&&incomingStage(scopeId)!==null||stage==='32'&&incomingStage(scopeId)==='RIBA 3';
+// Owner-confirmed 9 Dec 2026: stage 50 is retired. Added stage 42 applies
+// to assets starting at RIBA 4; stage 32 remains additional for RIBA 3 starters.
+export const additionalStage=(scopeId,stage)=>stage==='42'&&incomingStage(scopeId)==='RIBA 4'||stage==='32'&&incomingStage(scopeId)==='RIBA 3';
 export function stageScope(scopeId,stage){return contractualStage(scopeId,stage)===true?'contractual':additionalStage(scopeId,stage)?'additional':null;}
 export function stageGroupScope(rows,stage,scopeId){
  if(scopeId)return stageScope(scopeId,stage);
@@ -42,7 +42,7 @@ export function stageGroupScope(rows,stage,scopeId){
 }
 export function deliveryMatrixStages(rows){
  const required=new Set();
- for(const row of rows){const incoming=incomingStage(row.scopeId);if(incoming)for(const stage of incoming==='RIBA 3'?['32','42','50','05']:['50','05'])required.add(stage);}
+ for(const row of rows){const incoming=incomingStage(row.scopeId);if(incoming)for(const stage of incoming==='RIBA 3'?['32','42','05']:['42','05'])required.add(stage);}
  return deliveryStages([...rows,...[...required].map(stage=>({stage}))]);
 }
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Dubai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
