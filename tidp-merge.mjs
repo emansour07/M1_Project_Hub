@@ -20,7 +20,7 @@ function createTidpReader(){
   if(!/^(?:\[Content_Types\].xml|_rels\/.rels|xl\/(?:workbook.xml|_rels\/workbook.xml.rels|sharedStrings.xml|styles.xml|theme\/theme1.xml|worksheets\/sheet\d+.xml))$/.test(file.name))return;
   let pending='',result='',inRows=false,doneRows=false,size=0;const decoder=new TextDecoder(),sheet=file.name.includes('/worksheets/');
   const trim=raw=>raw.replace(/<c\b[^>]*?(?:\/>|>[\s\S]*?<\/c>)/g,c=>{const address=/\br="([A-Z]+)\d+"/.exec(c)?.[1];return address&&(col(address)>255||col(address)>63&&!/<(?:v|f|is)\b/.test(c))?'':c;});
-  file.ondata=(error,data,final)=>{if(error){failure=error;return;}if(failure)return;size+=data.length;total+=data.length;if(size>350000000||total>700000000){failure=Error('TIDP exceeds the workbook size limit.');return;}pending+=decoder.decode(data,{stream:!final});
+  file.ondata=(error,data,final)=>{if(error){failure=error;return;}if(failure)return;size+=data.length;total+=data.length;if(size>500000000||total>700000000){failure=Error('TIDP exceeds the workbook size limit.');return;}pending+=decoder.decode(data,{stream:!final});
    if(sheet){if(!inRows&&!doneRows){const start=pending.indexOf('<sheetData');if(start>=0){const end=pending.indexOf('>',start);if(end>=0){result+=pending.slice(0,end+1);pending=pending.slice(end+1);inRows=true;}}}
     if(inRows){while(true){const start=pending.indexOf('<row');if(start<0)break;const tagEnd=pending.indexOf('>',start);if(tagEnd<0)break;const end=pending[tagEnd-1]==='/'?tagEnd+1:pending.indexOf('</row>',tagEnd);if(end<0)break;const stop=pending[tagEnd-1]==='/'?end:end+6;result+=trim(pending.slice(start,stop));pending=pending.slice(stop);}if(pending.includes('</sheetData>')){inRows=false;doneRows=true;}if(pending.length>6000000){failure=Error('TIDP row exceeds the reader limit.');return;}}
    }
@@ -41,6 +41,7 @@ export function sourceScope(name,policy){
  return direct.length===1?direct[0]:scopeMatch({name,folderPath:[name.replaceAll('_',' ')]},policy);
 }
 export function introductionScope(bytes,source,policy){
+ if(/_TIDP_GEN\.xlsx$/i.test(source.name))return {id:'Project-GEN',code:'GEN',name:'Project general',zone:'Project',aliases:['GEN','BIM','DCC'],proposed:'GEN',general:true};
  const known=sourceScope(source.name,policy);if(known)return known;
  const meta=unzipSync(bytes,{filter:f=>['xl/workbook.xml','xl/_rels/workbook.xml.rels','xl/sharedStrings.xml'].includes(f.name)&&f.originalSize<10000000}),xml=k=>meta[k]?strFromU8(meta[k]):'';
  const intro=elements(xml('xl/workbook.xml'),'sheet').map(attrs).find(a=>a.name==='Introduction');if(!intro)return null;
@@ -60,7 +61,7 @@ export function extractTidp(bytes,source,policy){
  policy={...policy,rows:policy.rows.map(s=>s.id===context.id?context:s)};
  const parts=readParts(bytes);const xml=k=>parts[k]||'',strings=elements(xml('xl/sharedStrings.xml'),'si').map(plain),wb=xml('xl/workbook.xml');
  if(/date1904="(?:1|true)"/.test(wb))throw Error('TIDP uses a different date system. Convert its date system before merging.');
- const targets=new Map(elements(xml('xl/_rels/workbook.xml.rels'),'Relationship').map(t=>{const a=attrs(t);return [a.Id,a.Target];})),sheets=[],entries=[];
+ const targets=new Map(elements(xml('xl/_rels/workbook.xml.rels'),'Relationship').map(t=>{const a=attrs(t);return [a.Id,a.Target];})),sheets=[],entries=[],omitted=[];let detected=0;
  if(!context)return {source,entries:[],sheets:[],styles:'',theme:''};
  for(const tag of elements(wb,'sheet')){
   const a=attrs(tag),target=targets.get(a['r:id']),path=target?.startsWith('/')?target.slice(1):'xl/'+target;
@@ -69,8 +70,10 @@ export function extractTidp(bytes,source,policy){
   for(const raw of rowXml){const n=+attrs(raw.split('>')[0]+'>').r;if(n>10000)throw Error('TIDP exceeds the row limit.');const values=[];for(const cell of elements(raw,'c')){const at=attrs(cell.split('>')[0]+'>'),c=col((at.r||'').replace(/\d/g,''));if(c<0||c>255)continue;const v=/<v>([\s\S]*?)<\/v>/.exec(cell)?.[1];values[c]=at.t==='s'?strings[+v]:at.t==='inlineStr'?plain(cell):v===undefined?null:at.t==='str'||at.t==='e'?decode(v):Number(v);}rows[n-1]=values;}
   for(let i=0;i<rows.length;i++)rows[i]||=[];
   const parsed=parseMidpDeliverables(rows,a.name).map(r=>{
-   const mapped=scopedFile({...r,folderPath:[context.zone,context.code,source.name.replaceAll('_',' '),a.name]},policy);
-   if(!mapped)return null;return {...mapped,id:source.itemId+'!'+r.id,sourceId:source.itemId,sourceName:source.name,sourceVersion:source.version,sourceUrl:tidpUrl(source.itemId),discipline:r.discipline||a.name};
+   detected++;
+   const mapped=scopedFile({...r,folderPath:[context.zone,context.code,source.name.replaceAll('_',' '),a.name]},policy)||
+    (context.general&&['XXX','YYY','GEN','BIM','DCC'].includes(r.name.split('-')[3])?{...r,scopeId:context.id,scopeAsset:'GEN',scopeName:context.name}:null);
+   if(!mapped){omitted.push({sheet:a.name,row:r.row,name:r.name,reason:'Asset code does not match the project scope'});return null;}return {...mapped,id:source.itemId+'!'+r.id,sourceId:source.itemId,sourceName:source.name,sourceVersion:source.version,sourceUrl:tidpUrl(source.itemId),discipline:r.discipline||a.name};
   }).filter(Boolean);
   if(!parsed.length)continue;
   const wanted=new Set(parsed.map(r=>r.row)),last=Math.max(...wanted);
@@ -82,7 +85,7 @@ export function extractTidp(bytes,source,policy){
   sheets.push({name:a.name,xml:clean});entries.push(...parsed);
  }
  if(!entries.length)throw Error('No scoped deliverables were found in '+source.name+'.');
- return {source,scopeId:context.id,mappingEvidence:context.mappingEvidence||null,entries,sheets,styles:xml('xl/styles.xml'),theme:xml('xl/theme/theme1.xml')};
+ return {source,scopeId:context.id,mappingEvidence:context.mappingEvidence||null,coverage:{detected,read:entries.length,omitted},entries,sheets,styles:xml('xl/styles.xml'),theme:xml('xl/theme/theme1.xml')};
 }
 export function mergeTidps(records){
  const grouped=new Map();for(const record of records)for(const raw of record.entries){const r={...raw,category:deliverableCategory(raw)};const key=r.scopeId+'|'+r.name.toUpperCase();if(!grouped.has(key))grouped.set(key,[]);grouped.get(key).push(r);}

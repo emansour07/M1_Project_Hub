@@ -16,6 +16,19 @@ test('TIDP merge reads schedules, status and provenance, retains only scoped row
  const r=extractTidp(fixture({outside:true}),source(),scope);assert.equal(r.entries.length,1);assert.equal(r.entries[0].plannedDate,'2026-11-16');assert.equal(r.entries[0].forecastDate,'2026-11-18');assert.equal(r.entries[0].approvalStatus,'approved');assert.match(r.entries[0].sourceUrl,/entityId=a/);assert(!r.sheets[0].xml.includes('Outside scope'));
  assert.equal(sourceScope('M1-FXX-SAP-OTHER-05-LD000-LOD-XX-000001_TIDP_OTHER.xlsx',scope),null);
 });
+
+test('GEN workbook includes scoped asset federations and project-general deliverables without counting empty formula shells',()=>{
+ const book=read(fixture(),{type:'buffer'}),sheet=book.Sheets.ARCH;
+ const rows=utils.sheet_to_json(sheet,{header:1});
+ rows.push(['M1-YYY-SAP-BIM-XX-GB001-TEM-XX-000004','MIDP']);
+ rows.push(['M1---------','']);
+ rows.push(['M1-102-SAP-OUTSIDE-05-BM010-BNM-XX-900001','Outside scope']);
+ book.Sheets.ARCH=utils.aoa_to_sheet(rows);
+ const result=extractTidp(write(book,{type:'buffer',bookType:'xlsx'}),{...source(),name:'M1-YYY-SAP-GEN-05-LD000-LOD-XX-000001-R01_TIDP_GEN.xlsx'},scope);
+ assert.equal(result.entries.length,2);
+ assert.equal(result.entries[0].scopeId,'Island-A');assert.equal(result.entries[1].scopeId,'Project-GEN');
+ assert.equal(mergeTidps([result]).total,2);
+});
 test('every TIDP row survives repeated names with its own dates and approval',()=>{
  const a=extractTidp(fixture(),source(),scope),b=extractTidp(fixture(),source('b'),scope);let m=mergeTidps([a,b]);assert.equal(m.total,2);assert.equal(m.duplicates,1);assert.equal(m.conflicts,0);
  const c=extractTidp(fixture({planned:'2026-11-19',approval:'rejected'}),source('c'),scope);m=mergeTidps([a,c]);assert.equal(m.conflicts,1);assert.deepEqual(m.entries.map(r=>r.plannedDate),['2026-11-16','2026-11-19']);assert.deepEqual(m.entries.map(r=>r.approvalStatus),['approved','rejected']);assert.equal(m.affectedDocuments,2);assert.equal(m.duplicateGroups,1);assert.equal(m.entries[0].origins.length,2);

@@ -11,4 +11,6 @@ export const NEW_ASSET_CODES = Object.freeze({
  'Subsea-SS1':'SS1','Subsea-SS2':'SS2','Island-DT1':'DT1',
  'Mainland-WP1':'WP1','Island-EW-GRD':'ESC','Island-EW-ROD':'ERF','Island-EW-LAN':'ESH','Island-EW-UTL':'ESU'
 });
-export function confirmedCodeScope(scope=[]){return scope.map(a=>({...a,aliases:[...new Set([...(a.aliases||[]),a.code,a.proposed,NEW_ASSET_CODES[a.id]].filter(Boolean).map(v=>String(v).toUpperCase()))]}));}
+// Historical TIDP filenames and the confirmed asset-name mapping retain these aliases.
+const TIDP_ALIASES={'Mainland-WT1':['MW1'],'Mainland-WT2':['MW2'],'Subsea-SS1':['TP1'],'Subsea-SS2':['TP2']};
+export function confirmedCodeScope(scope=[]){return scope.map(a=>({...a,aliases:[...new Set([...(a.aliases||[]),...(TIDP_ALIASES[a.id]||[]),a.code,a.proposed,NEW_ASSET_CODES[a.id]].filter(Boolean).map(v=>String(v).toUpperCase()))]}));}

@@ -36,3 +36,15 @@ class TidpTests(TestCase):
         self.assertEqual(sum(bool(r['duplicateCount']) for r in merge_sources([a,b])),2)
         b['entries'][0]['name']=b['entries'][0]['name'].replace('000001','000002')
         rows=merge_sources([a,b]);self.assertEqual(len(rows),2);self.assertEqual(sum(bool(r['duplicateCount']) for r in rows),0)
+
+    def test_gen_reads_scoped_and_project_general_but_not_empty_shells(self):
+        w=Workbook();s=w.active;s.title='GEN'
+        s.cell(1,1,'DELIVERABLE (TITLE)');s.cell(1,2,'DESCRIPTION');s.cell(1,28,'Issue Date');s.cell(1,57,'MACE_ACC_Status')
+        s.append(['M1-102-SAP-A-42-BM100-BFM-XX-900001','Asset federation'])
+        s.append(['M1-YYY-SAP-XXX-42-GEXXX-RPR-XX-000001','General report'])
+        s.append(['M1---------',''])
+        s.append(['M1-102-SAP-OTHER-42-BM100-BFM-XX-900001','Outside scope'])
+        out=io.BytesIO();w.save(out)
+        record=extract_source(out.getvalue(),{'name':'M1-YYY-SAP-GEN-05-LD000-LOD-XX-000001_TIDP_GEN.xlsx','itemId':'gen','version':1},self.scope)
+        self.assertEqual(len(record['entries']),2)
+        self.assertEqual({r['scopeId'] for r in record['entries']},{'Island-A','Project-GEN'})

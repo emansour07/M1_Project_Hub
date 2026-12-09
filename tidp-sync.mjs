@@ -6,7 +6,7 @@ import {filterDeliverables} from './delivery-core.mjs';
 import {companySettings} from './companies.mjs';
 import {enrichMidpEntries} from './midp-metadata.mjs';
 import {zipSync,unzipSync,strToU8,strFromU8} from 'fflate';
-const PREFIX='m1/tidps/',VERSION=4;
+const PREFIX='m1/tidps/',VERSION=5;
 const read=async(env,key)=>await(await env.BUCKET.get(PREFIX+key))?.json()||null;
 const put=(env,key,value)=>env.BUCKET.put(PREFIX+key,JSON.stringify(value));
 const pack=value=>{const b=zipSync({record:strToU8(JSON.stringify(value))},{level:1});let s='';for(let i=0;i<b.length;i+=8192)s+=String.fromCharCode(...b.subarray(i,i+8192));return {compressed:btoa(s)};};
@@ -25,19 +25,19 @@ export async function syncTidpBatch(env,force=false,services={}){
  try{
   const prior=await read(env,'latest'),batchStarted=Date.now();let downloads=0;
   for(let batch=0;batch<100&&state.index<state.list.length;batch++){const item=state.list[state.index],key=state.generation+'/record/'+state.index;
-   const cachedIndex=prior?.scopeVersion===policy.revision&&(prior.parserVersion===VERSION||prior.parserVersion===2||prior.parserVersion===1&&sourceScope(item.name,policy))?(prior.recordSources||prior.source.sources).findIndex(s=>s.itemId===item.id&&s.versionId===item.versionId):-1;
+   const cachedIndex=prior?.scopeVersion===policy.revision&&prior.parserVersion===VERSION?(prior.recordSources||prior.source.sources).findIndex(s=>s.itemId===item.id&&s.versionId===item.versionId):-1;
    if(cachedIndex>=0){const cached=await read(env,prior.generation+'/record/'+cachedIndex);if(!cached)throw Error('TIDP cache is incomplete.');await put(env,key,cached);state.index++;}
    else{if(downloads>=(services.batchSize||3))break;const data=await(services.download||downloadItemWorkbook)(env,item.id,{tidp:true});const record=extractTidp(data.bytes,data.source,policy);await put(env,key,pack(record));state.index++;downloads++;}
    await put(env,'state',state);if(Date.now()-batchStarted>5000)break;
   }
   if(state.index===state.list.length){
    // Confirm every source still has the version read. Do not publish a mixed refresh if a TIDP changed mid-scan.
-   const current=await(services.list||listTidps)(env,policy),records=[];for(let i=0;i<state.list.length;i++){const r=await recordRead(env,state.generation+'/record/'+i);records.push(r?{source:r.source,scopeId:r.scopeId,entries:r.entries}:r);}
+   const current=await(services.list||listTidps)(env,policy),records=[];for(let i=0;i<state.list.length;i++){const r=await recordRead(env,state.generation+'/record/'+i);records.push(r?{source:r.source,scopeId:r.scopeId,coverage:r.coverage,entries:r.entries}:r);}
    const versions=new Map(current.map(x=>[x.id,x.versionId]));if(current.length!==state.list.length||records.some(r=>!r||!versions.has(r.source.itemId)||(versions.get(r.source.itemId)&&versions.get(r.source.itemId)!==r.source.versionId))){state.active=false;state.checkedAt=0;throw Error('TIDPs changed during the merge. A fresh scan will run.');}
    const merged=mergeTidps(records);if(!merged.total)throw Error('No scoped TIDP deliverables were found.');const checkedAt=Date.now(),source={kind:'tidp-merge',name:'MIDP from current TIDPs',version:state.generation,checkedAt,updatedAt:records.map(r=>r.source.updatedAt||'').sort().at(-1),sources:records.filter(r=>r.entries.length).map(r=>r.source)},chunks=Math.ceil(merged.total/500);
    for(let i=0;i<chunks;i++)await put(env,state.generation+'/entries/'+i,merged.entries.slice(i*500,(i+1)*500));
    const found=new Set(records.map(r=>r.scopeId||sourceScope(r.source.name,policy)?.id)),missingSources=policy.rows.filter(r=>!found.has(r.id)).map(r=>({id:r.id,name:r.name,code:r.code}));
-   const meta={source,recordSources:records.map(r=>r.source),generation:state.generation,scopeVersion:policy.revision,chunks,recordCount:records.length,total:merged.total,dated:merged.entries.filter(r=>r.plannedDate).length,duplicates:merged.duplicates,conflicts:merged.conflicts,duplicateGroups:merged.duplicateGroups,affectedDocuments:merged.affectedDocuments,countBasis:merged.countBasis,missingSources,parserVersion:VERSION};
+   const meta={source,recordSources:records.map(r=>r.source),generation:state.generation,scopeVersion:policy.revision,chunks,recordCount:records.length,total:merged.total,dated:merged.entries.filter(r=>r.plannedDate).length,duplicates:merged.duplicates,conflicts:merged.conflicts,duplicateGroups:merged.duplicateGroups,affectedDocuments:merged.affectedDocuments,countBasis:merged.countBasis,missingSources,parserVersion:VERSION,sourceChecks:records.map(r=>({source:r.source,scopeId:r.scopeId,...(r.coverage||{detected:r.entries.length,read:r.entries.length,omitted:[]})}))};
    await put(env,'latest',meta);await env.BUCKET.put('m1/workbooks/midp',JSON.stringify({source,rows:merged.entries.filter(r=>r.category==='Models'&&!/YYY.*BIM/i.test(r.sheet))}));
    state.active=false;state.checkedAt=checkedAt;
    if(env.SQL)env.SQL.exec("DELETE FROM objects WHERE key LIKE 'm1/tidps/%' AND key NOT IN ('m1/tidps/latest','m1/tidps/state') AND key NOT LIKE ? AND key NOT LIKE ?",PREFIX+state.generation+'/%',PREFIX+(prior?.generation||state.generation)+'/%');

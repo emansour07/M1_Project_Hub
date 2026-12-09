@@ -100,6 +100,7 @@ def copy_delivery_sheet(original,target,wanted):
     target.page_margins=copy(original.page_margins);target.page_setup=copy(original.page_setup);target.print_options=copy(original.print_options)
 
 def introduction_scope(data,src,scope):
+    if re.search(r'_TIDP_GEN\.xlsx$',src['name'],re.I):return {'id':'Project-GEN','code':'GEN','name':'Project general','zone':'Project','aliases':['GEN','BIM','DCC'],'general':True}
     context=source_scope(src['name'],scope)
     if context:return context
     w=load_workbook(io.BytesIO(data),read_only=True,data_only=True,keep_links=False)
@@ -124,7 +125,7 @@ def extract_source(data,src,scope):
     if not context:return {'source':src,'scopeId':None,'entries':[],'workbook':''}
     scope=[context if s['id']==context['id'] else s for s in scope]
     compact=compact_workbook(data)
-    entries=midp_entries(compact,scope,[context['zone'],context['code'],src['name'].replace('_',' ')])
+    entries=midp_entries(compact,scope,[context['zone'],context['code'],src['name'].replace('_',' ')],general=context.get('general',False))
     if not entries:raise ValueError('No scoped deliverables in '+src['name'])
     for row in entries:
         row.update(id=src['itemId']+'!'+row['id'],sourceId=src['itemId'],sourceName=src['name'],sourceVersion=src['version'],sourceUrl=acc_link(src['itemId']))
@@ -158,7 +159,7 @@ def sync_tidps(client,scope,persist=True):
     previous=Snapshot.objects.filter(key='midp').first() if persist else None
     previous=previous.data if previous else {}
     cached={}
-    if previous.get('scopeFingerprint')==fingerprint and previous.get('parserVersion') in (2,3):
+    if previous.get('scopeFingerprint')==fingerprint and previous.get('parserVersion')==4:
         for record in Snapshot.objects.filter(key__startswith='tidp:'+previous['generation']+':'):
             cached[record.data['source']['itemId']]=record.data
     for item in sources:
@@ -169,7 +170,7 @@ def sync_tidps(client,scope,persist=True):
     if len(check)!=len(records) or any(r['source']['itemId'] not in check or check[r['source']['itemId']] and check[r['source']['itemId']]!=r['source']['versionId'] for r in records):raise ValueError('TIDPs changed during refresh; the previous MIDP is retained.')
     entries=merge_sources(records);checked=int(time.time()*1000)
     found={r['scopeId'] for r in records if r['scopeId']}
-    result={'source':{'kind':'tidp-merge','name':'MIDP from current TIDPs','version':generation,'checkedAt':checked,'sources':[r['source'] for r in records if r['entries']]},'generation':generation,'scopeFingerprint':fingerprint,'entries':entries,'total':len(entries),'dated':sum(bool(r['plannedDate']) for r in entries),'duplicates':len(entries)-len({r['duplicateKey'] for r in entries}),'duplicateGroups':len({r['duplicateKey'] for r in entries if r['duplicateCount']}),'affectedDocuments':sum(bool(r['duplicateCount']) for r in entries),'conflicts':len({r['duplicateKey'] for r in entries if r['conflict']}),'countBasis':'tidp-row','missingSources':[{'id':s['id'],'name':s['name'],'code':s['code']} for s in scope if s['id'] not in found],'parserVersion':3}
+    result={'source':{'kind':'tidp-merge','name':'MIDP from current TIDPs','version':generation,'checkedAt':checked,'sources':[r['source'] for r in records if r['entries']]},'generation':generation,'scopeFingerprint':fingerprint,'entries':entries,'total':len(entries),'dated':sum(bool(r['plannedDate']) for r in entries),'duplicates':len(entries)-len({r['duplicateKey'] for r in entries}),'duplicateGroups':len({r['duplicateKey'] for r in entries if r['duplicateCount']}),'affectedDocuments':sum(bool(r['duplicateCount']) for r in entries),'conflicts':len({r['duplicateKey'] for r in entries if r['conflict']}),'countBasis':'tidp-row','missingSources':[{'id':s['id'],'name':s['name'],'code':s['code']} for s in scope if s['id'] not in found],'parserVersion':4}
     if persist:
         with transaction.atomic():
             for i,record in enumerate(records):Snapshot.objects.update_or_create(key='tidp:'+generation+':'+str(i),defaults={'data':record})

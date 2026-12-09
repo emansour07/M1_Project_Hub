@@ -73,7 +73,8 @@ def parse_mapping(rows):
     return result
 
 def scoped(row, scope):
-    scope=[{**a,"aliases":list(dict.fromkeys(v for v in [*a.get("aliases",[]),CONFIRMED_ASSET_CODES.get(a["id"])] if v))} for a in scope]
+    legacy={'Mainland-WT1':['MW1'],'Mainland-WT2':['MW2'],'Subsea-SS1':['TP1'],'Subsea-SS2':['TP2']}
+    scope=[{**a,"aliases":list(dict.fromkeys(v for v in [*a.get("aliases",[]),*legacy.get(a['id'],[]),CONFIRMED_ASSET_CODES.get(a["id"])] if v))} for a in scope]
     parts = upper(row.get('name')).split('-')
     path = row.get('folderPath',[])
     parcel = upper(row.get('parcel')) or (parts[1] if len(parts)>1 else '')
@@ -121,7 +122,7 @@ def named_column(rows,pattern):
     matches = {i for r in rows for i,v in enumerate(r) if re.fullmatch(pattern,' '.join(text(v).split()),re.I)}
     return next(iter(matches)) if len(matches)==1 else None
 
-def midp_entries(data,scope,context=None):
+def midp_entries(data,scope,context=None,general=False):
     wb = book(data)
     entries=[]
     for sheet in wb:
@@ -144,7 +145,7 @@ def midp_entries(data,scope,context=None):
             if name.upper().startswith('DISCIPLINE:'): discipline=name.split(':',1)[1].strip();category='Unclassified'
             for pattern,label in [(r'BIM Models?','Models'),(r'DRAWINGS.*','Drawings'),(r'REPORTS?.*','Reports'),(r'SCHEDULES?.*','Schedules'),(r'SPECIFICATIONS?.*','Specifications'),(r'CALCULATIONS?.*','Calculations')]:
                 if re.fullmatch(pattern,name,re.I): category=label
-            if not name.upper().startswith('M1-'): continue
+            if not name.upper().startswith('M1-') or re.fullmatch(r'M1-[-\s]*',name,re.I): continue
             exchanges=[{'exchange':i+1,'date':iso(r[c]),'revision':text(r[c-1]),'author':text(r[c+1]),'transmittal':text(r[c+2])} for i,c in enumerate(datecols) if iso(r[c])]
             latest=max(exchanges,key=lambda e:e['date']) if exchanges else {}
             parts=name.split('-')
@@ -160,6 +161,8 @@ def midp_entries(data,scope,context=None):
             code=parts[6].upper() if len(parts)>6 else ''
             item['category']={'BNM':'Models','BGM':'Models','BFM':'Models','MOD':'Models','C3D':'Models','DWG':'Drawings','SDW':'Drawings','RPT':'Reports','REP':'Reports','RPR':'Reports','CAL':'Calculations','SPE':'Specifications','SPC':'Specifications','SCH':'Schedules'}.get(code,category)
             keep=scoped(item,scope)
+            if not keep and general and parts[3] in ['XXX','YYY','GEN','BIM','DCC']:
+                keep={**item,'scopeId':'Project-GEN','scopeAsset':'GEN','scopeName':'Project general'}
             if keep: entries.append(keep)
     wb.close()
     return entries
@@ -211,7 +214,7 @@ def tracker_data(data,scope,midp,src):
     known=set()
     for n,r in enumerate(rows[h+1:],h+2):
         name=text(r[namecol['index']])
-        if not name.upper().startswith('M1-'): continue
+        if not name.upper().startswith('M1-') or re.fullmatch(r'M1-[-\s]*',name,re.I): continue
         fields={c['key']:(iso(r[c['index']]) if isinstance(r[c['index']],(date,datetime)) else r[c['index']]) for c in columns}
         item=scoped({'name':name,'description':text(r[desc['index']]) if desc else '', 'parcel':text(r[parcel['index']]) if parcel else '',
             'row':n,'fields':fields,'formulaFields':[c['key'] for c in columns if sheet.cell(n,c['index']+1).data_type=='f']},scope)
