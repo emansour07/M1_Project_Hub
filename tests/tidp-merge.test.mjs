@@ -19,6 +19,20 @@ function fixture({planned='2026-11-16',approval='approved',outside=false}={}){
  const rows=[head,fmt,['BIM Models'],row];if(outside)rows.push(['M1-FXX-SAP-OTHER-05-BM010-BNM-XX-000001-R00','Outside scope']);
  const wb=utils.book_new();utils.book_append_sheet(wb,utils.aoa_to_sheet(rows),'ARCH');return write(wb,{type:'buffer',bookType:'xlsx'});
 }
+
+test('combined GEN retains ATM ownership and unassigned earthworks without affecting other sheets',()=>{
+ const book=read(fixture(),{type:'buffer'}),head=utils.sheet_to_json(book.Sheets.ARCH,{header:1})[0];
+ const existing=utils.sheet_to_json(book.Sheets.ARCH,{header:1});existing[1][24]='ARX\nATM';existing.push(['M1-FXX-SAP-XXX-42-GB001-RPR-XX-700999','Project general']);book.Sheets.ARCH=utils.aoa_to_sheet(existing);
+ const label=[];label[24]='GEO\nATM GENERAL';
+ utils.book_append_sheet(book,utils.aoa_to_sheet([[],label,head,
+  ['M1-FXX-SAP-XXX-42-GEXXX-DCR-XX-700002','ATM general basis'],
+  ['M1-FXX-SAP-ESC-42-GS902-DWG-XX-700102','ATM ground improvement']]),'GEO');
+ const result=extractTidp(write(book,{type:'buffer',bookType:'xlsx',bookSST:true}),{...source(),name:'M1-FXX-SAP-XXX-XX-LD000-LOD-XX-000001-R01_TIDP_GEN.xlsx'},scope);
+ assert.equal(result.entries.length,4);assert.equal(result.coverage.omitted.length,0);
+ assert.equal(result.entries.filter(r=>r.sourceResponsibility==='ATM'&&r.scopeId==='Project-ATM-GEN').length,2);
+ assert.equal(result.entries.find(r=>r.sheet==='ARCH').scopeId,'Island-A');
+ assert.equal(result.entries.find(r=>r.description==='Project general').scopeId,'Project-GEN');
+});
 test('TIDP merge reads schedules, status and provenance, retains only scoped rows',()=>{
  const r=extractTidp(fixture({outside:true}),source(),scope);assert.equal(r.entries.length,1);assert.equal(r.entries[0].plannedDate,'2026-11-16');assert.equal(r.entries[0].forecastDate,'2026-11-18');assert.equal(r.entries[0].approvalStatus,'approved');assert.match(r.entries[0].sourceUrl,/entityId=a/);assert(!r.sheets[0].xml.includes('Outside scope'));
  assert.equal(sourceScope('M1-FXX-SAP-OTHER-05-LD000-LOD-XX-000001_TIDP_OTHER.xlsx',scope),null);

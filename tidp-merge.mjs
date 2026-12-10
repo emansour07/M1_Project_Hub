@@ -70,10 +70,12 @@ export function extractTidp(bytes,source,policy){
   const rows=[],rowXml=elements(sheetXml,'row');if(rowXml.length>10000)throw Error('TIDP exceeds the row limit.');
   for(const raw of rowXml){const n=+attrs(raw.split('>')[0]+'>').r;if(n>10000)throw Error('TIDP exceeds the row limit.');const values=[];for(const cell of elements(raw,'c')){const at=attrs(cell.split('>')[0]+'>'),c=col((at.r||'').replace(/\d/g,''));if(c<0||c>255)continue;const v=/<v>([\s\S]*?)<\/v>/.exec(cell)?.[1];values[c]=at.t==='s'?strings[+v]:at.t==='inlineStr'?plain(cell):v===undefined?null:at.t==='str'||at.t==='e'?decode(v):Number(v);}rows[n-1]=values;}
   for(let i=0;i<rows.length;i++)rows[i]||=[];
+  // Combined GEN schedules identify the delivery company in the official Y2 header.
+  const atmGeneralSheet=context.general&&/^\s*[^\n]*\nATM GENERAL\s*$/i.test(text(rows[1]?.[24]));
   const parsed=parseMidpDeliverables(rows,a.name).map(r=>{
    detected++;
-   const atmGeneral=context.atmGeneral&&(['XXX','YYY','GEN','BIM','DCC'].includes(r.name.split('-')[3])||(r.name.split('-')[1]==='FXX'&&r.name.split('-')[3]==='ESC'));
-   const mapped=(atmGeneral?{...r,scopeId:context.id,scopeAsset:'GEN',scopeName:context.name,sourceResponsibility:'ATM'}:null)||scopedFile({...r,folderPath:[context.zone,context.code,source.name.replaceAll('_',' '),a.name]},policy)||
+   const atmGeneral=(context.atmGeneral||atmGeneralSheet)&&(['XXX','YYY','GEN','BIM','DCC'].includes(r.name.split('-')[3])||(r.name.split('-')[1]==='FXX'&&r.name.split('-')[3]==='ESC'));
+   const mapped=(atmGeneral?{...r,scopeId:'Project-ATM-GEN',scopeAsset:'GEN',scopeName:'ATM general',sourceResponsibility:'ATM'}:null)||scopedFile({...r,folderPath:[context.zone,context.code,source.name.replaceAll('_',' '),a.name]},policy)||
     (context.general&&['XXX','YYY','GEN','BIM','DCC'].includes(r.name.split('-')[3])?{...r,scopeId:context.id,scopeAsset:'GEN',scopeName:context.name}:null);
    if(!mapped){omitted.push({sheet:a.name,row:r.row,name:r.name,reason:'Asset code does not match the project scope'});return null;}return {...mapped,id:source.itemId+'!'+r.id,sourceId:source.itemId,sourceName:source.name,sourceVersion:source.version,sourceUrl:tidpUrl(source.itemId),discipline:r.discipline||a.name};
   }).filter(Boolean);
