@@ -11,6 +11,15 @@ LAYOUT=json.loads(Path(__file__).with_name('midp-approved-layout.json').read_tex
 INCOMING=json.loads(Path(__file__).with_name('midp-scope.json').read_text(encoding='utf8'))
 MODES=('combined','original','additional')
 
+def selected_rows(snapshot,selection):
+    if 'rowIds' not in selection:return snapshot['entries']
+    ids=selection['rowIds']
+    if not isinstance(ids,list) or not ids or len(ids)>50000 or any(not isinstance(i,str) or not i or len(i)>512 for i in ids):raise ValueError('Choose a valid MIDP selection.')
+    if not selection.get('generation') or selection['generation']!=snapshot['generation']:raise ValueError('The TIDPs have changed. Refresh the dashboard and export again.')
+    ids=set(ids);rows=[r for r in snapshot['entries'] if r['id'] in ids]
+    if len(rows)!=len(ids):raise ValueError('Some selected deliverables are no longer available. Refresh and export again.')
+    return rows
+
 def stage(entry):
     value=str(entry.get('projectStage') or '').strip()
     if value:return value.zfill(2) if value.isdigit() else value

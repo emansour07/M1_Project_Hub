@@ -14,6 +14,12 @@ class TidpTests(TestCase):
         self.assertEqual(scope_rows(rows),rows)
         self.assertTrue(filename('additional').endswith('_Additional_Scope.xlsx'))
         with self.assertRaises(ValueError):scope_rows(rows,'wrong')
+    def test_exact_selection(self):
+        from .midp_approved import selected_rows
+        snap={'generation':'v1','entries':[{'id':'a','name':'same'},{'id':'b','name':'same'},{'id':'c'}]}
+        self.assertEqual(len(selected_rows(snap,{'generation':'v1','rowIds':['a','b']})),2)
+        for params in [{'generation':'old','rowIds':['a']},{'generation':'v1','rowIds':['gone']},{'generation':'v1','rowIds':[]}]:
+            with self.assertRaises(ValueError):selected_rows(snap,params)
     def setUp(self):
         self.scope=[{'id':'Island-A','code':'A','name':'Asset A','zone':'Island','proposed':'A','aliases':['A'],'ambiguous':[],'filename':'M1-FXX-SAP-A-05-LD000-LOD-XX-000001_TIDP_A.xlsx'}]
     def record(self,ident='a',approval='approved'):

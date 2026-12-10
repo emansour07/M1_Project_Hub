@@ -245,7 +245,7 @@ test('highest progress ranks disciplines on the other deliverables and reports v
 });
 test('discipline code check: the TIDP tab is the reference and only the code in the number is judged',()=>{
  const check=(discipline,code)=>disciplineCodeCheck({discipline,name:'M1-102-SAP-G01-42-'+code+'-DWG-XX-000001-R00',description:'ANY TITLE ABOUT HVAC'});
- assert.deepEqual(check('CVL','CW601'),{code:'CW',result:'wrong',belongs:['MECH'],note:'Number carries CW (MECH) but sits on the CVL tab'});
+ assert.deepEqual(check('CVL','CW601'),{code:'CW',result:'wrong',belongs:['MECH','CHW'],note:'Number carries CW (MECH / CHW) but sits on the CVL tab'});
  assert.equal(check('MECH','CW601').result,'ok');
  assert.equal(chilledWaterElsewhere({discipline:'CVL',scopeId:'Island-G01',name:'M1-102-SAP-G01-42-CW601-DWG-XX-000001-R00'}),true);assert.equal(chilledWaterElsewhere({discipline:'WUT',scopeId:'Island-EW-UTL',name:'M1-102-SAP-XXX-42-CW602-DWG-XX-000001-R00'}),false);
  // FF, PL, CW and WS are mechanical sub-disciplines; FF, PL and WS stay correct on their own tabs too.

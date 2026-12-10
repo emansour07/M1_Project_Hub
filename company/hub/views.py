@@ -229,7 +229,7 @@ def refresh(req,kind='project'):
     queue_sync()
     return JsonResponse({'updating':True},status=202)
 
-@require_GET
+@require_http_methods(['GET','POST'])
 def midp_export(req):
     if limited(req,'export',30):return JsonResponse({'error':'Please try again later.'},status=429)
     from .workbooks import SOURCES,midp_entries
@@ -237,10 +237,12 @@ def midp_export(req):
     try:
         snapshot=Snapshot.objects.get(key='midp').data
         if snapshot.get('source',{}).get('kind')!='tidp-merge':raise ValueError('Refresh the TIDPs before exporting the merged MIDP.')
-        value=export_merged(snapshot,req.GET)
+        if req.method=='POST' and len(req.body)>4000000:raise ValueError('The selection is too large.')
+        filters=json.loads(req.body) if req.method=='POST' else req.GET
+        value=export_merged(snapshot,filters)
         response=HttpResponse(value,content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
         from .midp_approved import filename
-        response['Content-Disposition']='attachment; filename="'+filename(req.GET.get('exportScope') or 'combined')+'"'
+        response['Content-Disposition']='attachment; filename="'+filename(filters.get('exportScope') or 'combined')+'"'
         return response
     except ValueError as exc:return JsonResponse({'error':str(exc)},status=400)
     except Exception:return JsonResponse({'error':'The MIDP export is unavailable. Please try again after refresh.'},status=503)

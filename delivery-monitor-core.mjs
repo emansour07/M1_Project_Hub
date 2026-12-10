@@ -98,7 +98,13 @@ const NOT_A_BUILDING=/^(?:Island|Mainland)-EW-|^Subsea-/;
 // Signage is also correct on the ARCH tab, and the earthworks codes CV605 and CV606 on the STR tab, where they serve a
 // building asset (owner).
 export function disciplineCodeCheck(r){
- const code=(String(r.name||'').split('-')[5]||'').replace(/\d.*$/,''),tab=r.discipline||'',belongs=code==='CW'&&NOT_A_BUILDING.test(r.scopeId||'')?['WUT']:tab==='STR'&&/^CV60[56]$/.test(String(r.name||'').split('-')[5]||'')&&!NOT_A_BUILDING.test(r.scopeId||'')?['CVL','EWK','STR']:DISCIPLINE_CODES[code];
+ const fullCode=String(r.name||'').split('-')[5]||'',code=fullCode.replace(/\d.*$/,''),tab=r.discipline||'';
+ // The combined General TIDP separates companies, not engineering disciplines.
+ // This is missing discipline metadata, not evidence that its document code is wrong.
+ if(/^Project-(?:ATM-)?GEN$/.test(r.scopeId||'')&&['ARX','ATM','GEN'].includes(tab))return {code,result:'not-applicable',belongs:DISCIPLINE_CODES[code]||[],note:'Company/general tab '+tab+' does not identify a discipline; document code '+fullCode+'.'};
+ // Reference: CW = chilled water; SW721 = Signages & Wayfinding Design;
+ // EL424 = Master Fire Alarm Plan. Preserve the source tab and document number.
+ const belongs=code==='CW'?(NOT_A_BUILDING.test(r.scopeId||'')?['WUT','CHW']:['MECH','CHW']):code==='SW'?['SIGN','SWD','ARCH']:fullCode==='EL424'?['ELE','ELV']:tab==='STR'&&/^CV60[56]$/.test(fullCode)&&!NOT_A_BUILDING.test(r.scopeId||'')?['CVL','EWK','STR']:DISCIPLINE_CODES[code];
  const result=!code?'none':SHARED_CODES.includes(code)?'shared':!belongs?'unknown':belongs.includes(tab)?'ok':'wrong';
  return {code,result,belongs:belongs||[],note:result==='wrong'?'Number carries '+code+' ('+belongs.join(' / ')+') but sits on the '+tab+' tab':''};
 }
