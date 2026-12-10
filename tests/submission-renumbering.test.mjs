@@ -4,7 +4,17 @@ import {submissionRenumberings} from '../submission-renumbering-data.mjs';
 import {matchLog} from '../submissions-core.mjs';
 import {enrichMidpEntries} from '../midp-metadata.mjs';
 import {buildDeliveryMonitor} from '../delivery-monitor-core.mjs';
+import fs from 'node:fs';
+import vm from 'node:vm';
 const fixture=r=>({entries:[{id:'current',scopeId:r.scopeId,name:r.target,description:r.description}],report:{rows:[{name:r.source+'.pdf',date:'2026-11-21'}],mappings:[{source:r.source,target:r.priorTarget,targetDescription:r.priorDescription}]}});
+test('standalone import pages include the renumbering data used by their matching code',()=>{
+ for(const file of ['cloudflare/submissions.html','company/hub/templates/hub/submissions.html']){
+  const html=fs.readFileSync(new URL('../'+file,import.meta.url),'utf8'),start=html.indexOf('const NEW_ASSET_CODES'),end=html.indexOf('const titleKey',start),stop=html.indexOf('\n',html.indexOf('export function',end));
+  assert(html.includes('const submissionRenumberings ='),file);
+  const core=html.slice(start,html.indexOf('function parseMappingCSV',end));
+  const x=fixture(submissionRenumberings[0]);const matched=vm.runInNewContext(core+'\nmatchLog(entries,report).matched',{entries:x.entries,report:x.report});assert.equal(matched,1,file);
+ }
+});
 test('verified renumbered saved matches retain submission evidence on the current deliverable only',()=>{
  for(const r of submissionRenumberings){const {entries,report}=fixture(r),m=matchLog(entries,report);assert.equal(m.matched,1,r.source);assert.equal(m.byId.current.date,'2026-11-21');assert.deepEqual(m.byId.current.matchReasons,['Verified renumbering of saved match']);}
 });
