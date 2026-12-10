@@ -28,3 +28,18 @@ test('current codes include later confirmations without rewriting revision histo
  }
  assert.equal(rows.find(r=>r.id==='Subsea-SS1SS2').current,'SS1 / SS2');
 });
+
+test('R00 reads the linked reference Proposed Code column, not existing identifiers',()=>{
+ assert.equal(ref.r00Source.name,'M1-MAC-ALL-GID-BIM-0014-R00.xlsx');
+ assert.equal(ref.r00Source.column,'G');
+ assert.equal(ref.r00Source.columnLabel,'Proposed Code');
+ assert(ref.r00Source.url.includes('eyI6P0saTXiN3JqFuDZidg'));
+ const rows=comparisonRows();
+ for(const [id,code,row] of [['Island-A33','US1',356],['Mainland-WT2','WT2',373],['Island-DC1','DCP',387],['Mainland-SL1','SLS',466],['Mainland-SL2','SM5',445],['Mainland-VS1','VM2',465]]){
+  const asset=rows.find(r=>r.id===id);assert.equal(asset.r00,code);assert.equal(asset.r00SourceRow,row);
+ }
+ assert.equal(rows.filter(r=>r.r00SourceRow).length,21);
+ assert.equal(rows.find(r=>r.id==='Mainland-WT2').change,'Unchanged');
+ assert.equal(rows.find(r=>r.id==='Island-A33').r01,'USA');
+ assert.equal(rows.find(r=>r.id==='Mainland-WP1').current,'WP1');
+});
