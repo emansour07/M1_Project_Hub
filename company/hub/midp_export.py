@@ -39,7 +39,7 @@ def serial(value):
             try:return to_excel(datetime.strptime(value,fmt))
             except ValueError:pass
     return value
-def consolidated_data(records,entries):
+def consolidated_data(records,entries,tab_for=None):
     selected={(e['sourceId'],e['sheet'],e['row']):e for e in entries};groups={};sources=[]
     for record in records:
         src=record['source'];used=False
@@ -55,7 +55,7 @@ def consolidated_data(records,entries):
                 e=selected.get((src['itemId'],sheet.title,rownum))
                 if not e:continue
                 used=True;suffix=re.split('_TIDP_',src['name'],flags=re.I)[-1];suffix=re.sub(r'\.xlsx?m?$','',suffix,flags=re.I).lower()
-                tab=LAYOUT['assetTabs'].get(suffix) or e.get('scopeId') or e['scopeAsset'];tab=re.sub(r'[\\/*?:\[\]]','',tab)[:31]
+                tab=(tab_for(record,e) if tab_for else None) or LAYOUT['assetTabs'].get(suffix) or e.get('scopeId') or e['scopeAsset'];tab=re.sub(r'[\\/*?:\[\]]','',tab)[:31]
                 values=['']*57;values[0]=e['name'];values[1]=e.get('description','')
                 for i in range(2,13):
                     j=next((j for j,v in enumerate(formats) if norm(v).lstrip('.')==norm(FORMATS.get(i)).lstrip('.')),None)

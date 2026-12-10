@@ -51,7 +51,7 @@ function compactMidpFilters(controls){
  for(const key of PRIMARY_FILTERS)primary.append($('midp-'+key).closest('.midp-filter-field'));
  const more=document.createElement('button');more.id='midp-more-filters';more.type='button';more.setAttribute('aria-expanded','false');more.setAttribute('aria-controls','midp-extra-filters');more.textContent='More filters';primary.append(more);
  const footer=document.createElement('div');footer.className='midp-filter-footer';footer.append($('midp-start').closest('label'),$('midp-end').closest('label'));
- const actions=document.createElement('div');actions.className='midp-filter-actions';actions.append($('midp-clear'),$('midp-export'));footer.append(actions);
+ const actions=document.createElement('div');actions.className='midp-filter-actions';const scope=document.createElement('select');scope.id='midp-export-scope';scope.setAttribute('aria-label','MIDP export scope');scope.title='Original: contractual stages, RIBA 2 and General. Additional: added stages shown in blue.';scope.innerHTML='<option value="combined">Combined scope</option><option value="original">Original scope</option><option value="additional">Additional scope</option>';actions.append($('midp-clear'),scope,$('midp-export'));footer.append(actions);
  const extra=document.createElement('div');extra.id='midp-extra-filters';extra.className='midp-extra-filters';extra.hidden=true;
  for(const key of MIDP_FILTER_KEYS.filter(k=>!PRIMARY_FILTERS.includes(k)))extra.append($('midp-'+key).closest('.midp-filter-field'));
  const chips=document.createElement('div');chips.id='midp-active-filters';chips.className='midp-active-filters';chips.hidden=true;

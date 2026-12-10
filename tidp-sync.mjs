@@ -5,6 +5,9 @@ import {TIDP_FOLDER,sourceScope,extractTidp,mergeTidps,exportTidps} from './tidp
 import {filterDeliverables} from './delivery-core.mjs';
 import {companySettings} from './companies.mjs';
 import {enrichMidpEntries} from './midp-metadata.mjs';
+import {exportApprovedMidp} from './midp-approved-export.mjs';
+import {scopeExportRows,midpExportFilename} from './midp-export-scope.mjs';
+import {dateRange,inDateRange} from './midp.mjs';
 import {zipSync,unzipSync,strToU8,strFromU8} from 'fflate';
 const PREFIX='m1/tidps/',VERSION=7;
 const filenameIdentity=name=>String(name).replace(/^M1-([^-]+)-(?:SAP|ARX|ATM)-/i,'M1-$1-@-');
@@ -55,7 +58,9 @@ export async function syncTidpBatch(env,force=false,services={}){
 }
 export async function exportMergedTidps(env,start,end,filters={}){
  const saved=await tidpSnapshot(env);if(!saved)throw Error('The TIDPs are being read. Export will be available after the first complete merge.');
- const rows=filterDeliverables(saved.entries,filters),records=[];
+ if(start||end)dateRange(start,end);
+ const mode=filters.exportScope||'combined',rows=scopeExportRows(filterDeliverables(saved.entries,filters).filter(r=>!start&&!end||inDateRange(r,start,end)),mode),records=[];
+ if(!rows.length)throw Error('No deliverables match this scope and the selected filters.');
  for(let i=0;i<saved.recordCount;i++){const record=await recordRead(env,saved.generation+'/record/'+i);if(!record)throw Error('The TIDP export source is incomplete.');records.push(record);}
- return {...exportTidps(records,rows,start,end),source:saved.source};
+ return {...exportApprovedMidp(records,rows),filename:midpExportFilename(mode),source:saved.source};
 }

@@ -31,8 +31,9 @@ export const incomingStage=scopeId=>Object.keys(INCOMING).find(k=>INCOMING[k].in
 // true / false for a known asset, null when the asset's incoming stage is not confirmed.
 export function contractualStage(scopeId,stage){const incoming=incomingStage(scopeId);return incoming?CONTRACT_STAGES[incoming].includes(stage):null;}
 // Owner-confirmed 9 Dec 2026: stage 50 is retired. Added stage 42 applies
-// to assets starting at RIBA 4; stage 32 remains additional for RIBA 3 starters.
-export const additionalStage=(scopeId,stage)=>stage==='42'&&incomingStage(scopeId)==='RIBA 4'||stage==='32'&&incomingStage(scopeId)==='RIBA 3';
+// to assets starting at RIBA 4. Any existing stage 32 is additional, including
+// Island Services & Utilities; this does not require new stage 32 lists elsewhere.
+export const additionalStage=(scopeId,stage)=>stage==='42'&&incomingStage(scopeId)==='RIBA 4'||stage==='32'&&!!incomingStage(scopeId);
 export function stageScope(scopeId,stage){return contractualStage(scopeId,stage)===true?'contractual':additionalStage(scopeId,stage)?'additional':null;}
 export function stageGroupScope(rows,stage,scopeId){
  if(scopeId)return stageScope(scopeId,stage);

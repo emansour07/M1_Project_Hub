@@ -6,6 +6,14 @@ from .tidps import extract_source, merge_sources, export_merged
 from .models import Snapshot
 
 class TidpTests(TestCase):
+    def test_export_scope_partition(self):
+        from .midp_approved import scope_rows,filename
+        rows=[{'scopeId':a,'projectStage':s} for a,s in [('Island-G01','32'),('Island-G01','42'),('Island-G01','05'),('Island-EW-UTL','32'),('Island-EW-UTL','42'),('Project-GEN','XX'),('Island-G01','22')]]
+        self.assertEqual(len(scope_rows(rows,'additional')),3)
+        self.assertEqual(len(scope_rows(rows,'original')),4)
+        self.assertEqual(scope_rows(rows),rows)
+        self.assertTrue(filename('additional').endswith('_Additional_Scope.xlsx'))
+        with self.assertRaises(ValueError):scope_rows(rows,'wrong')
     def setUp(self):
         self.scope=[{'id':'Island-A','code':'A','name':'Asset A','zone':'Island','proposed':'A','aliases':['A'],'ambiguous':[],'filename':'M1-FXX-SAP-A-05-LD000-LOD-XX-000001_TIDP_A.xlsx'}]
     def record(self,ident='a',approval='approved'):
@@ -25,7 +33,7 @@ class TidpTests(TestCase):
         snap={'generation':'test','recordCount':2,'entries':entries}
         for filters in [{},{'start':'2026-11-16','end':'2026-11-16'}]:
             out=export_merged(snap,filters);w=load_workbook(io.BytesIO(out),data_only=True)
-            self.assertEqual(len(w.worksheets),6);self.assertEqual(w['Island-A']['BC10'].value,'approved');self.assertEqual(w['Island-A']['BD10'].value.date(),date(2026,11,16));self.assertEqual(w['Island-A']['A10'].value,w['Island-A']['A11'].value);self.assertEqual(w['Data'].max_row,3);self.assertEqual(w['Data'].sheet_state,'hidden');w.close()
+            self.assertEqual(w.sheetnames,['RIBA Matrices','Island-A']);self.assertEqual(w['Island-A']['BC9'].value,'approved');self.assertEqual(w['Island-A']['BD9'].value.date(),date(2026,11,16));self.assertEqual(w['Island-A']['A9'].value,w['Island-A']['A10'].value);self.assertEqual(w['RIBA Matrices']['I4'].value,2);w.close()
         with self.assertRaises(ValueError):export_merged(snap,{'start':'2026-11-17','end':'2026-11-16'})
     def test_repeated_names_retain_each_rows_approval(self):
         entries=merge_sources([self.record(),self.record('b','rejected')])

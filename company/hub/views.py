@@ -239,7 +239,8 @@ def midp_export(req):
         if snapshot.get('source',{}).get('kind')!='tidp-merge':raise ValueError('Refresh the TIDPs before exporting the merged MIDP.')
         value=export_merged(snapshot,req.GET)
         response=HttpResponse(value,content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-        response['Content-Disposition']='attachment; filename="M1_MIDP_'+req.GET.get('start','All')+'_'+req.GET.get('end','Dates')+'.xlsx"'
+        from .midp_approved import filename
+        response['Content-Disposition']='attachment; filename="'+filename(req.GET.get('exportScope') or 'combined')+'"'
         return response
     except ValueError as exc:return JsonResponse({'error':str(exc)},status=400)
     except Exception:return JsonResponse({'error':'The MIDP export is unavailable. Please try again after refresh.'},status=503)

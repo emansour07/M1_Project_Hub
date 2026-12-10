@@ -184,8 +184,10 @@ def export_merged(snapshot,filters):
     start,end=filters.get('start'),filters.get('end')
     if (start or end) and (not start or not end or iso(start)!=start or iso(end)!=end or start>end):raise ValueError('Choose a valid planned-date range.')
     from .midp_metadata import enrich_entries
+    from .midp_approved import export_approved, scope_rows
     selected=[r for r in filter_rows(enrich_entries(snapshot['entries']),filters) if not(start or end) or r.get('plannedDate') and start<=r['plannedDate']<=end]
+    selected=scope_rows(selected,filters.get('exportScope') or 'combined')
     if not selected:raise ValueError('No deliverables match this export.')
     from .midp_export import export_consolidated
     records=[Snapshot.objects.get(key='tidp:'+snapshot['generation']+':'+str(i)).data for i in range(snapshot['recordCount'])]
-    return export_consolidated(records,selected)
+    return export_approved(records,selected)

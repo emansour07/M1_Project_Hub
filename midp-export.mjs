@@ -17,12 +17,12 @@ function cells(xml){const out=[];for(const c of elements(xml,'c')){const ref=/\b
 function sourceRows(sheet){const rows=new Map(elements(sheet.xml,'row').map(r=>[+(/\br="(\d+)"/.exec(r)?.[1]),cells(r)]));const header=[...rows.values()].find(r=>r.some(v=>norm(v)==='issue date'))||[];const formats=[...rows.values()].find(r=>r.some(v=>/^\.?rvt$/.test(norm(v))))||[];return {rows,header,formats};}
 const targetHeaders=cells(layout.headerRows[5]);
 const targetFormats=cells(layout.headerRows[6]);
-export function consolidatedData(records,entries){
+export function consolidatedData(records,entries,{tabFor}={}){
  const selected=new Map(entries.map(e=>[e.sourceId+'|'+e.sheet+'|'+e.row,e])),groups=new Map(),sources=[];
  for(const record of records){let used=false;for(const sheet of record.sheets){const {rows,header,formats}=sourceRows(sheet);const issues=header.flatMap((v,i)=>norm(v)==='issue date'?[i]:[]),ownerRow=[...rows.values()].find(r=>r.some(v=>norm(v)==='owner:'))||[],owners=issues.map(c=>ownerRow[c]||'');
   for(const [row,raw] of rows){const e=selected.get(record.source.itemId+'|'+sheet.name+'|'+row);if(!e)continue;used=true;
    const suffix=(record.source.name.split(/_TIDP_/i)[1]||'').replace(/\.xlsx?m?$/i,'').toLowerCase();
-   const tab=(layout.assetTabs[suffix]||e.scopeId||e.scopeAsset).replace(/[\\/*?:\[\]]/g,'').slice(0,31);
+   const tab=(tabFor?.(record,e)||layout.assetTabs[suffix]||e.scopeId||e.scopeAsset).replace(/[\\/*?:\[\]]/g,'').slice(0,31);
    if(!groups.has(tab))groups.set(tab,[]);const v=Array(57).fill('');
    v[0]=e.name;v[1]=e.description;
    for(let i=2;i<13;i++){const f=norm(targetFormats[i]).replace(/^\./,'');const j=formats.findIndex(x=>norm(x).replace(/^\./,'')===f);if(j>=0)v[i]=raw[j]??'';}
