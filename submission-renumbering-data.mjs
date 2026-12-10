@@ -1225,40 +1225,44 @@ export const submissionRenumberings = [
     "source": "M1-121-SAP-XXX-05-WU630-DWG-MP-000111",
     "priorTarget": "M1-121-SAP-ESU-05-WU630-DWG-MP-000111",
     "priorDescription": "WASTE WATER NETWORK - LAYOUT - SHEET 16 OF 19",
-    "target": "M1-121-SAP-ESU-05-WU630-DWG-MP-000420",
-    "description": "WASTE WATER NETWORK - LAYOUT - SHEET 16 OF 19",
+    "target": "M1-121-SAP-ESU-05-WU630-DWG-MP-000203",
+    "description": "POTABLE WATER NETWORK - GENERAL LAYOUT PLAN",
     "scopeId": "Mainland-EW-UTL",
     "stage": "05",
-    "basis": "Exact title, asset, discipline and stage"
+    "basis": "Submitted PDF title block verified: potable water general layout, index, or layout sheet 1/2 of 19",
+    "allowWithoutSavedMatch": true
   },
   {
     "source": "M1-121-SAP-XXX-05-WU630-DWG-MP-000112",
     "priorTarget": "M1-121-SAP-ESU-05-WU630-DWG-MP-000112",
     "priorDescription": "WASTE WATER NETWORK - LAYOUT - SHEET 17 OF 19",
-    "target": "M1-121-SAP-ESU-05-WU630-DWG-MP-000421",
-    "description": "WASTE WATER NETWORK - LAYOUT - SHEET 17 OF 19",
+    "target": "M1-121-SAP-ESU-05-WU630-DWG-MP-000204",
+    "description": "POTABLE WATER NETWORK - INDEX SHEET",
     "scopeId": "Mainland-EW-UTL",
     "stage": "05",
-    "basis": "Exact title, asset, discipline and stage"
+    "basis": "Submitted PDF title block verified: potable water general layout, index, or layout sheet 1/2 of 19",
+    "allowWithoutSavedMatch": true
   },
   {
     "source": "M1-121-SAP-XXX-05-WU630-DWG-MP-000113",
     "priorTarget": "M1-121-SAP-ESU-05-WU630-DWG-MP-000113",
     "priorDescription": "WASTE WATER NETWORK - LAYOUT - SHEET 18 OF 19",
-    "target": "M1-121-SAP-ESU-05-WU630-DWG-MP-000422",
-    "description": "WASTE WATER NETWORK - LAYOUT - SHEET 18 OF 19",
+    "target": "M1-121-SAP-ESU-05-WU630-DWG-MP-000205",
+    "description": "POTABLE WATER NETWORK - LAYOUT - SHEET 1 OF 19",
     "scopeId": "Mainland-EW-UTL",
     "stage": "05",
-    "basis": "Exact title, asset, discipline and stage"
+    "basis": "Submitted PDF title block verified: potable water general layout, index, or layout sheet 1/2 of 19",
+    "allowWithoutSavedMatch": true
   },
   {
     "source": "M1-121-SAP-XXX-05-WU630-DWG-MP-000114",
     "priorTarget": "M1-121-SAP-ESU-05-WU630-DWG-MP-000114",
     "priorDescription": "WASTE WATER NETWORK - LAYOUT - SHEET 19 OF 19",
-    "target": "M1-121-SAP-ESU-05-WU630-DWG-MP-000423",
-    "description": "WASTE WATER NETWORK - LAYOUT - SHEET 19 OF 19",
+    "target": "M1-121-SAP-ESU-05-WU630-DWG-MP-000206",
+    "description": "POTABLE WATER NETWORK - LAYOUT - SHEET 2 OF 19",
     "scopeId": "Mainland-EW-UTL",
     "stage": "05",
-    "basis": "Exact title, asset, discipline and stage"
+    "basis": "Submitted PDF title block verified: potable water general layout, index, or layout sheet 1/2 of 19",
+    "allowWithoutSavedMatch": true
   }
 ];

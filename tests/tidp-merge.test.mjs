@@ -109,4 +109,12 @@ test('consolidated asset tabs retain seven exchanges, formats and duplicate draw
  assert(!Object.values(parts).map(strFromU8).join('').includes('C:\\Users\\'));
 });
 test('streamed TIDP compaction preserves rows and styling in small arbitrary input chunks',async()=>{const {compactTidpStream}=await import('../tidp-merge.mjs');const bytes=fixture();const stream=new ReadableStream({start(c){for(let i=0;i<bytes.length;i+=137)c.enqueue(bytes.subarray(i,i+137));c.close();}});const compact=await compactTidpStream(stream);assert.deepEqual(extractTidp(compact,source(),scope).entries,extractTidp(bytes,source(),scope).entries);});
+test('ACC item rename is retained even when the downloaded version still carries the old filename',async()=>{
+ const objects=new Map([['m1/scope',JSON.stringify(scope)]]),env={BUCKET:{get:async k=>objects.has(k)?{json:async()=>JSON.parse(objects.get(k))}:null,put:async(k,v)=>objects.set(k,v)}};
+ const original=source('a',1);let name=original.name.replace('-SAP-','-ARX-'),downloads=0;
+ const services={list:async()=>[{id:'a',name,versionId:original.versionId}],download:async()=>{downloads++;return {source:original,bytes:fixture()};}};
+ await syncTidpBatch(env,true,services);const result=await tidpSnapshot(env);assert.equal(result.source.sources[0].name,name);assert.equal(result.entries[0].sourceName,name);
+ await syncTidpBatch(env,true,services);assert.equal(downloads,1);
+ name=name.replace('-ARX-','-ATM-');await syncTidpBatch(env,true,services);assert.equal(downloads,1);assert.equal((await tidpSnapshot(env)).entries[0].sourceName,name);
+});
 test('replaced or deleted source recovers from an unavailable old tip without replacing the last complete snapshot',async()=>{const objects=new Map([['m1/scope',JSON.stringify(scope)]]),env={BUCKET:{get:async k=>objects.has(k)?{json:async()=>JSON.parse(objects.get(k))}:null,put:async(k,v)=>objects.set(k,v)}};let version=1,fail=false;const services={list:async()=>[{id:'a',name:source().name,versionId:'a:'+version}],download:async()=>{if(fail){version++;throw Error('Workbook storage is unavailable.');}return {bytes:fixture(),source:source('a',version)};}};await syncTidpBatch(env,true,services);const published=(await tidpSnapshot(env)).generation;version=2;fail=true;assert.equal((await syncTidpBatch(env,true,services)).restarting,true);assert.equal((await tidpSnapshot(env)).generation,published);fail=false;assert.equal((await syncTidpBatch(env,true,services)).updating,false);assert.equal((await tidpSnapshot(env)).source.sources[0].version,3);});

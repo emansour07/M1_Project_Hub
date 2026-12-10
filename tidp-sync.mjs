@@ -7,6 +7,7 @@ import {companySettings} from './companies.mjs';
 import {enrichMidpEntries} from './midp-metadata.mjs';
 import {zipSync,unzipSync,strToU8,strFromU8} from 'fflate';
 const PREFIX='m1/tidps/',VERSION=7;
+const filenameIdentity=name=>String(name).replace(/^M1-([^-]+)-(?:SAP|ARX|ATM)-/i,'M1-$1-@-');
 const read=async(env,key)=>await(await env.BUCKET.get(PREFIX+key))?.json()||null;
 const put=(env,key,value)=>env.BUCKET.put(PREFIX+key,JSON.stringify(value));
 const pack=value=>{const b=zipSync({record:strToU8(JSON.stringify(value))},{level:1});let s='';for(let i=0;i<b.length;i+=8192)s+=String.fromCharCode(...b.subarray(i,i+8192));return {compressed:btoa(s)};};
@@ -25,9 +26,11 @@ export async function syncTidpBatch(env,force=false,services={}){
  try{
   const prior=await read(env,'latest'),batchStarted=Date.now();let downloads=0;
   for(let batch=0;batch<100&&state.index<state.list.length;batch++){const item=state.list[state.index],key=state.generation+'/record/'+state.index;
-   const cachedIndex=prior?.scopeVersion===policy.revision&&prior.parserVersion===VERSION?(prior.recordSources||prior.source.sources).findIndex(s=>s.itemId===item.id&&s.versionId===item.versionId&&s.name===item.name):-1;
-   if(cachedIndex>=0){const cached=await read(env,prior.generation+'/record/'+cachedIndex);if(!cached)throw Error('TIDP cache is incomplete.');await put(env,key,cached);state.index++;}
-   else{if(downloads>=(services.batchSize||3))break;const data=await(services.download||downloadItemWorkbook)(env,item.id,{tidp:true});const record=extractTidp(data.bytes,data.source,policy);await put(env,key,pack(record));state.index++;downloads++;}
+   const cachedIndex=prior?.scopeVersion===policy.revision&&prior.parserVersion===VERSION?(prior.recordSources||prior.source.sources).findIndex(s=>s.itemId===item.id&&s.versionId===item.versionId&&filenameIdentity(s.name)===filenameIdentity(item.name)):-1;
+   if(cachedIndex>=0){const oldKey=prior.generation+'/record/'+cachedIndex;let cached=await read(env,oldKey);if(!cached)throw Error('TIDP cache is incomplete.');
+    if((prior.recordSources||prior.source.sources)[cachedIndex].name!==item.name){const record=await recordRead(env,oldKey);record.source={...record.source,name:item.name};record.entries=record.entries.map(r=>({...r,sourceName:item.name}));cached=pack(record);}
+    await put(env,key,cached);state.index++;}
+   else{if(downloads>=(services.batchSize||3))break;const data=await(services.download||downloadItemWorkbook)(env,item.id,{tidp:true});const record=extractTidp(data.bytes,{...data.source,name:item.name},policy);await put(env,key,pack(record));state.index++;downloads++;}
    await put(env,'state',state);if(Date.now()-batchStarted>5000)break;
   }
   if(state.index===state.list.length){

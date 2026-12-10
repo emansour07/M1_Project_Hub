@@ -96,8 +96,8 @@ export function matchLog(entries,report,scope=[],{includeSuggestions=false}={}){
  for(const r of report?.rows||[]){
   if(isBoundPackage(r.name)||isSupportingAttachment(r.name)||isSupplementaryFederation(r.name)||isExcludedWorkflow(r.workflowName))continue;
   let override=savedTarget(r),repaired=false;
-  const renumbered=override&&renumberings.get(documentKey(r.name));
-  if(renumbered&&documentKey(override.target)===renumbered.priorTarget&&(!override.targetDescription||titleKey(override.targetDescription)===titleKey(renumbered.priorDescription))){
+  const renumbered=renumberings.get(documentKey(r.name));
+  if(renumbered&&((override&&documentKey(override.target)===renumbered.priorTarget&&(!override.targetDescription||titleKey(override.targetDescription)===titleKey(renumbered.priorDescription)))||(!override&&renumbered.allowWithoutSavedMatch))){
    const current=resolve(renumbered.target);
    if(current.length===1&&current[0].scopeId===renumbered.scopeId&&documentKey(current[0].name).split('-')[4]===renumbered.stage&&titleKey(current[0].description)===titleKey(renumbered.description)){
     override={...override,target:renumbered.target,targetDescription:renumbered.description};repaired=true;
@@ -107,7 +107,7 @@ export function matchLog(entries,report,scope=[],{includeSuggestions=false}={}){
   if(override?.targetDescription&&candidates.length===1&&titleKey(candidates[0].description)!==titleKey(override.targetDescription)){unmatched.push({...r,reason:'Saved target title changed; verify the mapping again',suggestions:[]});continue;}
   if(!candidates.length){if(includeSuggestions&&!override&&!suggest)suggest=suggestionResolver(entries,scope);unmatched.push({...r,reason:override?'Saved target no longer matches the MIDP':'No matching document number in the current MIDP',suggestions:includeSuggestions&&!override?suggest(r.name):[]});continue;}
   if(candidates.length!==1){ambiguous.push({...r,reason:'More than one MIDP deliverable matches',candidates:candidates.map(c=>({id:c.id,name:c.name,sheet:c.sheet,row:c.row,discipline:c.discipline,asset:c.scopeId}))});continue;}
-  const e=candidates[0],id=e.id;if(!matched.has(id))matched.set(id,[]);matched.get(id).push({...r,matchReason:repaired?'Verified renumbering of saved match':override?'Owner-saved match':e.matchReason});
+  const e=candidates[0],id=e.id;if(!matched.has(id))matched.set(id,[]);matched.get(id).push({...r,matchReason:repaired?(renumbered.allowWithoutSavedMatch?'Verified submitted drawing title':'Verified renumbering of saved match'):override?'Owner-saved match':e.matchReason});
  }
  const byId={};for(const [id,rows] of matched){const dates=rows.map(r=>r.date).filter(Boolean).sort(),last=dates.at(-1)||null,latest=rows.filter(r=>r.date===last),states=[...new Set(latest.map(r=>r.status).filter(Boolean))];const events=new Map();for(const r of rows){if(!r.date)continue;const key=JSON.stringify([r.date,r.reference||r.revision]);if(!events.has(key))events.set(key,{date:r.date,reference:r.reference,revisions:[],statuses:[]});const e=events.get(key);if(r.revision&&!e.revisions.includes(r.revision))e.revisions.push(r.revision);if(r.status&&!e.statuses.includes(r.status))e.statuses.push(r.status);}byId[id]={matchReasons:[...new Set(rows.map(r=>r.matchReason))],sourceNames:[...new Set(rows.map(r=>r.name))],first:dates[0]||null,latest:last,date:last,status:states.join(' / '),references:[...new Set(latest.map(r=>r.reference).filter(Boolean))].join(', '),history:[...events.values()].sort((a,b)=>a.date.localeCompare(b.date)||a.reference.localeCompare(b.reference)),entries:rows.length};}
  return {byId,matched:matched.size,unmatched,ambiguous,matchedRows:[...matched].flatMap(([id,rows])=>rows.map(r=>({...r,midpId:id,midpName:entries.find(e=>e.id===id)?.name||''})))};

@@ -16,7 +16,14 @@ test('standalone import pages include the renumbering data used by their matchin
  }
 });
 test('verified renumbered saved matches retain submission evidence on the current deliverable only',()=>{
- for(const r of submissionRenumberings){const {entries,report}=fixture(r),m=matchLog(entries,report);assert.equal(m.matched,1,r.source);assert.equal(m.byId.current.date,'2026-11-21');assert.deepEqual(m.byId.current.matchReasons,['Verified renumbering of saved match']);}
+ for(const r of submissionRenumberings){const {entries,report}=fixture(r),m=matchLog(entries,report);assert.equal(m.matched,1,r.source);assert.equal(m.byId.current.date,'2026-11-21');assert.deepEqual(m.byId.current.matchReasons,[r.allowWithoutSavedMatch?'Verified submitted drawing title':'Verified renumbering of saved match']);}
+});
+test('four PDF-verified potable-water sheets never credit the old reused wastewater numbers',()=>{
+ for(const r of submissionRenumberings.filter(x=>x.allowWithoutSavedMatch)){
+  const x=fixture(r);x.report.mappings=[];x.entries.push({id:'wastewater',scopeId:r.scopeId,name:r.priorTarget,description:r.priorDescription});
+  assert.deepEqual(Object.keys(matchLog(x.entries,x.report).byId),['current']);
+  x.entries[0].description='Wrong title';assert.equal(matchLog(x.entries.slice(0,1),x.report).matched,0);
+ }
 });
 test('a different title, stage, asset, duplicate target or changed owner mapping cannot use the migration',()=>{
  const r=submissionRenumberings[0];
