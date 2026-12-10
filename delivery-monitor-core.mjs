@@ -113,7 +113,7 @@ export function buildDeliveryMonitor({midp,tracker,scope}={},asOf=today()){
   if(candidates.length!==1){if(candidates.length>1)ambiguousTracker++;continue;}
   const id=candidates[0].id;if(!byId.has(id))byId.set(id,[]);byId.get(id).push(t);
  }
- const rows=withDisciplineRules({entries}).entries.map(e=>{const asset=assetMap.get(e.scopeId),region=asset?.zone||(/^(Island|Mainland)-/.exec(e.scopeId||'')?.[1])||({'102':'Island','121':'Mainland'}[e.actualParcel])||'Region not confirmed';
+ const rows=withDisciplineRules({entries}).entries.map(e=>{const asset=assetMap.get(e.scopeId),region=asset?.zone||(/^(Island|Mainland)-/.exec(e.scopeId||'')?.[1])||({'102':'Island','121':'Mainland',General:'General'}[e.actualParcel])||(['Project-GEN','Project-ATM-GEN'].includes(e.scopeId)?'General':'Region not confirmed');
   const check=disciplineCodeCheck(e),moved=chilledWaterElsewhere(e);
   return {...e,...(moved?{discipline:'MECH',listedTab:e.discipline}:{}),codeCheck:check.result,codeNote:moved?'Chilled water counted as MECH; listed on the '+e.discipline+' tab of the TIDP':check.note,actualOriginator:e.actualOriginator||'Not assigned',category:deliverableCategory(e),stage:deliverableStage(e),contractual:contractualStage(e.scopeId,deliverableStage(e)),region,assetLabel:deliveryAssetCodes(e.scopeId,asset)+' · '+(e.scopeName||asset?.name||''),...deliveryState(e,byId.get(e.id)||[],tracker?.columns||[],asOf)};
  });

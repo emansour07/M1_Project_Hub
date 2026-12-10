@@ -1,5 +1,6 @@
 // Shared matching policy: explicit document identities and confirmed aliases, never fuzzy credit.
 import {confirmedCodeScope} from './asset-code-policy.mjs';
+import {submissionRenumberings} from './submission-renumbering-data.mjs';
 export const STAGES={arxSapac:'ARX → SAPAC',sapacMace:'SAPAC → MACE'};
 export const FIELDS={name:'Document number / File name',title:'Title / Description (optional drawing number)',date:'Submission date / Created on',reference:'Review ID / Transmittal',status:'Document review outcome',workflowStatus:'Workflow status (void check)',workflowName:'Workflow name (exclusion rules)',revision:'Revision / Version'};
 const text=v=>String(v??'').trim();
@@ -89,15 +90,24 @@ export function validateLog(input){
 }
 export function matchLog(entries,report,scope=[],{includeSuggestions=false}={}){
  const resolve=submissionResolver(entries,scope),policy=confirmedCodeScope(scope),rules=new Map((report?.mappings||[]).map(r=>[documentKey(r.source),r]));
+ const renumberings=new Map(submissionRenumberings.map(r=>[r.source,r]));
  const savedTarget=r=>{const direct=rules.get(documentKey(r.name));if(direct)return direct;const keys=new Set(identityKeys(r.name,policy));const targets=[...new Set([...rules].filter(([source])=>identityKeys(source,policy).some(k=>keys.has(k))).map(([,rule])=>JSON.stringify(rule)))];return targets.length===1?JSON.parse(targets[0]):null;};
  const matched=new Map(),unmatched=[],ambiguous=[];let suggest;
  for(const r of report?.rows||[]){
   if(isBoundPackage(r.name)||isSupportingAttachment(r.name)||isSupplementaryFederation(r.name)||isExcludedWorkflow(r.workflowName))continue;
-  const override=savedTarget(r);let candidates=override?resolve(override.target):[...new Map([r.name,r.title].filter(Boolean).flatMap(resolve).map(e=>[e.id,e])).values()];
+  let override=savedTarget(r),repaired=false;
+  const renumbered=override&&renumberings.get(documentKey(r.name));
+  if(renumbered&&documentKey(override.target)===renumbered.priorTarget&&(!override.targetDescription||titleKey(override.targetDescription)===titleKey(renumbered.priorDescription))){
+   const current=resolve(renumbered.target);
+   if(current.length===1&&current[0].scopeId===renumbered.scopeId&&documentKey(current[0].name).split('-')[4]===renumbered.stage&&titleKey(current[0].description)===titleKey(renumbered.description)){
+    override={...override,target:renumbered.target,targetDescription:renumbered.description};repaired=true;
+   }
+  }
+  let candidates=override?resolve(override.target):[...new Map([r.name,r.title].filter(Boolean).flatMap(resolve).map(e=>[e.id,e])).values()];
   if(override?.targetDescription&&candidates.length===1&&titleKey(candidates[0].description)!==titleKey(override.targetDescription)){unmatched.push({...r,reason:'Saved target title changed; verify the mapping again',suggestions:[]});continue;}
   if(!candidates.length){if(includeSuggestions&&!override&&!suggest)suggest=suggestionResolver(entries,scope);unmatched.push({...r,reason:override?'Saved target no longer matches the MIDP':'No matching document number in the current MIDP',suggestions:includeSuggestions&&!override?suggest(r.name):[]});continue;}
   if(candidates.length!==1){ambiguous.push({...r,reason:'More than one MIDP deliverable matches',candidates:candidates.map(c=>({id:c.id,name:c.name,sheet:c.sheet,row:c.row,discipline:c.discipline,asset:c.scopeId}))});continue;}
-  const e=candidates[0],id=e.id;if(!matched.has(id))matched.set(id,[]);matched.get(id).push({...r,matchReason:override?'Owner-saved match':e.matchReason});
+  const e=candidates[0],id=e.id;if(!matched.has(id))matched.set(id,[]);matched.get(id).push({...r,matchReason:repaired?'Verified renumbering of saved match':override?'Owner-saved match':e.matchReason});
  }
  const byId={};for(const [id,rows] of matched){const dates=rows.map(r=>r.date).filter(Boolean).sort(),last=dates.at(-1)||null,latest=rows.filter(r=>r.date===last),states=[...new Set(latest.map(r=>r.status).filter(Boolean))];const events=new Map();for(const r of rows){if(!r.date)continue;const key=JSON.stringify([r.date,r.reference||r.revision]);if(!events.has(key))events.set(key,{date:r.date,reference:r.reference,revisions:[],statuses:[]});const e=events.get(key);if(r.revision&&!e.revisions.includes(r.revision))e.revisions.push(r.revision);if(r.status&&!e.statuses.includes(r.status))e.statuses.push(r.status);}byId[id]={matchReasons:[...new Set(rows.map(r=>r.matchReason))],sourceNames:[...new Set(rows.map(r=>r.name))],first:dates[0]||null,latest:last,date:last,status:states.join(' / '),references:[...new Set(latest.map(r=>r.reference).filter(Boolean))].join(', '),history:[...events.values()].sort((a,b)=>a.date.localeCompare(b.date)||a.reference.localeCompare(b.reference)),entries:rows.length};}
  return {byId,matched:matched.size,unmatched,ambiguous,matchedRows:[...matched].flatMap(([id,rows])=>rows.map(r=>({...r,midpId:id,midpName:entries.find(e=>e.id===id)?.name||''})))};
