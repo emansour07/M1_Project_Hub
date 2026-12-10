@@ -1,6 +1,16 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 test('ATM general deliverables remain ATM and are labelled General without inventing a geographic parcel',()=>{const [r]=enrichMidpEntries([{scopeId:'Project-ATM-GEN',sourceResponsibility:'ATM',name:'M1-FXX-SAP-ESC-42-GS902-DWG-XX-700102'}],scope,settings);assert.equal(r.scopeResponsibility,'ATM');assert.equal(r.actualOriginator,'ATM');assert.equal(r.actualParcel,'General');assert.equal(r.parcelLabel,'General');});
 import {enrichMidpEntries} from '../midp-metadata.mjs';import {filterDeliverables} from '../delivery-core.mjs';
+test('ARX project general documents are assigned without reassigning ATM general or unknown assets',()=>{
+ const out=enrichMidpEntries([
+  {scopeId:'Project-GEN',name:'M1-FXX-SAP-BIM-XX-GB001-BEP-XX-000001'},
+  {scopeId:'Project-ATM-GEN',sourceResponsibility:'ATM',name:'M1-FXX-SAP-XXX-42-GEXXX-DCR-XX-700001'},
+  {scopeId:'Unknown',name:'M1-FXX-SAP-XXX-42-GEXXX-DCR-XX-700002'}
+ ],scope,settings);
+ assert.deepEqual(out.map(r=>r.actualOriginator),['ARX','ATM','Not assigned']);
+ assert.equal(out[0].actualParcel,'General');assert.equal(out[0].scopeResponsibility,'ARX');
+ assert.equal(filterDeliverables(out,{actualOriginator:'ARX'}).length,1);
+});
 const scope={rows:[{id:'Island-A55',code:'A55',zone:'Island',party:'ARX'},{id:'Mainland-DI1',code:'DI1',zone:'Mainland',party:'ARX'},{id:'Subsea-SS1',code:'SS1',zone:'Subsea',party:'ATM'}]},settings={companies:[{id:'egy',name:'ARX EGY',color:'#7854a8'},{id:'atm',name:'ATM',color:'#ce8b26'}],assignments:[{assetId:'Island-A55',companyId:'egy',role:''}]};
 test('actual parcels use scoped assets without rewriting numbers or collapsing TIDP rows',()=>{const rows=[{id:'1',scopeId:'Island-A55',name:'M1-YYY-SAP-IWT-05-BM010-BNM-XX-1'},{id:'2',scopeId:'Mainland-DI1',name:'M1---------'},{id:'3',scopeId:'Mainland-DI1',name:'M1---------'},{id:'4',scopeId:'Subsea-SS1',name:'M1-YYY-ATM-SS1-42-BM010-BNM-XX-1'}];const out=enrichMidpEntries(rows,scope,settings);assert.deepEqual(out.map(r=>r.actualParcel),['102','121','121','Unconfirmed']);assert.equal(out.length,4);assert.deepEqual(out.map(r=>r.name),rows.map(r=>r.name));assert.equal(out[0].writtenParcel,'YYY');assert.equal(out[1].writtenParcel,'Not provided');assert.equal(out[3].parcelNeedsCorrection,false);assert.equal(out[3].parcelLabel,'Subsea — parcel unconfirmed');assert.equal(filterDeliverables(out,{parcel:'121'}).length,2);});
 test('actual originator reflects current company assignment independently of naming code',()=>{const input=[{scopeId:'Island-A55',name:'M1-102-SAP-IWT-05-BM010-BNM-XX-1',originator:'SAP',discipline:'Mechanical'}];const out=enrichMidpEntries(input,scope,settings);assert.equal(out[0].actualOriginator,'ARX EGY');assert.equal(out[0].originator,'SAP');assert.equal(filterDeliverables(out,{actualOriginator:'ARX EGY',originator:'SAP',discipline:'Mechanical',parcel:'102'}).length,1);assert.equal(filterDeliverables(out,{actualOriginator:'ATM'}).length,0);const updated=structuredClone(settings);updated.assignments[0].companyId='atm';assert.equal(enrichMidpEntries(input,scope,updated)[0].actualOriginator,'ATM');});
