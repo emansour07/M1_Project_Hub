@@ -169,6 +169,9 @@ def masterplans(req):
     from .completeness import calculate
     from .models import CompletenessPolicy
     scores=calculate(entries,CompletenessPolicy.objects.first())
+    if not Masterplan.objects.filter(approved=True).exists():
+        from .masterplan_reference import plans
+        return JsonResponse({'plans':plans(visual_assets,entries,companies,scores),'locations':locations})
     result = []
     for p in Masterplan.objects.filter(approved=True):
         rows=[]
@@ -187,6 +190,12 @@ def masterplans(req):
                 wide.append({'name':a['name'],'code':a['code'],'scopeId':a['id'],'approval':scores.get(a['id'])})
         result.append({'zone':p.zone,'title':p.title,'image':'/api/masterplans/'+str(p.id)+'/image','sourceUrl':p.source_url,'assets':rows,'wideScope':wide})
     return JsonResponse({'plans':result,'locations':locations})
+
+@require_GET
+def reference_plan_image(req,zone):
+    from .masterplan_reference import image
+    data=image(zone)
+    return HttpResponse(data or b'',content_type='image/jpeg',status=200 if data else 404)
 
 @require_GET
 def plan_image(req,ident):

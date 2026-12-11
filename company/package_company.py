@@ -19,6 +19,8 @@ for path in (root/'pages').rglob('*'):
         files.append((path,path.relative_to(root).as_posix()))
 chart=root/'company/private/media/orgchart.svg'
 if chart.exists():files.append((chart,'company/private/media/orgchart.svg'))
+reference=root/'reference/masterplans/drawing-snapshot.json'
+files.append((reference,'reference/masterplans/drawing-snapshot.json'))
 config=(root/'pages/config.js').read_text(encoding='utf8')
 if 'workers.dev' in config or 'chatgpt.site' in config or '"companyServer":true' not in config:
     raise SystemExit('Run node build.cjs --company before packaging.')

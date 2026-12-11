@@ -46,6 +46,7 @@ urlpatterns = [
     path('api/<str:kind>/refresh',views.refresh),
     path('api/orgchart/image',views.orgchart),
     path('api/masterplans',views.masterplans),
+    path('api/masterplans/reference/<str:zone>/image',views.reference_plan_image),
     path('api/masterplans/<int:ident>/image',views.plan_image),
     path('owner/masterplan/<int:ident>/',views.map_editor),
     path('owner/masterplan/<int:ident>/image',views.owner_plan_image),
