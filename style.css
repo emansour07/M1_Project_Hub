@@ -349,3 +349,25 @@
 .cgi-company-layer .cgi-roof[aria-pressed=true] .roof-tint{fill:var(--company-color);fill-opacity:.9;stroke:none;filter:none}
 .cgi-company-layer .cgi-roof[aria-pressed=true] .roof-outline{fill:none;stroke:#fff;stroke-width:3;stroke-opacity:1;filter:drop-shadow(0 0 2px #17343f) drop-shadow(0 2px 3px #17343f);pointer-events:none}
 @media(prefers-reduced-motion:reduce){.cgi-company-layer .cgi-roof .roof-tint{transition:none}}
+
+/* One full-width canvas, with an inspector revealed only by selection. */
+#project-masterplans [data-plan-zone] .plan-layout{display:block;position:relative}
+#project-masterplans [data-plan-zone] .plan-viewport{height:auto;min-height:0;max-height:78vh;aspect-ratio:auto;overflow:auto;scrollbar-gutter:stable;overflow-anchor:none}
+#project-masterplans .plan-layout .interactive-plan{width:100%;max-width:none;margin:0}
+#project-masterplans .plan-inspector{position:absolute;right:16px;top:65px;z-index:8;width:min(370px,calc(100% - 32px));box-shadow:0 12px 45px #17343f30;border-color:#d9e2df}
+#project-masterplans .plan-inspector[hidden]{display:none}
+.plan-inspector-header{display:flex;align-items:center;justify-content:space-between;padding:10px 15px;background:#f5f8f5;font-size:11px;color:#526b66;border-bottom:1px solid #e1e8e4}
+.plan-inspector-header button{border:0;background:transparent;font-size:24px;line-height:1;padding:3px 6px;color:#233d3a;cursor:pointer}
+#project-masterplans .plan-inspector .asset-summary{max-height:min(64vh,620px);padding:16px}
+.plan-search-inline input{width:230px;max-width:100%;border:1px solid #dce4df;border-radius:7px;background:white;padding:9px 12px;font-size:12px}
+.plan-infra-controls{display:flex;gap:5px;flex-wrap:wrap}
+.plan-infra-controls button{font-size:11px;border:1px solid transparent;padding:6px 10px;border-radius:20px;background:#eaf0eb;color:#36594f;cursor:pointer}
+.plan-infra-controls button:hover{background:#dce9e1}
+.plan-infra-controls button[aria-pressed=true]{background:#254d43;color:white}
+.plan-toolbar{gap:10px;align-items:center}
+.plan-zoom{flex-shrink:0}
+.infra-total strong{font-size:28px;display:block;color:#23483e}
+.infra-breakdown{width:100%;border-collapse:collapse;font-size:12px}
+.infra-breakdown td,.infra-breakdown th{padding:9px 5px;border-bottom:1px solid #e5eae6;text-align:left}
+.infra-breakdown th{font-size:10px;color:#62756d}
+@media(max-width:600px){.plan-studio-header{flex-wrap:wrap;gap:8px}.plan-search-inline{width:100%}.plan-search-inline input{width:100%}.plan-toolbar{align-items:flex-start}.plan-infra-controls{gap:3px}.plan-infra-controls button{padding:6px 8px}#project-masterplans .plan-inspector{right:8px;width:calc(100% - 16px);top:90px}#project-masterplans .plan-inspector .asset-summary{max-height:50vh}}

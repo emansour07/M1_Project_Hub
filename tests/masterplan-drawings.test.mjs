@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {referencePlan,referencePublishedAt} from '../masterplan-reference.mjs';
-import {drawingLayout,drawingPanel,cgiCompanyLayer,masterplanView} from '../masterplan-drawing-ui.mjs';
+import {drawingLayout,drawingPanel,cgiCompanyLayer,masterplanView,infrastructureItems,infrastructurePanel} from '../masterplan-drawing-ui.mjs';
 test('reviewed drawing snapshot has two regions, printed coordinates and table levels',()=>{
  const island=referencePlan('Island'),main=referencePlan('Mainland');
  assert.equal(island.assets.length,18);assert.equal(main.assets.length,11);
@@ -25,7 +25,18 @@ test('CGI colours use current assignments and only scoped buildings; the viewer 
  assert.ok(!orange.includes('#123abc'));assert.ok(!blue.includes('context-Island-PSS1'));
  assert.match(blue,/data-scope-id="Island-A33"/);assert.equal(JSON.stringify(p),before);
  const view=masterplanView(p,0,()=>({party:'Company A',color:'#123abc'}),'');
- assert.ok(!view.includes('data-plan-mode'));assert.match(view,/Source drawing/);
+ assert.ok(!view.includes('data-plan-mode'));assert.ok(!view.includes('Source drawing'));assert.match(view,/<aside class="plan-inspector" hidden/);assert.match(view,/data-close-plan/);
  assert.match(view,/cgi-company-layer/);assert.ok(!view.includes('data-plan-layer="drawing"'));
 });
-test('asset panel retains source conflicts, escapes source text and does not invent missing levels',()=>{const p=referencePlan('Mainland'),a=p.assets.find(a=>a.id==='Mainland-WP1');const html=drawingPanel(a,p.drawingSource);assert.match(html,/-0.008/);assert.match(html,/5.749/);assert.match(html,/confirmation required/);assert.match(html,/UTM-WGS84/);const g=p.assets.find(a=>a.id==='Mainland-G03');assert.match(drawingPanel(g,p.drawingSource),/Not listed in the level table/);const malicious={...a,drawing:{...a.drawing,tag:'<script>x</script>'}};assert.ok(!drawingPanel(malicious,p.drawingSource).includes('<script>'));assert.match(drawingLayout(p,0,()=>({color:'#227766'})),/role="button"/);});
+test('asset panel retains source conflicts, escapes source text and does not invent missing levels',()=>{const p=referencePlan('Mainland'),a=p.assets.find(a=>a.id==='Mainland-WP1');const html=drawingPanel(a,p.drawingSource);assert.match(html,/-0.008/);assert.match(html,/5.749/);assert.match(html,/confirmation required/);assert.ok(!html.includes('drawing-reference'));const g=p.assets.find(a=>a.id==='Mainland-G03');assert.match(drawingPanel(g,p.drawingSource),/Not listed in the level table/);const malicious={...a,drawing:{...a.drawing,tag:'<script>x</script>'}};assert.ok(!drawingPanel(malicious,p.drawingSource).includes('<script>'));assert.match(drawingLayout(p,0,()=>({color:'#227766'})),/role="button"/);});
+
+test('infrastructure groups retain row quantities and isolate regions and disciplines',()=>{
+ const entries=[{scopeId:'Island-EW-ROD',discipline:'CVL',name:'M1-102-SAP-ERF-42-CV001-DWG-XX-000001'},{scopeId:'Island-EW-ROD',discipline:'CVL',name:'M1-102-SAP-ERF-42-CV001-DWG-XX-000001'},{scopeId:'Mainland-EW-ROD',discipline:'CVL',name:'M1-121-SAP-ERF-05-CV001-DWG-XX-000001'},{scopeId:'Island-DC1',discipline:'GEO',name:'M1-102-SAP-DC1-42-GS001-DWG-XX-000001'}];
+ const items=infrastructureItems({zone:'Island'},entries);
+ assert.equal(items.find(i=>i.key==='roads').total,2);
+ assert.equal(items.find(i=>i.key==='geo').total,1);
+ assert.equal(items.find(i=>i.key==='utilities').total,0);
+ assert.match(infrastructurePanel(items[0]),/42 · 2/);
+ assert.ok(!infrastructurePanel(items[0]).includes('05 ·'));
+ assert.match(infrastructurePanel(infrastructureItems({zone:'Mainland'},[]).find(i=>i.key==='geo')),/No geotechnical deliverables/);
+});

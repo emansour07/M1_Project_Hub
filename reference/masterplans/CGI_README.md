@@ -9,7 +9,10 @@ The CGI is conceptual massing. Coordinates, levels, source conflicts and scope
 remain supplied by `drawing-snapshot.json`; no measurements are derived from the
 generated images. A single interactive CGI view uses dynamic SVG masks to colour
 the buildings by their assigned company. These screen-space masks are display
-geometry only. The source drawing link and measured asset details remain available.
+geometry only. The full-width view opens measured asset details on selection.
+Infrastructure controls share the closable inspector, using regional MIDP records
+without inventing utility routes, geotechnical boundaries or levels. Source drawing
+links and reference disclosures are omitted from the viewer at the owner's request.
 
 ## Island prompt
 
