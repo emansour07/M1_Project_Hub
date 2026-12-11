@@ -277,3 +277,65 @@
 
 #project-masterplans [data-plan-zone=Mainland] .asset-shape text{font-size:18px}
 .asset-corner-diagram .corner-coordinate{font-size:12px}
+
+/* Masterplan studio: CGI, scope and measured drawing share one inspector. */
+#knowledge-panel-masterplans>.panel{padding:20px}
+#project-masterplans .plan-zone-switch{margin:0 0 16px;display:flex;gap:5px;border-bottom:1px solid #e4e8e6;padding-bottom:14px}
+#project-masterplans .plan-zone-switch button{font-size:12px;padding:9px 17px;border-radius:7px}
+.plan-studio-header{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-bottom:18px}
+.plan-studio-header h3{margin:0 0 4px;font-size:22px;letter-spacing:-.035em}
+.plan-source-date{font-size:11px;color:#7a888c;letter-spacing:.02em}
+.plan-studio-header>a{font-size:12px;color:#40555b;text-decoration:none;border-bottom:1px solid #bbc6c5;padding:5px 0}
+#project-masterplans [data-plan-zone] .plan-layout{grid-template-columns:minmax(0,1fr) 350px;gap:18px}
+.plan-toolbar{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:#f7f8f6;border:1px solid #e1e5e1;border-bottom:0;border-radius:12px 12px 0 0}
+.plan-toolbar .plan-view-switch{margin:0;gap:3px;border-radius:7px;padding:3px;background:#e9ede9}
+.plan-toolbar .plan-view-switch button{padding:7px 16px;font-size:12px;border:0;background:transparent;border-radius:5px}
+.plan-toolbar .plan-view-switch button[aria-pressed=true]{background:#fff;color:#1e3f43;box-shadow:0 1px 5px #102d2915;font-weight:700}
+.plan-zoom{display:flex;align-items:center;gap:2px}
+.plan-zoom button{min-width:30px;padding:6px 9px;font-size:13px;border:0;background:transparent;color:#3d5559}
+.plan-zoom button:hover{background:#e7ece8;border-radius:5px}
+.plan-viewport{height:clamp(380px,66vh,760px);overflow:auto;background:#eeeae2;border:1px solid #e1e5e1;scrollbar-width:thin;position:relative;overscroll-behavior:contain;display:block}
+#project-masterplans .plan-layout .interactive-plan{position:relative;max-width:none;border:0;border-radius:0;margin:0 auto;min-width:0;overflow:visible;background:transparent}
+.cgi-image-layer,.drawing-image-layer{position:relative}
+.cgi-image-layer>img,.drawing-image-layer>img{display:block;width:100%;height:auto}
+[data-plan-layer][hidden]{display:none!important}
+.plan-bottom-bar{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:10px 13px;border:1px solid #e1e5e1;border-top:0;border-radius:0 0 12px 12px;background:#f7f8f6}
+.plan-bottom-bar .scope-legend{margin:0;gap:8px 13px;flex-wrap:wrap;font-size:10px}
+.plan-bottom-bar .scope-legend i{width:7px;height:7px;border-radius:50%;margin-right:5px}
+.plan-zoom-readout{color:#82908c;font-size:10px;font-variant-numeric:tabular-nums}
+#project-masterplans .cgi-pin{position:absolute;transform:translate(-50%,-50%);display:inline-flex;align-items:center;gap:5px;padding:4px 7px;background:#fffffff0!important;color:#263d43!important;min-height:24px;min-width:26px;border:1px solid #ffffffbd;border-left:3px solid var(--company-color);border-radius:5px;font-size:10px;font-weight:700;box-shadow:0 2px 7px #21332e35;z-index:2;transition:transform .16s,box-shadow .16s}
+#project-masterplans .cgi-pin span{pointer-events:none}
+#project-masterplans .cgi-pin:hover,#project-masterplans .cgi-pin:focus-visible{transform:translate(-50%,-50%) translateY(-2px);box-shadow:0 5px 13px #142a3b45;outline:2px solid #f6f3e7;z-index:4}
+#project-masterplans .cgi-pin[aria-pressed=true]{background:#183d45!important;color:white!important;border-color:#183d45;border-left-color:var(--company-color);box-shadow:0 0 0 2px #fff,0 5px 12px #122b3c55;z-index:5}
+.plan-inspector{min-width:0;border:1px solid #e1e5e1;border-radius:12px;background:white;overflow:hidden;align-self:start}
+.plan-asset-search{display:block;padding:14px 17px;background:#f7f8f6;border-bottom:1px solid #e4e9e5;font-size:10px;font-weight:600;letter-spacing:.04em;color:#647974}
+.plan-asset-search input{display:block;width:100%;padding:10px 12px;margin-top:6px;font-size:12px;border:1px solid #d9e1dc;background:white;border-radius:6px;box-sizing:border-box}
+#project-masterplans .plan-inspector .asset-summary{position:static;border:0;border-radius:0;max-height:calc(66vh - 30px);overflow:auto;padding:19px;scrollbar-width:thin;background:#fff;margin:0}
+.plan-inspector .asset-summary>h3{font-size:17px;line-height:1.4;letter-spacing:-.02em}
+.plan-inspector .asset-summary>p{font-size:12px;line-height:1.5;margin:10px 0;color:#516367}
+.plan-inspector .asset-summary>p:last-child{font-size:10px;color:#83918d}
+.plan-inspector .asset-summary>p:nth-last-child(2),.plan-inspector .asset-summary>p:nth-last-child(3){padding:9px 10px;background:#f2f6f3;border-radius:5px;color:#36554f;font-size:11px}
+.plan-inspector .company-badge{border-radius:4px;font-size:10px;padding:4px 7px}
+.plan-empty{text-align:center;padding:40px 12px;color:#72847e}
+.plan-empty>span{font-size:32px;display:block;color:#51766c;margin:0 0 15px}
+.plan-empty p{font-size:12px;line-height:1.7}
+.plan-inspector .drawing-tag{font-size:11px;align-items:center}
+.plan-inspector .asset-corner-diagram{background:#f7f9f6;border-radius:8px;margin:12px 0}
+.plan-inspector .drawing-levels{font-size:12px;border-radius:7px;overflow:hidden}
+.plan-inspector .drawing-levels th{font-size:10px;padding:8px 6px;background:#eaf1ed}
+.plan-inspector .drawing-source-note{font-size:11px;border-radius:0 5px 5px 0}
+.plan-reference-footer{display:flex;gap:12px;flex-wrap:wrap;margin-top:16px;font-size:11px;color:#5b706b}
+.plan-reference-footer>details{border:1px solid #e2e8e3;border-radius:7px;padding:10px 13px;background:#fafbf9;flex:1;min-width:220px}
+.plan-reference-footer summary{cursor:pointer}
+#project-masterplans .location-register{font-size:11px;color:#7b8985;border-top:1px solid #e5e9e6;padding-top:14px}
+@media(max-width:1050px){#project-masterplans [data-plan-zone] .plan-layout{grid-template-columns:minmax(0,1fr) 310px}.plan-toolbar .plan-view-switch button{padding:7px 11px}}
+@media(max-width:800px){#project-masterplans [data-plan-zone] .plan-layout{grid-template-columns:1fr}.plan-viewport{height:60vh;min-height:330px}.plan-inspector{width:100%}#project-masterplans .plan-inspector .asset-summary{max-height:none}.plan-studio-header h3{font-size:19px}.plan-source-date{font-size:10px}}
+@media(prefers-reduced-motion:reduce){#project-masterplans .cgi-pin{transition:none}}
+
+#project-masterplans.masterplan-grid{gap:10px}
+#project-masterplans .plan-zone-switch{margin-bottom:4px;padding-bottom:12px}
+#project-masterplans [data-plan-zone=Mainland] .plan-viewport{height:auto;min-height:0;aspect-ratio:1340/450}
+#project-masterplans .cgi-pin{padding:3px 4px;font-size:9px;min-height:22px;min-width:24px}
+#project-masterplans .cgi-pin[data-scope-id="Mainland-DI1"]{margin-top:-15px}
+#project-masterplans .cgi-pin[data-scope-id="Mainland-FP1"]{margin-top:8px}
+@media(max-width:800px){#project-masterplans [data-plan-zone=Mainland] .plan-viewport{min-height:180px}.plan-studio-header{margin-bottom:12px}}
