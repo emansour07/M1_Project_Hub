@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {referencePlan,referencePublishedAt} from '../masterplan-reference.mjs';
-import {drawingLayout,drawingPanel} from '../masterplan-drawing-ui.mjs';
+import {drawingLayout,drawingPanel,cgiCompanyLayer,masterplanView} from '../masterplan-drawing-ui.mjs';
 test('reviewed drawing snapshot has two regions, printed coordinates and table levels',()=>{
  const island=referencePlan('Island'),main=referencePlan('Mainland');
  assert.equal(island.assets.length,18);assert.equal(main.assets.length,11);
@@ -16,4 +16,16 @@ test('reviewed drawing snapshot has two regions, printed coordinates and table l
  assert.equal(main.assets.find(a=>a.id==='Mainland-FP1').drawing.corners[0].east,'323799.002');
 });
 test('later owner plan takes precedence, legacy plan storage is not mutated',()=>{const old={revision:4,updatedAt:1,assets:[]};assert.equal(referencePlan('Island',old).revision,4);assert.deepEqual(old.assets,[]);const latest={...old,updatedAt:referencePublishedAt+1};assert.equal(referencePlan('Island',latest),latest);});
+test('CGI colours use current assignments and only scoped buildings; the viewer has no mode switch',()=>{
+ const p=referencePlan('Island'),before=JSON.stringify(p);
+ const blue=cgiCompanyLayer(p,0,()=>({party:'Company A',color:'#123abc'}));
+ const orange=cgiCompanyLayer(p,0,()=>({party:'Company B',color:'#aa7711'}));
+ assert.equal((blue.match(/class="asset-shape cgi-roof"/g)||[]).length,16);
+ assert.match(blue,/--company-color:#123abc/);assert.match(orange,/--company-color:#aa7711/);
+ assert.ok(!orange.includes('#123abc'));assert.ok(!blue.includes('context-Island-PSS1'));
+ assert.match(blue,/data-scope-id="Island-A33"/);assert.equal(JSON.stringify(p),before);
+ const view=masterplanView(p,0,()=>({party:'Company A',color:'#123abc'}),'');
+ assert.ok(!view.includes('data-plan-mode'));assert.match(view,/Source drawing/);
+ assert.match(view,/cgi-company-layer/);assert.ok(!view.includes('data-plan-layer="drawing"'));
+});
 test('asset panel retains source conflicts, escapes source text and does not invent missing levels',()=>{const p=referencePlan('Mainland'),a=p.assets.find(a=>a.id==='Mainland-WP1');const html=drawingPanel(a,p.drawingSource);assert.match(html,/-0.008/);assert.match(html,/5.749/);assert.match(html,/confirmation required/);assert.match(html,/UTM-WGS84/);const g=p.assets.find(a=>a.id==='Mainland-G03');assert.match(drawingPanel(g,p.drawingSource),/Not listed in the level table/);const malicious={...a,drawing:{...a.drawing,tag:'<script>x</script>'}};assert.ok(!drawingPanel(malicious,p.drawingSource).includes('<script>'));assert.match(drawingLayout(p,0,()=>({color:'#227766'})),/role="button"/);});

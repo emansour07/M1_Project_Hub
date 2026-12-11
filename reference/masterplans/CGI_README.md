@@ -7,7 +7,9 @@ are retained unchanged in `assets/m1-island-masterplan-cgi.png` and
 
 The CGI is conceptual massing. Coordinates, levels, source conflicts and scope
 remain supplied by `drawing-snapshot.json`; no measurements are derived from the
-generated images. The Scope and Drawing modes retain the measured reference.
+generated images. A single interactive CGI view uses dynamic SVG masks to colour
+the buildings by their assigned company. These screen-space masks are display
+geometry only. The source drawing link and measured asset details remain available.
 
 ## Island prompt
 

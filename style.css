@@ -339,3 +339,13 @@
 #project-masterplans .cgi-pin[data-scope-id="Mainland-DI1"]{margin-top:-15px}
 #project-masterplans .cgi-pin[data-scope-id="Mainland-FP1"]{margin-top:8px}
 @media(max-width:800px){#project-masterplans [data-plan-zone=Mainland] .plan-viewport{min-height:180px}.plan-studio-header{margin-bottom:12px}}
+.plan-interaction-hint{font-size:11px;color:#607670;padding-left:4px}
+.cgi-company-layer{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none;overflow:visible}
+.cgi-company-layer .cgi-roof{cursor:pointer;pointer-events:none}
+.cgi-company-layer .cgi-roof .roof-tint{fill:var(--company-color);fill-opacity:.68;stroke:none;filter:none;mix-blend-mode:multiply;pointer-events:all;transition:fill-opacity .15s}
+.cgi-company-layer .cgi-roof .roof-outline{fill:none;stroke:var(--company-color);stroke-width:1;stroke-opacity:.45;filter:none;pointer-events:none;vector-effect:non-scaling-stroke}
+.cgi-company-layer .cgi-roof:hover .roof-tint,.cgi-company-layer .cgi-roof:focus-visible .roof-tint{fill-opacity:.84}
+.cgi-company-layer .cgi-roof:hover .roof-outline,.cgi-company-layer .cgi-roof:focus-visible .roof-outline{stroke:white;stroke-width:2;stroke-opacity:1}
+.cgi-company-layer .cgi-roof[aria-pressed=true] .roof-tint{fill:var(--company-color);fill-opacity:.9;stroke:none;filter:none}
+.cgi-company-layer .cgi-roof[aria-pressed=true] .roof-outline{fill:none;stroke:#fff;stroke-width:3;stroke-opacity:1;filter:drop-shadow(0 0 2px #17343f) drop-shadow(0 2px 3px #17343f);pointer-events:none}
+@media(prefers-reduced-motion:reduce){.cgi-company-layer .cgi-roof .roof-tint{transition:none}}
