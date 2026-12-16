@@ -2,7 +2,7 @@ import {filterDeliveryMonitor,DISCIPLINE_CODES,statusLabel,deliveryStatusLabel} 
 import {deliverableCategory,deliverableStage,stageLabel} from './delivery-core.mjs';
 import {confirmedCodeScope} from './asset-code-policy.mjs';
 import {assetCodes} from './asset-names.mjs';
-import {documentKey} from './submissions-core.mjs';
+import {documentKey,isExcludedWorkflow} from './submissions-core.mjs';
 export function exportTable(rows,source){return [
  ['Submitted document','Description','Review workflow','Review ID','Workflow deliverables','Workflow mapped','Workflow unmapped','MIDP document','Match status','Submission date','Revision','Outcome','Match / reason','Log row','Log file','Log date'],
  ...rows.map(r=>[r.name,r.title,r.workflowName,r.reference,r.workflowCounts?.total,r.workflowCounts?.mapped,r.workflowCounts?.unmapped,r.midpName,r.kind,r.date,r.revision,r.status,r.reason,r.sourceRow,source.source,source.asOf])];}
@@ -30,3 +30,34 @@ export function mainRegisterTable(rows){return [
  ['Deliverable','Description','Type','Region','Asset','Discipline','RIBA stage','Delivery status','MIDP match','Planned date','Internal submission date','SAPAC submission date','MACE submission date','Review workflows','Workflow quantities (total / mapped / unmapped)','Submitted files','Log submission dates','Match / reason','TIDP or log','Sheet','Row'],
  ...rows.map(r=>[r.name,r.description,r.category,r.region,r.assetLabel,r.discipline,stageLabel(r.stage),r.isUnmapped?'Submitted — MIDP match pending':deliveryStatusLabel(r),r.matchStatus==='mapped'?'Mapped':r.matchStatus==='unmapped'?'Unmapped':'Not in ARX–SAPAC log',r.plannedDate,r.internalDate,r.sapacDate,r.maceDate,r.workflows.map(w=>[w.reference?'#'+w.reference:'',w.name].filter(Boolean).join(' · ')).join('\n'),r.workflows.map(w=>(w.reference?'#'+w.reference+': ':'')+(w.counts?[w.counts.total,w.counts.mapped,w.counts.unmapped].join(' / '):'Not provided')).join('\n'),[...new Set(r.submissionFiles.map(f=>f.name))].join('\n'),[...new Set(r.submissionFiles.map(f=>f.date).filter(Boolean))].sort().join(', '),r.evidence,r.sourceName,r.sheet,r.row])];}
 export function createMainRegisterWorkbook(XLSX,rows){const table=mainRegisterTable(rows),sheet=XLSX.utils.aoa_to_sheet(table.map((r,i)=>i?r.map((v,j)=>j>=9&&j<=12&&/^\d{4}-\d{2}-\d{2}$/.test(v||'')?{t:'n',v:Math.round((Date.parse(v+'T00:00:00Z')-Date.UTC(1899,11,30))/86400000),z:'dd mmm yyyy'}:v):r));sheet['!autofilter']={ref:sheet['!ref']};sheet['!cols']=table[0].map((h,i)=>({wch:[0,1,13,14,15,17,18].includes(i)?55:20}));const book=XLSX.utils.book_new();XLSX.utils.book_append_sheet(book,sheet,'Delivery register');return book;}
+
+// An internal review is evidence of receipt even if there is no MIDP match
+// or the package has since been sent on to SAPAC. Keep each ACC file version.
+export function atmReviews(reviews,{from='',to='',status='',q=''}={}){
+ const result=[],term=q.trim().toLowerCase(),atm=/^ATM(?:[^a-z0-9]|$)/i;
+ for(const r of reviews||[]){
+  if(![r.name,r.workflow].some(s=>atm.test(String(s||'').trim())))continue;
+  if(/^void/i.test(r.status)||[r.name,r.workflow].some(isExcludedWorkflow))continue;
+  if(status&&r.status!==status || (from||to)&&(!r.date||from&&r.date<from||to&&r.date>to))continue;
+  const match=[r.name,r.workflow,'#'+r.id,r.discipline,r.initiator].join(' ').toLowerCase().includes(term);
+  const files=(r.files||[]).filter(f=>match||[f.name,f.scopeName,f.scopeId,f.description].join(' ').toLowerCase().includes(term));
+  if(match||files.length)result.push({...r,files});
+ }
+ return result.sort((a,b)=>String(b.date||'').localeCompare(a.date||'')||Number(b.id)-Number(a.id));
+}
+export function atmReviewWorkbook(XLSX,reviews){
+ const book=XLSX.utils.book_new();
+ const day=s=>/^\d{4}-\d{2}-\d{2}$/.test(s||'')?{t:'n',v:Math.round((Date.parse(s+'T00:00:00Z')-Date.UTC(1899,11,30))/86400000),z:'dd mmm yyyy'}:'';
+ const link=r=>r.url?{t:'s',v:'Open review '+r.id,l:{Target:r.url}}:'';
+ const add=(name,table,widths)=>{
+  const sheet=XLSX.utils.aoa_to_sheet(table);
+  sheet['!cols']=widths.map(wch=>({wch}));
+  sheet['!autofilter']={ref:sheet['!ref']};
+  XLSX.utils.book_append_sheet(book,sheet,name);
+ };
+ add('Reviews',[['Review ID','Submitted to ARX','Review name','Workflow','Initiator','Discipline','Status','Files in selection','Review closed','ACC'],
+ ...reviews.map(r=>[r.id,day(r.date),r.name,r.workflow,r.initiator,r.discipline,r.status,r.files.length,day(r.closed),link(r)])],[13,21,74,32,26,19,16,21,19,21]);
+ add('Files',[['Review ID','Submitted to ARX','File name','Version','File outcome','Asset code','Asset name','Discipline','Review name','Review status','ACC'],
+ ...reviews.flatMap(r=>r.files.map(f=>[r.id,day(r.date),f.name,f.version,f.status,f.scopeId?assetCodes(f.scopeId).label:'',f.scopeName,r.discipline,r.name,r.status,link(r)]))],[13,21,68,11,29,20,50,20,74,18,21]);
+ return book;
+}

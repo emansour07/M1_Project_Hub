@@ -8,13 +8,13 @@ const palette=['#178b82','#d89831','#647bc0','#aa6eb5','#528cac','#b76b59','#7c9
 const stageColour=code=>({'05':'#178b82','22':'#d89831','32':'#647bc0','42':'#aa6eb5','21':'#b76b59','31':'#528cac','41':'#7c9561'}[code]||'#8d939b');
 export function readMidpSelection(key){return [...$('midp-'+key).selectedOptions].map(o=>o.value).filter(Boolean);}
 export function setMidpSelection(key,value){const values=selectedValues(value),select=$('midp-'+key);for(const value of values)if(![...select.options].some(o=>o.value===value)){const o=document.createElement('option');o.value=value;o.textContent=value;select.append(o);}for(const o of select.options)o.selected=values.includes(o.value);}
-export function paintMidpFilter(key,values,current,label){
+export function paintMidpFilter(key,values,current,label,marker=()=>""){
  const select=$('midp-'+key),chosen=selectedValues(current),all=[...new Set([...values,...chosen])];
  select.innerHTML=all.map(value=>'<option value="'+H.esc(value)+'"'+(chosen.includes(value)?' selected':'')+'>'+H.esc(label(value))+'</option>').join('');
  const details=$('midp-pick-'+key),query=details.querySelector('input[type="search"]'),q=query.value.toLowerCase(),focused=document.activeElement?.dataset.pickValue;
  details.querySelector('summary').textContent=chosen.length===0?'All':chosen.length===1?label(chosen[0]):chosen.length+' selected';
  details.classList.toggle('has-selection',!!chosen.length);
- details.querySelector('.midp-pick-options').innerHTML=all.map(value=>'<label'+(!label(value).toLowerCase().includes(q)?' hidden':'')+'><input type="checkbox" data-pick-value="'+H.esc(value)+'"'+(chosen.includes(value)?' checked':'')+(!values.includes(value)&&!chosen.includes(value)?' disabled':'')+'><span>'+H.esc(label(value))+(!values.includes(value)?' · no matches':'')+'</span><small data-pick-count></small></label>').join('')||'<p class="quiet">No matching choices</p>';
+ details.querySelector('.midp-pick-options').innerHTML=all.map(value=>'<label'+(!label(value).toLowerCase().includes(q)?' hidden':'')+'><input type="checkbox" data-pick-value="'+H.esc(value)+'"'+(chosen.includes(value)?' checked':'')+(!values.includes(value)&&!chosen.includes(value)?' disabled':'')+'><span>'+marker(value)+H.esc(label(value))+(!values.includes(value)?' · no matches':'')+'</span><small data-pick-count></small></label>').join('')||'<p class="quiet">No matching choices</p>';
  if(focused&&details.open)[...details.querySelectorAll('[data-pick-value]')].find(e=>e.dataset.pickValue===focused)?.focus({preventScroll:true});
 }
 export function setupMidpDashboard(helpers){

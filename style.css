@@ -371,3 +371,61 @@
 .infra-breakdown td,.infra-breakdown th{padding:9px 5px;border-bottom:1px solid #e5eae6;text-align:left}
 .infra-breakdown th{font-size:10px;color:#62756d}
 @media(max-width:600px){.plan-studio-header{flex-wrap:wrap;gap:8px}.plan-search-inline{width:100%}.plan-search-inline input{width:100%}.plan-toolbar{align-items:flex-start}.plan-infra-controls{gap:3px}.plan-infra-controls button{padding:6px 8px}#project-masterplans .plan-inspector{right:8px;width:calc(100% - 16px);top:90px}#project-masterplans .plan-inspector .asset-summary{max-height:50vh}}
+.originator-code {
+  display: inline-block;
+  padding: 0 6px 0 5px;
+  border-left: 3px solid var(--originator, #64748b);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--originator, #64748b) 14%, #fff);
+  color: #111827;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.originator-dot {
+  display: inline-block;
+  flex: none;
+  margin-right: 5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--originator, #64748b);
+}
+.originator-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 6px 0;
+  align-items: center;
+  color: #111827;
+  font-size: 12px;
+}
+.originator-key > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+@media (forced-colors: active) {
+  .originator-code { border: 1px solid; border-left-width: 3px; }
+  .originator-dot { forced-color-adjust: none; }
+}
+.originator-key:empty{display:none}
+.originator-key .originator-dot{margin:0}
+
+#atm-download{background:#111;color:white}#atm-reviews{max-width:none;width:min(1020px,calc(100vw - 28px));max-height:88dvh;padding:18px;overflow:auto}
+.atm-header,.atm-filters{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.atm-header h2{margin:0 auto 0 0}
+.atm-filters{align-items:end}
+.atm-filters label{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;min-width:0;padding:0}.atm-filters input,.atm-filters select{min-width:0;width:100%}.atm-filters label:not(:last-of-type){min-width:130px}
+.atm-filters label:last-of-type{flex:1;min-width:160px}
+#atm-count{color:#425467;font-size:13px;font-weight:600}
+#atm-list{max-height:52dvh;overflow:auto;font-size:13px}
+#atm-list summary,.atm-file{display:grid;grid-template-columns:42px 1fr 100px 74px 70px;gap:8px;align-items:center;padding:10px 6px;border-top:1px solid #e6e9ed;cursor:pointer;overflow-wrap:anywhere}
+#atm-list summary strong:before{content:'▸ ';color:#08796f}
+#atm-list details[open] summary strong:before{content:'▾ '}
+#atm-list summary:hover,#atm-list details[open] summary{background:#eff7f6}
+#atm-list details p{padding:0 8px}
+#atm-list .atm-file{grid-template-columns:1fr 40px minmax(75px,22%);cursor:auto;padding:6px 12px;font-size:12px}
+@media(max-width:700px){#atm-list summary{grid-template-columns:1fr auto auto}#atm-list summary span:first-of-type{grid-column:2/-1}.atm-filters label{flex:1}}
+#atm-reviews .atm-filters input{width:100%;height:40px;margin:0;padding:8px 10px}
