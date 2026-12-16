@@ -1,18 +1,18 @@
 import {deliveryPalette,originatorCode,originatorDot} from './company-core.mjs';
 import {atmReviews,atmReviewWorkbook,buildMainRegister,filterMainRegister,mainRegisterTable,createMainRegisterWorkbook} from './delivery-gaps-ui.mjs';
 import {contractNameHtml} from './asset-names.mjs';
-import {deliveryPackages,COMPLETED_STATES,DELIVERY_STATES,HIERARCHY,STAGE_SHORT,deliveryStages,contractualStage,stageGroupScope,deliveryMatrixStages,buildDeliveryMonitor,filterDeliveryMonitor,deliveryCounts,deliveryRates,deliveryGroups,deliveryValue,deliveryPath,deliverySplit,progressExportPlan,statusLabel} from './delivery-monitor-core.mjs';
+import {deliveryPackages,packageRow,COMPLETED_STATES,DELIVERY_STATES,HIERARCHY,STAGE_SHORT,deliveryStages,contractualStage,stageGroupScope,deliveryMatrixStages,buildDeliveryMonitor,filterDeliveryMonitor,deliveryCounts,deliveryRates,deliveryGroups,deliveryValue,deliveryPath,deliverySplit,progressExportPlan,statusLabel} from './delivery-monitor-core.mjs';
 import {stageLabel} from './delivery-core.mjs';
 import {exportDeliveryPpt} from './delivery-monitor-ppt.mjs';
 import {EXPORT_SECTIONS,EXPORT_SPLITS,exportDeliveryXlsx,exportPackageXlsx} from './delivery-monitor-xlsx.mjs';
 // Delivery status: Whole project → Island/Mainland → Asset → Discipline → RIBA stage.
 // The view only selects and counts deliverables; every status comes from delivery-monitor-core.mjs.
 let H,source={},report,filters={},split=null,scale='share',sort='az',page=0,openPick=null,pickSearch='',assets=new Map(),regionCodes=new Map(),expanded=new Set(),expandAll=false,stageColumns=true;
-let packageView=false,combineAssets=false,packageData=null;
+let packageRows=[],packageRegister=[],packageView=false,combineAssets=false,packageData=null;
 const completedSelected=()=>sel('state').length===COMPLETED_STATES.length&&COMPLETED_STATES.every(k=>sel('state').includes(k));
 let registerRows=[],registerMode='all',registerWorkflow='',midpExportBusy=false;
 const PAGE=25,$=id=>document.getElementById(id);
-const FIELDS={category:['Type','types'],region:['Region','regions'],packageParcel:['Parcel','parcels'],asset:['Asset','assets'],discipline:['Discipline','disciplines'],stage:['RIBA stage','RIBA stages'],responsibility:['ARX / ATM','parties'],actualOriginator:['Company','companies'],state:['Status','statuses'],inArxReviews:['ARX reviews','ARX review filters'],internalOnly:['Submission','submission filters'],codeWrong:['Number code','number code filters']};
+const FIELDS={category:['Type','types'],region:['Region','regions'],packageParcel:['Parcel','parcels'],packageGeneral:['Source','sources'],asset:['Asset','assets'],discipline:['Discipline','disciplines'],stage:['RIBA stage','RIBA stages'],responsibility:['ARX / ATM','parties'],actualOriginator:['Company','companies'],state:['Status','statuses'],inArxReviews:['ARX reviews','ARX review filters'],internalOnly:['Submission','submission filters'],codeWrong:['Number code','number code filters']};
 const PICKS=['category','region','packageParcel','asset','discipline','stage','responsibility','actualOriginator','state'],SPLITS=['asset','discipline','stage','category','actualOriginator'];
 const SHORT={outstanding:'Outstanding',progress:'In progress',submitted:'Submitted to SAPAC',mace:'Submitted to MACE',approved:'Approved by MACE',returned:'Returned'};
 const STATE=Object.fromEntries(DELIVERY_STATES.map(s=>[s.key,s]));
@@ -21,16 +21,16 @@ const stamp=v=>v?new Date(v).toLocaleString('en-GB',{timeZone:'Asia/Dubai',dateS
 const cmp=(a,b)=>String(a).localeCompare(String(b),undefined,{numeric:true});
 const sel=k=>filters[k]||[];
 // A region carries its parcel code from the scope register (Island 102, Mainland 121); placeholder codes are not shown.
-const text=(k,v)=>k==='inArxReviews'?'In ARX reviews':k==='internalOnly'?'Internal only — not sent to SAPAC':k==='codeWrong'?'Wrong discipline code in number':k==='region'?v+(regionCodes.has(v)?' ('+regionCodes.get(v)+')':''):k==='asset'?assets.get(v)?.label||v:k==='stage'?STAGE_SHORT[v]||v:k==='state'?SHORT[v]||statusLabel(v):v;
+const text=(k,v)=>k==='packageGeneral'?'General TIDP':k==='inArxReviews'?'In ARX reviews':k==='internalOnly'?'Internal only — not sent to SAPAC':k==='codeWrong'?'Wrong discipline code in number':k==='region'?v+(regionCodes.has(v)?' ('+regionCodes.get(v)+')':''):k==='asset'?assets.get(v)?.label||v:k==='stage'?STAGE_SHORT[v]||v:k==='state'?SHORT[v]||statusLabel(v):v;
 const full=(k,v)=>k==='stage'?stageLabel(v):k==='state'?statusLabel(v):text(k,v);
 const brief=(k,v)=>k==='asset'?text(k,v).split(' · ')[0]:text(k,v);
 const dated=()=>!!(filters.start||filters.end),invalidDates=()=>!!(filters.start&&filters.end&&filters.start>filters.end);
 const period=()=>(filters.start||'…')+' → '+(filters.end||'…');
 const active=()=>Object.values(filters).some(v=>Array.isArray(v)?v.length:!!v);
 function set(k,values){if(values?.length)filters[k]=values;else delete filters[k];page=0;}
-function selected(){return report?filterDeliveryMonitor(report.rows,filters):[];}
-function selectedRegister(){return filterMainRegister(registerRows,filters,registerMode,registerWorkflow);}
-function without(key){if(!report)return [];return filterDeliveryMonitor(report.rows,key==='dates'?{...filters,start:'',end:''}:{...filters,[key]:[]});}
+function selected(){return report?filterDeliveryMonitor(packageView?packageRows:report.rows,filters):[];}
+function selectedRegister(){return filterMainRegister(packageView?packageRegister:registerRows,filters,registerMode,registerWorkflow);}
+function without(key){if(!report)return [];return filterDeliveryMonitor(packageView?packageRows:report.rows,key==='dates'?{...filters,start:'',end:''}:{...filters,[key]:[]});}
 function currentSplit(){return deliverySplit(filters,stageColumns,split);}
 function exportStart(){const depth=$('monitor-depth').value;return depth==='view'?Math.max(0,HIERARCHY.indexOf(currentSplit())):Math.min(deliveryPath(filters).length,stageColumns?2:3);}
 function contextText(rows){const path=deliveryPath(filters),extra=Object.keys(FIELDS).filter(k=>!path.includes(k)&&sel(k).length).map(k=>FIELDS[k][0]+': '+sel(k).map(v=>k==='state'?statusLabel(v):brief(k,v)).join(', '));
@@ -41,7 +41,7 @@ export function setupDeliveryMonitor(ctx){H=ctx;packageView=new URLSearchParams(
  const view=document.createElement('div');view.id='delivery-monitor';view.innerHTML=`<div class="dm-head"><div><p class="eyebrow">M1 / ENGINEERING DELIVERY</p><h1>Delivery status</h1></div><p id="monitor-sources" class="dm-meta"></p><div class="dm-actions"><button type="button" data-atm-reviews>ATM → ARX reviews</button><select id="monitor-depth" aria-label="PowerPoint detail"><option value="view">PPT: this view</option><option value="region">PPT: down to regions</option><option value="asset">PPT: down to assets</option><option value="discipline">PPT: down to disciplines</option><option value="stage">PPT: full hierarchy</option></select><button id="monitor-ppt" class="dark-button" disabled>PowerPoint ↓</button><button id="monitor-csv" disabled>CSV ↓</button><button id="monitor-xlsx" class="dark-button" disabled>Dashboard export ↓</button><button id="monitor-midp" disabled>MIDP export ↓</button></div></div>
  <dialog id="monitor-export" class="dm-dialog" aria-labelledby="monitor-export-title"><form method="dialog"><h2 id="monitor-export-title">Dashboard export</h2><p class="dm-dialog-note">Executive Excel workbook with editable charts and the ARX and SAPAC logos. It follows the current selection:</p><p id="monitor-export-scope" class="dm-dialog-scope"></p><fieldset><legend>Include</legend>${EXPORT_SECTIONS.map(([key,name,help])=>'<label><input type="checkbox" data-export-section="'+key+'"'+(key==='register'?'':' checked')+'><span><b>'+name+'</b><small>'+help+'</small></span></label>'+(EXPORT_SPLITS[key]?'<label class="dm-split"><span>Split further by</span><select data-export-split="'+key+'"><option value="">No further split</option>'+EXPORT_SPLITS[key].map(([v,n])=>'<option value="'+v+'">'+n+'</option>').join('')+'</select></label>':'')).join('')}</fieldset><p id="monitor-export-note" class="dm-dialog-note" role="status"></p><div class="dm-dialog-actions"><button value="cancel">Cancel</button><button id="monitor-export-go" class="dark-button" value="go">Excel ↓</button></div></form></dialog>
  <dialog id="monitor-midp-dialog" class="dm-dialog" aria-labelledby="monitor-midp-title"><form method="dialog"><h2 id="monitor-midp-title">MIDP export</h2><p class="dm-dialog-note">SAPAC/MACE format with asset tabs and matrices. Uses the deliverables selected in Delivery overview.</p><p id="monitor-midp-context" class="dm-dialog-scope"></p><label for="monitor-midp-scope">Scope</label><select id="monitor-midp-scope"><option value="combined">Combined scope</option><option value="original">Original scope</option><option value="additional">Additional scope</option></select><p class="dm-dialog-note">Original: green contractual stages, retained RIBA 2 and General documents. Additional: blue stages.</p><p id="monitor-midp-note" role="status"></p><div class="dm-dialog-actions"><button value="cancel">Cancel</button><button id="monitor-midp-go" class="dark-button">Export MIDP · Excel ↓</button></div></form></dialog>
- <div class="dm-package-nav"><div class="dm-seg" role="group" aria-label="Delivery view"><button data-delivery-view="overview" aria-pressed="true">Overview</button><button data-delivery-view="packages" aria-pressed="false">Packages</button></div><span id="package-summary"></span></div>
+ <div class="dm-package-nav"><div class="dm-seg" role="group" aria-label="Delivery view"><button data-delivery-view="overview" aria-pressed="true">Overview</button><button data-delivery-view="packages" aria-pressed="false">Packages <span id="package-count" aria-live="polite" hidden></span></button></div><span id="package-summary"></span></div>
  <section class="dm-card dm-filters" id="monitor-filters" aria-label="Delivery status filters"></section>
  <div class="dm-scope"><nav class="dm-crumbs" id="monitor-crumbs" aria-label="Selection"></nav><span id="monitor-chips" class="dm-chips"></span><span class="dm-denom" id="monitor-denom"></span></div>
  <p id="arx-live-note" role="status" hidden></p><p id="monitor-message" role="status"></p>
@@ -78,15 +78,27 @@ export function updateDeliveryMonitor(data){source={...source,...data};report=bu
   if(company){r.actualOriginator=company.party;r.actualOriginatorColor=company.color;}
  }
  registerRows=buildMainRegister(report.rows,source.midp?.submissionGaps,source.scope?.rows||[]);assets=new Map(report.rows.map(r=>[deliveryValue(r,'asset'),{label:r.assetLabel,region:r.region}]));
+ packageRows=report.rows.map(packageRow);packageRegister=registerRows.map(packageRow);
  const parcels=new Map();for(const a of source.scope?.rows||[]){if(!parcels.has(a.zone))parcels.set(a.zone,new Set());parcels.get(a.zone).add(String(a.parcel??''));}
  regionCodes=new Map([...parcels].filter(([,codes])=>codes.size===1&&/^\d+$/.test([...codes][0])).map(([zone,codes])=>[zone,[...codes][0]]));render();}
 
 function onClick(e){const t=e.target,by=name=>t.closest('[data-monitor-'+name+']'),pick=by('pick');
  const switcher=t.closest('[data-delivery-view]');
- if(switcher){packageView=switcher.dataset.deliveryView==='packages';page=0;openPick=null;render();return;}
+ if(switcher){
+  const next=switcher.dataset.deliveryView==='packages';
+  if(packageView&&!next){
+   for(const k of ['asset','discipline'])if(sel(k).includes('General')){
+    if(sel(k).length===1)filters.packageGeneral=['yes'];
+    delete filters[k];
+   }
+  }
+  packageView=next;page=0;openPick=null;render();return;
+ }
  const detail=t.closest('[data-package-index]');
  if(detail){
-  Object.assign(filters,packageData.packages[Number(detail.dataset.packageIndex)].filters);
+  const target=packageData.packages[Number(detail.dataset.packageIndex)].filters;
+  delete filters.asset;delete filters.discipline;delete filters.packageGeneral;
+  Object.assign(filters,target);
   page=0;packageView=false;openPick=null;render();showRegister();return;
  }
  if(t.closest('#monitor-completed')){
@@ -248,20 +260,21 @@ function renderPackages(rows,pending){
  const {esc}=H;
  packageData=deliveryPackages(rows,combineAssets);
  const {packages,totals,headers}=packageData;
+ $('package-count').textContent=num(packages.length);
  $('monitor-csv').disabled=$('monitor-register-excel').disabled=!packages.length;
  $('package-summary').textContent='Completed includes submissions to SAPAC or beyond. In ARX reviews includes open and closed reviews.';
  $('monitor-register-sub').textContent=num(packages.length)+(packages.length===1?' package':' packages')+' · '+num(totals[4])+(totals[4]===1?' deliverable':' deliverables');
- $('monitor-register-note').textContent=(pending?num(pending)+' unmapped documents excluded. ':'')+'Select a total to open its package. Other includes specifications, calculations and uncategorised documents.';
+ $('monitor-register-note').textContent=(pending?num(pending)+' unmapped documents excluded. ':'')+'Select a total to open the register. General TIDP entries are grouped by parcel and stage.';
  $('package-table').innerHTML=packages.length?'<table aria-label="Filtered delivery packages"><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+
- packages.map(({cells},index)=>'<tr>'+cells.map((v,i)=>'<td>'+(i===8?'<button class="dm-link" data-package-index="'+index+'" aria-label="Open '+esc(cells.slice(0,4).join(' · '))+' in register">'+num(v)+'</button>':i<4?esc(v):num(v))+'</td>').join('')+'</tr>').join('')+
- '</tbody><tfoot><tr><th colspan="4">Total</th>'+totals.map(n=>'<td>'+num(n)+'</td>').join('')+'</tr></tfoot></table>':
+ packages.map(({cells},index)=>'<tr>'+cells.map((v,i)=>'<td>'+(i===10?'<button class="dm-link" data-package-index="'+index+'" aria-label="Open '+esc(cells.slice(1,6).join(' · '))+' in register">'+num(v)+'</button>':i>0&&i<6?esc(v):num(v))+'</td>').join('')+'</tr>').join('')+
+ '</tbody><tfoot><tr><th colspan="6">'+num(packages.length)+(packages.length===1?' package':' packages')+' · Total</th>'+totals.map(n=>'<td>'+num(n)+'</td>').join('')+'</tr></tfoot></table>':
  '<p class="dm-cap">'+(pending?'Unmapped submissions have no confirmed MIDP package. Switch to Overview to see them in the register.':'No MIDP packages match these filters.')+'</p>';
 }
 function renderRegister(){const {esc}=H,rows=selectedRegister(),pages=Math.max(1,Math.ceil(rows.length/PAGE));page=Math.max(0,Math.min(page,pages-1));
- const base=filterMainRegister(registerRows,filters),choices=[...new Map(base.flatMap(r=>r.workflows.map(w=>[w.key,w]))).values()].sort((a,b)=>cmp(a.reference,b.reference));
+ const register=packageView?packageRegister:registerRows,base=filterMainRegister(register,filters),choices=[...new Map(base.flatMap(r=>r.workflows.map(w=>[w.key,w]))).values()].sort((a,b)=>cmp(a.reference,b.reference));
  $('monitor-register-workflow').innerHTML='<option value="">All review workflows</option>'+choices.map(w=>'<option value="'+esc(w.key)+'">'+esc((w.reference?'#'+w.reference+' · ':'')+(w.name||'Workflow not provided'))+'</option>').join('');
  if(registerWorkflow&&!choices.some(w=>w.key===registerWorkflow)){registerWorkflow='';page=0;return renderRegister();}$('monitor-register-workflow').value=registerWorkflow;
- for(const b of document.querySelectorAll('[data-register-mode]')){const mode=b.dataset.registerMode,n=filterMainRegister(registerRows,filters,mode,registerWorkflow).length;b.setAttribute('aria-pressed',String(registerMode===mode));b.textContent=({all:'All',mapped:'Mapped',unmapped:'Unmapped',notLogged:packageView?'No ARX–SAPAC match':'Not in submission log'}[mode])+' · '+num(n);}
+ for(const b of document.querySelectorAll('[data-register-mode]')){const mode=b.dataset.registerMode,n=filterMainRegister(register,filters,mode,registerWorkflow).length;b.setAttribute('aria-pressed',String(registerMode===mode));b.textContent=({all:'All',mapped:'Mapped',unmapped:'Unmapped',notLogged:packageView?'No ARX–SAPAC match':'Not in submission log'}[mode])+' · '+num(n);}
  const pending=rows.filter(r=>r.isUnmapped).length;
  const view=$('delivery-monitor');
  view.classList.toggle('show-packages',packageView);
@@ -270,7 +283,7 @@ function renderRegister(){const {esc}=H,rows=selectedRegister(),pages=Math.max(1
  $('document-table').hidden=packageView;
  $('register-heading').textContent=packageView?'Delivery packages':'Register';
  $('monitor-register-excel').textContent=packageView?'Export packages · Excel ↓':'Export register · Excel';
- $('package-summary').textContent='';
+ $('package-summary').textContent='';$('package-count').hidden=!packageView;
  if(packageView){renderPackages(rows,pending);return;}
  packageData=null;
  $('monitor-register-sub').textContent=report?.loaded?num(rows.length-pending)+' MIDP deliverables'+(pending?' + '+num(pending)+' unmapped submitted documents':''):'';

@@ -37,7 +37,7 @@ const STYLES=XML+'<styleSheet xmlns="http://schemas.openxmlformats.org/spreadshe
 // A sheet under construction: sparse rows of [value, style], plus charts and pictures anchored to cells.
 function sheet(name,widths){return {name,widths,rows:[],heights:{},charts:[],pictures:[],set(r,c,value,style=S.text){(this.rows[r]||(this.rows[r]=[]))[c]=[value,style];return this;},ref(c,r,c2=c,r2=r){return "'"+name.replace(/'/g,"''")+"'!$"+letter(c)+'$'+(r+1)+(c2===c&&r2===r?'':':$'+letter(c2)+'$'+(r2+1));}};}
 function sheetXml(s,drawing){
- const rows=s.rows.map((cells,r)=>cells?'<row r="'+(r+1)+'"'+(s.heights[r]?' ht="'+s.heights[r]+'" customHeight="1"':'')+'>'+cells.map((cell,c)=>{if(!cell)return '';const [v,style]=cell,at=' r="'+letter(c)+(r+1)+'" s="'+style+'"';return v===''||v==null?'<c'+at+'/>':v?.subtotal?'<c'+at+'><f>SUBTOTAL(109,'+v.subtotal+')</f><v>'+v.cached+'</v></c>':typeof v==='number'?'<c'+at+'><v>'+v+'</v></c>':'<c'+at+' t="inlineStr"><is><t xml:space="preserve">'+esc(v)+'</t></is></c>';}).join('')+'</row>':'').join('');
+ const rows=s.rows.map((cells,r)=>cells?'<row r="'+(r+1)+'"'+(s.heights[r]?' ht="'+s.heights[r]+'" customHeight="1"':'')+'>'+cells.map((cell,c)=>{if(!cell)return '';const [v,style]=cell,at=' r="'+letter(c)+(r+1)+'" s="'+style+'"';return v===''||v==null?'<c'+at+'/>':v?.subtotal?'<c'+at+'><f>SUBTOTAL('+(v.count?103:109)+','+v.subtotal+')</f><v>'+v.cached+'</v></c>':typeof v==='number'?'<c'+at+'><v>'+v+'</v></c>':'<c'+at+' t="inlineStr"><is><t xml:space="preserve">'+esc(v)+'</t></is></c>';}).join('')+'</row>':'').join('');
  return XML+'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView showGridLines="0" workbookViewId="0">'+(s.freeze?'<pane ySplit="'+s.freeze+'" topLeftCell="A'+(s.freeze+1)+'" activePane="bottomLeft" state="frozen"/>':'')+'</sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/>'
   +'<cols>'+s.widths.map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join('')+'</cols><sheetData>'+rows+'</sheetData>'+(s.filter?'<autoFilter ref="'+s.filter+'"/>':'')+'<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="'+(s.fitPage?1:0)+'"/>'+(drawing?'<drawing r:id="rId1"/>':'')+'</worksheet>';
 }
@@ -171,18 +171,19 @@ export function createDeliveryWorkbook({rows,report,registerRows=null,context='A
 
 export function createPackageWorkbook({packages,totals,headers},date,context){
  if(!packages.length)throw Error('No matching packages.');
- const g=sheet('Packages',[21,19,38,35,15,14,14,12,13]);
+ const g=sheet('Packages',[9,34,20,19,35,34,15,14,14,12,13]);
  g.set(0,0,'M1   /   Delivery packages',S.title);g.heights[0]=30;
  g.set(1,0,[date,context].filter(Boolean).join('   ·   '),S.quiet);g.heights[1]=21;
- headers.forEach((v,c)=>g.set(2,c,v,c<4?S.headLeft:S.head));g.heights[2]=26;
- g.freeze=3;g.filter='A3:I'+(packages.length+3);
+ g.set(0,8,'Packages',S.section).set(0,9,{subtotal:'B4:B'+(packages.length+3),count:true,cached:packages.length},S.big);
+ headers.forEach((v,c)=>g.set(2,c,v,c>0&&c<6?S.headLeft:S.head));g.heights[2]=26;
+ g.freeze=3;g.filter='A3:K'+(packages.length+3);
  packages.forEach(({cells},i)=>{
-  cells.forEach((v,c)=>g.set(i+3,c,v,c===2?S.wrap:c<4?S.cell:S.int));
-  g.heights[i+3]=Math.max(22,16*Math.ceil(cells[2].length/28));
+  cells.forEach((v,c)=>g.set(i+3,c,v,c===1||c===4?S.wrap:c>0&&c<6?S.cell:S.int));
+  g.heights[i+3]=Math.max(22,16*Math.ceil(cells[4].length/26),16*Math.ceil(cells[1].length/21));
  });
  const last=packages.length+3;
- for(let c=0;c<4;c++)g.set(last,c,c===0?'Total':'',S.totalText);
- totals.forEach((v,i)=>g.set(last,i+4,{subtotal:letter(i+4)+'4:'+letter(i+4)+last,cached:v},S.totalInt));
+ for(let c=0;c<6;c++)g.set(last,c,c===1?'Total':'',S.totalText);
+ totals.forEach((v,i)=>g.set(last,i+6,{subtotal:letter(i+6)+'4:'+letter(i+6)+last,cached:v},S.totalInt));
  g.heights[last]=24;
  return assembleSheets([g],'M1_Delivery_Packages_'+date+'.xlsx');
 }

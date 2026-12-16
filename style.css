@@ -436,15 +436,19 @@
 #package-combine{display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer}
 #package-combine input{width:15px;height:15px;margin:0;accent-color:#17694f}
 #package-table{max-height:62vh;overflow:auto;border-radius:7px;border:1px solid var(--line)}
-#package-table table{min-width:810px;border-collapse:separate;border-spacing:0;width:100%;font-variant-numeric:tabular-nums}
+#package-count{display:inline-block;padding:1px 6px;margin-left:3px;border-radius:8px;background:#e0f3ed;color:#135b48;font-weight:700;font-variant-numeric:tabular-nums}
+#package-table table{min-width:1040px;border-collapse:separate;border-spacing:0;width:100%;font-variant-numeric:tabular-nums}
 #package-table :is(td,th){vertical-align:middle;padding:9px 12px;white-space:normal;font-size:12px}
-#delivery-monitor #package-table td:first-child{min-width:120px}
+#delivery-monitor #package-table td:first-child{min-width:38px;text-align:right;color:#687681}
+#delivery-monitor #package-table th:first-child{text-align:right}
+#package-table td:nth-child(2){min-width:168px;max-width:230px;overflow-wrap:anywhere;color:#194c58;font-weight:600}
+#package-table td:nth-child(3){min-width:108px}
 #delivery-monitor #package-table th{font-size:12px}
-#package-table td:nth-child(3){max-width:290px}
+#package-table td:nth-child(5){max-width:240px}
 #package-table thead th{position:sticky;top:0;z-index:1;background:#233644;color:#fff;font-weight:600}
 #package-table tbody tr:nth-child(even){background:#f7f9fa}
 #package-table tbody tr:hover{background:#eff7f5}
-#package-table :is(thead,tbody) :is(td,th):nth-child(n+5),#package-table tfoot td{text-align:right}
+#package-table :is(thead,tbody) :is(td,th):nth-child(n+7),#package-table tfoot td{text-align:right}
 #package-table tfoot :is(td,th){position:sticky;bottom:0;z-index:1;background:#e5f0ee;color:#164e43;font-weight:700;border-top:1px solid #c0d9d1}
 #delivery-monitor #package-table button{font-size:12px;font-weight:700;color:#096955}
 #delivery-monitor.show-packages #monitor-register-excel{background:#111;color:white;font-weight:600}

@@ -34,8 +34,37 @@ test('combined packages and their drill-down keep area, parcel, stage and discip
 test('Excel packages use the same totals, filterable columns and frozen header',()=>{
  const book=createPackageWorkbook(deliveryPackages(rows),'2026-12-16','Completed');
  const xml=book.files['xl/worksheets/sheet1.xml'];
- assert.match(xml,/autoFilter ref="A3:I6"/);
- assert.match(xml,/SUBTOTAL\(109,I4:I6\)<\/f><v>6<\/v>/);
+ assert.match(xml,/autoFilter ref="A3:K6"/);
+ assert.match(xml,/SUBTOTAL\(109,K4:K6\)<\/f><v>6<\/v>/);
+ assert.match(xml,/SUBTOTAL\(103,B4:B6\)<\/f><v>3<\/v>/);
  assert.match(xml,/state="frozen"/);
  assert.ok(xml.includes('Structural (STR)'));
+});
+test('package codes follow parcel, RIBA order, current asset then discipline, independently of input order',()=>{
+ const make=(id,discipline,stage='05',actualParcel='102')=>row(id,'Drawings','submitted',{discipline,stage,actualParcel});
+ const source=[make('Island-A36','ARCH'),make('Island-A33','STR'),make('Island-A33','ARCH'),
+  make('Island-A36','STR','42'),make('Mainland-G03','STR','32','121'),make('Island-A36','STR')];
+ const first=deliveryPackages(source).packages;
+ assert.deepEqual(first.map(p=>p.cells[0]),[1,2,3,4,5,6]);
+ assert.deepEqual(first.map(p=>p.cells[1]),['M1-102-42-USB-STR','M1-102-05-USA-ARCH','M1-102-05-USA-STR','M1-102-05-USB-ARCH','M1-102-05-USB-STR','M1-121-32-G03-STR']);
+ assert.equal(deliveryPackages(source.slice(1)).packages[1].cells[1],first[1].cells[1]);
+ const combined=deliveryPackages(source,true);
+ assert.deepEqual(deliveryPackages([...source].reverse(),true),combined);
+ assert.ok(combined.packages.some(p=>p.cells[1]==='M1-102-05-USA+USB-STR'));
+});
+test('General TIDP combines tabs and companies without changing the source register or mixing parcels and stages',()=>{
+ const src=[row('Project-GEN','Reports','submitted',{actualParcel:'FXX',region:'General',discipline:'ARX'}),
+  row('Project-ATM-GEN','Reports','submitted',{actualParcel:'FXX',region:'General',discipline:'MAR'}),
+  row('Island-A33','Models','submitted',{sourceName:'M1-FXX-ARX-XXX-XX-LD000-LOD-XX-000001-R01_TIDP_GEN.xlsx',discipline:'GBD'}),
+  row('Island-A33','Drawings','progress',{discipline:'GEN'})];
+ for(const combine of [true,false]){
+  const {packages}=deliveryPackages(src,combine);
+  assert.equal(packages.length,3);
+  const general=packages.find(p=>p.cells[1]==='M1-FXX-05-GEN');
+  assert.deepEqual(general.cells.slice(4,6),['General','General']);
+  assert.equal(general.cells.at(-1),2);
+  assert.ok(packages.some(p=>p.cells[1]==='M1-102-05-GEN'));
+  for(const p of packages)assert.equal(filterDeliveryMonitor(src,p.filters).length,p.cells.at(-1));
+ }
+ assert.equal(src[1].discipline,'MAR');
 });

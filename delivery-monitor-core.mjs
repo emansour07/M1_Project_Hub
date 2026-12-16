@@ -17,15 +17,24 @@ export const DELIVERY_STATES=[
 ];
 export const HIERARCHY=['region','asset','discipline','stage'];
 export const COMPLETED_STATES=['submitted','mace','approved'];
-export const PACKAGE_HEADERS=['Area / parcel','Stage','Asset','Discipline','Drawings','Models','Reports','Other','Total'];
+export const PACKAGE_HEADERS=['No.','Package code','Area / parcel','Stage','Asset','Discipline','Drawings','Models','Reports','Other','Total'];
+const packageAssetCode=id=>assetCodes(id).latest||id;
+// The combined General TIDP has a number of source tabs. Keep its original
+// parcel, stage, document and review evidence, but do not package by tab.
+export const generalTidp=r=>/^Project-(?:ATM-)?GEN$/.test(r.scopeId)||/_TIDP_GEN(?:\.|$)/i.test(r.sourceName||'');
+export function packageRow(r){
+ return generalTidp(r)?{...r,scopeId:'General',assetLabel:'General',discipline:'General',generalTidp:true}:r;
+}
+const comparePackageText=new Intl.Collator('en',{numeric:true}).compare;
 const packageDiscipline={ARCH:'Architecture',STR:'Structural',EWK:'Earthworks',MECH:'Mechanical',ELE:'Electrical',PLU:'Plumbing',FFI:'Fire fighting',ELV:'Extra low voltage',GEO:'Geotechnical',LAN:'Landscape',LAND:'Landscape',FLS:'Fire & life safety',BMS:'Building management',CVL:'Civil',WUT:'Wet utilities',DUT:'Dry utilities',SIGN:'Signage',GEN:'General',CHW:'Chilled water',MAR:'Marine'};
 const packageParcel=r=>['102','121','FXX','FYY'].includes(r.actualParcel)?r.actualParcel:r.name?.split('-')[1]||'Not provided';
 const packageStage={'22':'RIBA 2 · 22','32':'RIBA 3 · 32','42':'RIBA 4 · 42','05':'RIBA 5 · 05','XX':'General · XX'};
 // The MIDP row is the unit of count. A document can have many formats and reviews.
 export function deliveryPackages(rows,combine=false){
  const groups=new Map(),totals=[0,0,0,0,0];
- for(const r of rows){
-  if(r.isUnmapped)continue;
+ for(const entry of rows){
+  if(entry.isUnmapped)continue;
+  const r=packageRow(entry);
   const code=packageParcel(r);
   const area=r.region+(code?' · '+code:''),id=JSON.stringify([area,r.stage,combine?'':r.scopeId,r.discipline]);
   if(!groups.has(id))groups.set(id,{area,code,region:r.region,stage:r.stage,discipline:r.discipline,assets:new Map(),counts:[0,0,0,0,0]});
@@ -33,12 +42,20 @@ export function deliveryPackages(rows,combine=false){
   g.assets.set(r.scopeId,r.assetLabel?.split(' · ')[0]||deliveryAssetCodes(r.scopeId)||r.scopeId);
   g.counts[type]++;g.counts[4]++;totals[type]++;totals[4]++;
  }
- const compare=(a,b)=>String(a).localeCompare(String(b),'en',{numeric:true});
+ const compare=comparePackageText;
  const packages=[...groups.values()].map(g=>{
   const name=packageDiscipline[g.discipline],discipline=name?name+' ('+g.discipline+')':g.discipline;
-  const cells=[g.area,packageStage[g.stage]||STAGE_SHORT[g.stage]||g.stage,[...g.assets.values()].sort(compare).join(', '),discipline,...g.counts];
-  return {cells,filters:{region:[g.region],packageParcel:[g.code],stage:[g.stage],asset:[...g.assets.keys()],discipline:[g.discipline]}};
- }).sort((a,b)=>compare(a.cells[0],b.cells[0])||stageRank(a.filters.stage[0])-stageRank(b.filters.stage[0])||compare(a.cells[3],b.cells[3])||compare(a.cells[2],b.cells[2]));
+  const ids=[...g.assets.keys()].sort((a,b)=>compare(packageAssetCode(a),packageAssetCode(b)));
+  const assets=ids.map(id=>g.assets.get(id)).join(', ');
+  // Package references depend on membership, never on page order or the status of a document.
+  const code=['M1',g.code,g.stage,...(g.discipline==='General'?['GEN']:[ids.map(packageAssetCode).join('+'),g.discipline])].join('-');
+  return {...g,ids,assets,disciplineLabel:discipline,packageCode:code};
+ }).sort((a,b)=>compare(a.code,b.code)||stageRank(a.stage)-stageRank(b.stage)||compare(a.stage,b.stage)
+   ||compare(a.assets,b.assets)||compare(a.disciplineLabel,b.disciplineLabel)||compare(a.region,b.region))
+ .map((g,i)=>({
+  cells:[i+1,g.packageCode,g.area,packageStage[g.stage]||STAGE_SHORT[g.stage]||g.stage,g.assets,g.disciplineLabel,...g.counts],
+  filters:{region:[g.region],packageParcel:[g.code],stage:[g.stage],...(g.discipline==='General'?{packageGeneral:['yes']}:{asset:g.ids,discipline:[g.discipline]})}
+ }));
  return {packages,totals,headers:PACKAGE_HEADERS};
 }
 // Short stage names for charts, and their delivery order (code 05 is RIBA 5, so code order would mislead).
@@ -182,7 +199,7 @@ export function deliverySplit(filters={},stageColumns=true,split=null){return sp
 export function deliveryPath(filters={}){const path=[];for(const k of HIERARCHY){if(filters[k]?.length!==1)break;path.push(k);}return path;}
 export function filterDeliveryMonitor(rows,filters={}){
  const matches=(key,value)=>!filters[key]?.length||filters[key].includes(value),{asset,...rest}=filters;
- return filterDeliverables(rows,rest).filter(r=>matches('asset',deliveryValue(r,'asset'))&&matches('region',r.region)&&matches('packageParcel',packageParcel(r))&&matches('state',r.state)&&(!filters.inArxReviews?.length||!!r.arxReviews?.length)&&(!filters.internalOnly?.length||r.internalOnly===true)&&(!filters.codeWrong?.length||r.codeCheck==='wrong'));
+ return filterDeliverables(rows,rest).filter(r=>matches('asset',deliveryValue(r,'asset'))&&matches('region',r.region)&&matches('packageParcel',packageParcel(r))&&(!filters.packageGeneral?.length||r.generalTidp||generalTidp(r))&&matches('state',r.state)&&(!filters.inArxReviews?.length||!!r.arxReviews?.length)&&(!filters.internalOnly?.length||r.internalOnly===true)&&(!filters.codeWrong?.length||r.codeCheck==='wrong'));
 }
 export function deliveryCounts(rows){const out=Object.fromEntries(DELIVERY_STATES.map(s=>[s.key,0]));for(const r of rows)out[r.state]++;return {...out,total:rows.length,models:rows.filter(r=>r.category==='Models').length,drawings:rows.filter(r=>r.category==='Drawings').length,categories:rows.reduce((counts,r)=>{const category=r.category||'Unclassified';counts[category]=(counts[category]||0)+1;return counts;},{})};}
 // Completion = submitted by ARX to SAPAC or beyond (with SAPAC, with MACE, approved by MACE). A return is not complete:
