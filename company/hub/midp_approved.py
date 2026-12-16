@@ -30,7 +30,7 @@ def scope_rows(entries,mode='combined'):
     if mode not in MODES:raise ValueError('Choose Combined, Original or Additional scope.')
     def additional(e):
         asset=e.get('scopeId');s=stage(e)
-        return s=='42' and asset in INCOMING['RIBA 4'] or s=='32' and any(asset in a for a in INCOMING.values())
+        return (s=='42' and asset in INCOMING['RIBA 4']) or (s=='32' and (asset in INCOMING['RIBA 3'] or asset=='Island-EW-UTL'))
     return entries if mode=='combined' else [e for e in entries if additional(e)==(mode=='additional')]
 
 def filename(mode='combined'):

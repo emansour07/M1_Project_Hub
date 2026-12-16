@@ -30,15 +30,19 @@ const CONTRACT_STAGES={'RIBA 3':['42','05'],'RIBA 4':['05']};
 export const incomingStage=scopeId=>Object.keys(INCOMING).find(k=>INCOMING[k].includes(scopeId))||null;
 // true / false for a known asset, null when the asset's incoming stage is not confirmed.
 export function contractualStage(scopeId,stage){const incoming=incomingStage(scopeId);return incoming?CONTRACT_STAGES[incoming].includes(stage):null;}
-// Owner-confirmed 9 Dec 2026: stage 50 is retired. Added stage 42 applies
-// to assets starting at RIBA 4. Any existing stage 32 is additional, including
-// Island Services & Utilities; this does not require new stage 32 lists elsewhere.
-export const additionalStage=(scopeId,stage)=>stage==='42'&&incomingStage(scopeId)==='RIBA 4'||stage==='32'&&!!incomingStage(scopeId);
+// Blue identifies the stage before the first contractual delivery.
+// Island utilities also started at 32 because the design data was unavailable.
+export function additionalStage(scopeId,stage){
+ if(stage==='32')return contractualStage(scopeId,'42')===true||scopeId==='Island-EW-UTL';
+ return stage==='42'&&incomingStage(scopeId)==='RIBA 4';
+}
 export function stageScope(scopeId,stage){return contractualStage(scopeId,stage)===true?'contractual':additionalStage(scopeId,stage)?'additional':null;}
 export function stageGroupScope(rows,stage,scopeId){
+ // The Island utilities exception covers actual stage 32 work only.
+ if(scopeId==='Island-EW-UTL'&&stage==='32'&&!rows.some(r=>r.stage==='32'))return null;
  if(scopeId)return stageScope(scopeId,stage);
  const relevant=rows.some(r=>r.stage===stage)?rows.filter(r=>r.stage===stage):rows;
- const scopes=[...new Set(relevant.map(r=>stageScope(r.scopeId,stage)))];
+ const scopes=[...new Set(relevant.map(r=>stage==='32'&&r.scopeId==='Island-EW-UTL'&&r.stage!=='32'?null:stageScope(r.scopeId,stage)))];
  return scopes.length===1?scopes[0]:null;
 }
 export function deliveryMatrixStages(rows){
