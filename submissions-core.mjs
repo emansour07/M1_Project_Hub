@@ -88,9 +88,19 @@ export function validateLog(input){
  if(!rows.length)throw Error('No non-void documents were found. The saved log is unchanged.');
  const out={stage:input.stage,source,asOf,basis,rows,mappings:validateMappings(input.mappings),voidCount,duplicateCount,missingDates};if(new TextEncoder().encode(JSON.stringify(out)).length>1700000)throw Error('The normalized log is too large. Use a scoped report below 1.7 MB after import.');return out;
 }
+const renumberings=new Map(submissionRenumberings.map(r=>[r.source,r]));
+function verifiedTarget(resolve,rule){
+ const current=resolve(rule.target);
+ return current.length===1&&current[0].scopeId===rule.scopeId&&documentKey(current[0].name).split('-')[4]===rule.stage&&titleKey(current[0].description)===titleKey(rule.description)?current[0]:null;
+}
+// Only previously verified drawing identities independent of saved log mappings.
+export function resolveReviewFile(resolve,name){
+ const rule=renumberings.get(documentKey(name));
+ const verified=rule?.allowWithoutSavedMatch&&verifiedTarget(resolve,rule);
+ return verified?[verified]:resolve(name);
+}
 export function matchLog(entries,report,scope=[],{includeSuggestions=false}={}){
  const resolve=submissionResolver(entries,scope),policy=confirmedCodeScope(scope),rules=new Map((report?.mappings||[]).map(r=>[documentKey(r.source),r]));
- const renumberings=new Map(submissionRenumberings.map(r=>[r.source,r]));
  const savedTarget=r=>{const direct=rules.get(documentKey(r.name));if(direct)return direct;const keys=new Set(identityKeys(r.name,policy));const targets=[...new Set([...rules].filter(([source])=>identityKeys(source,policy).some(k=>keys.has(k))).map(([,rule])=>JSON.stringify(rule)))];return targets.length===1?JSON.parse(targets[0]):null;};
  const matched=new Map(),unmatched=[],ambiguous=[];let suggest;
  for(const r of report?.rows||[]){
@@ -98,8 +108,7 @@ export function matchLog(entries,report,scope=[],{includeSuggestions=false}={}){
   let override=savedTarget(r),repaired=false;
   const renumbered=renumberings.get(documentKey(r.name));
   if(renumbered&&((override&&documentKey(override.target)===renumbered.priorTarget&&(!override.targetDescription||titleKey(override.targetDescription)===titleKey(renumbered.priorDescription)))||(!override&&renumbered.allowWithoutSavedMatch))){
-   const current=resolve(renumbered.target);
-   if(current.length===1&&current[0].scopeId===renumbered.scopeId&&documentKey(current[0].name).split('-')[4]===renumbered.stage&&titleKey(current[0].description)===titleKey(renumbered.description)){
+   if(verifiedTarget(resolve,renumbered)){
     override={...override,target:renumbered.target,targetDescription:renumbered.description};repaired=true;
    }
   }

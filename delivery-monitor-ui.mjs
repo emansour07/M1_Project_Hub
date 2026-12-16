@@ -10,7 +10,7 @@ import {EXPORT_SECTIONS,EXPORT_SPLITS,exportDeliveryXlsx} from './delivery-monit
 let H,source={},report,filters={},split=null,scale='share',sort='az',page=0,openPick=null,pickSearch='',assets=new Map(),regionCodes=new Map(),expanded=new Set(),expandAll=false,stageColumns=true;
 let registerRows=[],registerMode='all',registerWorkflow='',midpExportBusy=false;
 const PAGE=25,$=id=>document.getElementById(id);
-const FIELDS={category:['Type','types'],region:['Region','regions'],asset:['Asset','assets'],discipline:['Discipline','disciplines'],stage:['RIBA stage','RIBA stages'],responsibility:['ARX / ATM','parties'],actualOriginator:['Company','companies'],state:['Status','statuses'],internalOnly:['Submission','submission filters'],codeWrong:['Number code','number code filters']};
+const FIELDS={category:['Type','types'],region:['Region','regions'],asset:['Asset','assets'],discipline:['Discipline','disciplines'],stage:['RIBA stage','RIBA stages'],responsibility:['ARX / ATM','parties'],actualOriginator:['Company','companies'],state:['Status','statuses'],inArxReviews:['ARX reviews','ARX review filters'],internalOnly:['Submission','submission filters'],codeWrong:['Number code','number code filters']};
 const PICKS=['category','region','asset','discipline','stage','responsibility','actualOriginator'],SPLITS=['asset','discipline','stage','category','actualOriginator'];
 const SHORT={outstanding:'Outstanding',progress:'In progress',submitted:'Submitted to SAPAC',mace:'Submitted to MACE',approved:'Approved by MACE',returned:'Returned'};
 const STATE=Object.fromEntries(DELIVERY_STATES.map(s=>[s.key,s]));
@@ -19,7 +19,7 @@ const stamp=v=>v?new Date(v).toLocaleString('en-GB',{timeZone:'Asia/Dubai',dateS
 const cmp=(a,b)=>String(a).localeCompare(String(b),undefined,{numeric:true});
 const sel=k=>filters[k]||[];
 // A region carries its parcel code from the scope register (Island 102, Mainland 121); placeholder codes are not shown.
-const text=(k,v)=>k==='internalOnly'?'Internal only — not sent to SAPAC':k==='codeWrong'?'Wrong discipline code in number':k==='region'?v+(regionCodes.has(v)?' ('+regionCodes.get(v)+')':''):k==='asset'?assets.get(v)?.label||v:k==='stage'?STAGE_SHORT[v]||v:k==='state'?SHORT[v]||statusLabel(v):v;
+const text=(k,v)=>k==='inArxReviews'?'In ARX reviews':k==='internalOnly'?'Internal only — not sent to SAPAC':k==='codeWrong'?'Wrong discipline code in number':k==='region'?v+(regionCodes.has(v)?' ('+regionCodes.get(v)+')':''):k==='asset'?assets.get(v)?.label||v:k==='stage'?STAGE_SHORT[v]||v:k==='state'?SHORT[v]||statusLabel(v):v;
 const full=(k,v)=>k==='stage'?stageLabel(v):k==='state'?statusLabel(v):text(k,v);
 const brief=(k,v)=>k==='asset'?text(k,v).split(' · ')[0]:text(k,v);
 const dated=()=>!!(filters.start||filters.end),invalidDates=()=>!!(filters.start&&filters.end&&filters.start>filters.end);
@@ -41,7 +41,7 @@ export function setupDeliveryMonitor(ctx){H=ctx;const overview=$('overview'),det
  <dialog id="monitor-midp-dialog" class="dm-dialog" aria-labelledby="monitor-midp-title"><form method="dialog"><h2 id="monitor-midp-title">MIDP export</h2><p class="dm-dialog-note">SAPAC/MACE format with asset tabs and matrices. Uses the deliverables selected in Delivery overview.</p><p id="monitor-midp-context" class="dm-dialog-scope"></p><label for="monitor-midp-scope">Scope</label><select id="monitor-midp-scope"><option value="combined">Combined scope</option><option value="original">Original scope</option><option value="additional">Additional scope</option></select><p class="dm-dialog-note">Original: green contractual stages, retained RIBA 2 and General documents. Additional: blue stages.</p><p id="monitor-midp-note" role="status"></p><div class="dm-dialog-actions"><button value="cancel">Cancel</button><button id="monitor-midp-go" class="dark-button">Export MIDP · Excel ↓</button></div></form></dialog>
  <section class="dm-card dm-filters" id="monitor-filters" aria-label="Delivery status filters"></section>
  <div class="dm-scope"><nav class="dm-crumbs" id="monitor-crumbs" aria-label="Selection"></nav><span id="monitor-chips" class="dm-chips"></span><span class="dm-denom" id="monitor-denom"></span></div>
- <p id="monitor-message" role="status"></p>
+ <p id="arx-live-note" role="status" hidden></p><p id="monitor-message" role="status"></p>
  <div class="dm-grid"><section class="dm-card"><div class="dm-cardhead"><h2 id="monitor-summary-title">Project status</h2><span>deliverable quantities</span></div><div class="dm-kpis" id="monitor-kpis"></div><div id="monitor-donut"></div><div id="monitor-legend" class="dm-legend"></div><p class="dm-cap" id="monitor-legend-cap"></p>
    <div class="dm-types"><div class="dm-cardhead"><h2>By type</h2><span id="monitor-types-sub"></span></div><div id="monitor-types"></div></div></section>
   <section class="dm-card"><div class="dm-cardhead"><h2>Regions</h2><span id="monitor-regions-sub"></span></div><div class="dm-regions" id="monitor-regions"></div>
@@ -67,7 +67,7 @@ export function setupDeliveryMonitor(ctx){H=ctx;const overview=$('overview'),det
 }
 let palette=deliveryPalette([]);
 function marker(k,v){return originatorDot(k==='asset'?palette.assets.get(v):k==='actualOriginator'?palette.companies.get(v):null);}
-export function updateDeliveryMonitor(data){source={...source,...data};report=buildDeliveryMonitor(source);
+export function updateDeliveryMonitor(data){source={...source,...data};report=buildDeliveryMonitor({...source,arxSnapshot:H?.getReviews?.()});
  palette=deliveryPalette(report.rows,H?.getCompanies?.());
  for(const r of report.rows){
   const company=palette.assets.get(r.scopeId);
@@ -80,6 +80,12 @@ export function updateDeliveryMonitor(data){source={...source,...data};report=bu
 function onClick(e){const t=e.target,by=name=>t.closest('[data-monitor-'+name+']'),pick=by('pick');
  if(pick&&t.closest('[data-monitor-pick]>button')){openPick=openPick===pick.dataset.monitorPick?null:pick.dataset.monitorPick;pickSearch='';renderFilters();return;}
  if(t.closest('#monitor-code-wrong')){set('codeWrong',sel('codeWrong').length?[]:['yes']);openPick=null;render();return;}
+ if(t.closest('#monitor-in-arx')){
+  const enable=!sel('inArxReviews').length;
+  set('inArxReviews',enable?['yes']:[]);openPick=null;
+  if(enable){registerMode='all';registerWorkflow='';}
+  render();if(enable)checkArxReviews();return;
+ }
  if(t.closest('#monitor-internal-only')){set('internalOnly',sel('internalOnly').length?[]:['yes']);openPick=null;render();return;}
  const mode=t.closest('[data-register-mode]');if(mode){registerMode=mode.dataset.registerMode;page=0;renderRegister();return;}if(t.id==='monitor-register-excel'){exportRegisterExcel();return;}
  const clear=by('clear');if(clear){const k=clear.dataset.monitorClear;if(k==='dates'){delete filters.start;delete filters.end;}else if(k==='q'){delete filters.q;$('monitor-q').value='';}else delete filters[k];page=0;render();return;}
@@ -144,6 +150,7 @@ function renderFilters(){const {esc}=H,host=$('monitor-filters'),menu=k=>openPic
    let options=[...tally].sort((a,b)=>cmp(text(k,a[0]),text(k,b[0])));const available=options.length,name=FIELDS[k][0];if(menu(k)&&pickSearch)options=options.filter(([v])=>full(k,v).toLowerCase().includes(pickSearch.toLowerCase()));
    return '<div class="dm-pick'+(chosen.length?' on':'')+(menu(k)?' open':'')+(i>3?' right':'')+'" data-monitor-pick="'+k+'"><button aria-expanded="'+menu(k)+'">'+name+' <em>'+(chosen.length===1?esc(brief(k,chosen[0])):chosen.length||'All')+'</em><i>▾</i></button>'+(menu(k)?'<div class="dm-menu">'+(available>8?'<input type="search" data-monitor-find placeholder="Find '+name.toLowerCase()+'" aria-label="Find '+name.toLowerCase()+'" value="'+esc(pickSearch)+'">':'')+'<div class="dm-options">'+(options.map(([v,count])=>'<label title="'+esc(full(k,v))+'"><input type="checkbox" data-monitor-value="'+esc(v)+'"'+(chosen.includes(v)?' checked':'')+'><span>'+marker(k,v)+esc(text(k,v))+(k==='asset'&&sel('region').length!==1&&assets.get(v)?' <small>'+esc(assets.get(v).region)+'</small>':'')+'</span><small>'+num(count)+'</small></label>').join('')||'<p class="dm-cap">No matching options</p>')+'</div><div class="dm-menufoot"><span>'+available+' in current selection</span><button class="dm-link" data-monitor-clear="'+k+'">Clear</button></div></div>':'')+'</div>';}).join('')
   +'<div class="dm-pick right'+(dated()?' on':'')+(menu('dates')?' open':'')+'" data-monitor-pick="dates"><button aria-expanded="'+menu('dates')+'">Planned <em>'+(dated()?esc(period()):'Any date')+'</em><i>▾</i></button>'+(menu('dates')?(()=>{const all=without('dates');return '<div class="dm-menu"><label class="dm-date">From<input type="date" id="monitor-from" value="'+esc(filters.start||'')+'"></label><label class="dm-date">To<input type="date" id="monitor-to" value="'+esc(filters.end||'')+'"></label>'+(invalidDates()?'<p class="dm-cap dm-warn">Choose an end date on or after the start date.</p>':'')+'<div class="dm-menufoot"><span>'+num(all.filter(r=>r.plannedDate).length)+' of '+num(all.length)+' have a planned date. A date range leaves out undated deliverables.</span><button class="dm-link" data-monitor-clear="dates">Clear</button></div></div>';})():'')+'</div>'
+  +'<div class="dm-pick'+(sel('inArxReviews').length?' on':'')+'"><button id="monitor-in-arx" aria-pressed="'+!!sel('inArxReviews').length+'" title="MIDP deliverables in open or closed ARX reviews in Autodesk, including those later sent to SAPAC.">In ARX reviews <em>'+(H.getReviews()?.source==='forma'?num(without('inArxReviews').filter(r=>r.arxReviews?.length).length):'—')+'</em></button></div>'
   +'<div class="dm-pick'+(sel('internalOnly').length?' on':'')+'"><button id="monitor-internal-only" aria-pressed="'+!!sel('internalOnly').length+'" title="Internal ACC review exists, with no matched SAPAC or MACE submission in the current logs.">Internal only · not sent to SAPAC <em>'+num(without('internalOnly').filter(r=>r.internalOnly).length)+'</em></button></div>'
   +'<div class="dm-pick'+(sel('codeWrong').length?' on':'')+'"><button id="monitor-code-wrong" aria-pressed="'+!!sel('codeWrong').length+'" title="These deliverables carry a discipline code in their number that belongs to another tab than the one listing them. Building chilled water listed on another tab is counted as MECH. CHW, SWD and EL424 fire-alarm classifications are recognised. Company tabs in General are not treated as engineering disciplines. Model, general and cover-sheet codes are not checked.">Wrong discipline code <em>'+num(without('codeWrong').filter(r=>r.codeCheck==='wrong').length)+'</em></button></div>'
   +(active()?'<button class="dm-link" id="monitor-reset">Clear all</button>':'');
@@ -192,6 +199,7 @@ function render(){if(!H)return;if($('atm-reviews')?.open)renderAtmReviews();cons
  const names=[['arxSapac','ARX–SAPAC'],['sapacMace','SAPAC–MACE']].map(([stage,name])=>({name,stage,issue:logIssue(stage),log:logs.find(x=>x.stage===stage)}));
  $('monitor-message').innerHTML=!loaded?'Loading the project delivery plan…':names.some(n=>n.issue)?names.map(n=>'<strong class="'+(n.issue?'dm-bad':'dm-good')+'" title="'+esc(n.issue||'Loaded · log date '+n.log.asOf+' · '+num(n.log.matched)+' matched')+'">'+n.name+'</strong>').join(''):'';
  $('monitor-message').hidden=!$('monitor-message').innerHTML;
+ arxNote();
  // Only the two source names: green when read within the last hour, red otherwise. The time is on hover.
  const synced=t=>!!t&&Date.now()-t<3600000;
  $('monitor-sources').innerHTML=report?[['TIDPs',report.sources.midp],['Tracker',report.sources.tracker]].map(([name,t])=>'<strong class="'+(synced(t)?'dm-good':'dm-bad')+'" title="'+esc(name+(t?' last read '+stamp(t)+' (Dubai)':' not loaded')+(synced(t)?'':' — not synced in the last hour'))+'">'+name+'</strong>').join(''):'';
@@ -219,10 +227,28 @@ function renderRegister(){const {esc}=H,rows=selectedRegister(),pages=Math.max(1
  $('monitor-register-note').textContent='All page filters apply here. Matching and workflow selectors filter this register. Unmapped submissions are outside the MIDP progress totals. Formats and resubmissions are grouped under one document; workflow quantities show total / mapped / unmapped.';
  const workflows=r=>r.workflows.map(w=>'<div class="submission-workflow"><strong>'+esc(w.name||'Workflow not provided')+'</strong><small>'+esc(w.reference?'Review #'+w.reference:'')+(w.counts?' · '+w.counts.total+' / '+w.counts.mapped+' / '+w.counts.unmapped:'')+'</small></div>').join('')||'—';
  const files=r=>r.submissionFiles.length?'<details><summary>'+num(new Set(r.submissionFiles.map(f=>f.name)).size)+' submitted file names</summary>'+[...new Set(r.submissionFiles.map(f=>f.name))].map(n=>'<small>'+esc(n)+'</small>').join('')+'</details>':'';
- $('monitor-rows').innerHTML=rows.slice(page*PAGE,(page+1)*PAGE).map(r=>'<tr'+(r.maceOnly?' class="dm-mace-only"':'')+'><td><strong>'+esc(r.name)+'</strong><small>'+esc(r.description)+'</small>'+files(r)+'</td><td>'+esc(r.category)+'</td><td class="nw" title="'+esc(r.assetLabel)+'">'+originatorCode(r.assetLabel.split(' · ')[0],palette.assets.get(r.scopeId))+'<small>'+esc(text('region',r.region))+'</small>'+contractNameHtml(r.scopeId)+'</td><td'+(r.codeCheck==='wrong'?' class="dm-codewrong" title="'+esc(r.codeNote)+'"':r.codeCheck==='not-applicable'?' title="'+esc(r.codeNote)+'"':'')+'>'+esc(r.discipline)+(r.codeCheck==='wrong'?'<small>'+(r.listedTab?'listed on '+esc(r.listedTab)+' tab':'number code differs')+'</small>':r.codeCheck==='not-applicable'?'<small>company tab</small>':'')+'</td><td class="nw" title="'+esc(stageLabel(r.stage))+'">'+esc(STAGE_SHORT[r.stage]||r.stage)+'</td><td>'+(r.isUnmapped?'Submitted · match pending':'<span class="monitor-status" data-status="'+r.state+'" title="'+esc(statusLabel(r.state))+'"><i style="background:'+STATE[r.state].color+'"></i>'+SHORT[r.state]+'</span>'+(r.maceOnly?'<small class="dm-mace-note">MACE record only</small>':''))+'</td><td>'+({mapped:'Mapped',unmapped:'Unmapped',notLogged:'Not in submission log'}[r.matchStatus])+'</td><td>'+workflows(r)+'</td><td class="nw">'+esc(r.plannedDate||'—')+'</td><td class="nw">'+esc(r.internalDate||'—')+'</td><td class="nw">'+esc(r.sapacDate||'—')+'</td><td class="nw">'+esc(r.maceDate||'—')+'</td><td>'+esc(r.evidence)+(r.outcome?'<small>'+esc(r.outcome)+'</small>':'')+'</td><td class="nw">'+(r.sourceUrl?'<a href="'+esc(r.sourceUrl)+'" target="_blank" rel="noopener">TIDP · '+esc(r.sheet)+' · '+esc(r.row)+' ↗</a>':r.isUnmapped?esc(r.sourceName)+'<small>Log rows '+esc([...new Set(r.submissionFiles.map(f=>f.sourceRow))].join(', '))+'</small>':esc([r.sheet,r.row].filter(Boolean).join(' · ')))+'</td></tr>').join('')||'<tr><td colspan="14">'+(report?.loaded?'No matching deliverables.':'Loading…')+'</td></tr>';
+ $('monitor-rows').innerHTML=rows.slice(page*PAGE,(page+1)*PAGE).map(r=>'<tr'+(r.maceOnly?' class="dm-mace-only"':'')+'><td><strong>'+esc(r.name)+'</strong><small>'+esc(r.description)+'</small>'+files(r)+'</td><td>'+esc(r.category)+'</td><td class="nw" title="'+esc(r.assetLabel)+'">'+originatorCode(r.assetLabel.split(' · ')[0],palette.assets.get(r.scopeId))+'<small>'+esc(text('region',r.region))+'</small>'+contractNameHtml(r.scopeId)+'</td><td'+(r.codeCheck==='wrong'?' class="dm-codewrong" title="'+esc(r.codeNote)+'"':r.codeCheck==='not-applicable'?' title="'+esc(r.codeNote)+'"':'')+'>'+esc(r.discipline)+(r.codeCheck==='wrong'?'<small>'+(r.listedTab?'listed on '+esc(r.listedTab)+' tab':'number code differs')+'</small>':r.codeCheck==='not-applicable'?'<small>company tab</small>':'')+'</td><td class="nw" title="'+esc(stageLabel(r.stage))+'">'+esc(STAGE_SHORT[r.stage]||r.stage)+'</td><td>'+(r.isUnmapped?'Submitted · match pending':'<span class="monitor-status" data-status="'+r.state+'" title="'+esc(statusLabel(r.state))+'"><i style="background:'+STATE[r.state].color+'"></i>'+SHORT[r.state]+'</span>'+(r.maceOnly?'<small class="dm-mace-note">MACE record only</small>':''))+'</td><td>'+({mapped:'Mapped',unmapped:'Unmapped',notLogged:'Not in submission log'}[r.matchStatus])+'</td><td>'+workflows(r)+'</td><td class="nw">'+esc(r.plannedDate||'—')+'</td><td class="nw">'+esc(r.internalDate||'—')+arxLinks(r)+'</td><td class="nw">'+esc(r.sapacDate||'—')+'</td><td class="nw">'+esc(r.maceDate||'—')+'</td><td>'+esc(r.evidence)+(r.outcome?'<small>'+esc(r.outcome)+'</small>':'')+'</td><td class="nw">'+(r.sourceUrl?'<a href="'+esc(r.sourceUrl)+'" target="_blank" rel="noopener">TIDP · '+esc(r.sheet)+' · '+esc(r.row)+' ↗</a>':r.isUnmapped?esc(r.sourceName)+'<small>Log rows '+esc([...new Set(r.submissionFiles.map(f=>f.sourceRow))].join(', '))+'</small>':esc([r.sheet,r.row].filter(Boolean).join(' · ')))+'</td></tr>').join('')||'<tr><td colspan="14">'+(report?.loaded?'No matching deliverables.':'Loading…')+'</td></tr>';
  $('monitor-page').textContent=(rows.length?num(page*PAGE+1)+'–'+num(Math.min(rows.length,(page+1)*PAGE)):'0')+' of '+num(rows.length);$('monitor-prev').disabled=page===0;$('monitor-next').disabled=page>=pages-1;$('monitor-csv').disabled=$('monitor-register-excel').disabled=!rows.length;}
 function renderExport(rows){$('monitor-midp').disabled=midpExportBusy||!report?.loaded||!rows.length||invalidDates()||source.midp?.source?.kind!=='tidp-merge';const slides=1+progressExportPlan(rows,$('monitor-depth').value,exportStart(),stageColumns,visibleStages()).length;$('monitor-ppt').disabled=$('monitor-xlsx').disabled=!report?.loaded||!rows.length||invalidDates();$('monitor-ppt').textContent='PowerPoint · '+slides+' slide'+(slides===1?'':'s')+' ↓';}
 
+let checkingArx=false,arxError=false;
+function arxNote(){
+ const note=$('arx-live-note'),snap=H.getReviews();
+ note.hidden=!sel('inArxReviews').length;
+ note.textContent=(checkingArx?'Checking APS… ':arxError?'APS refresh unavailable. ':'')+(snap?.source==='forma'?'ARX reviews · Last complete APS read '+stamp(snap.reportAt)+' Dubai · Open and closed reviews with a unique MIDP match.':'No verified APS review data available.');
+}
+async function checkArxReviews(){
+ if(checkingArx)return;
+ checkingArx=true;arxError=false;arxNote();
+ try{await H.syncReviews();}catch{arxError=true;}
+ finally{checkingArx=false;arxNote();if($('atm-reviews').open)renderAtmReviews();}
+}
+function arxLinks(row){
+ return (row.arxReviews||[]).map(r=>{
+  const url=window.M1.formaReviewUrl(r,H.config.projectId),label=H.esc('#'+r.id+' · '+(DateRules.dateKey(r.created)||r.status||''));
+  return '<small title="'+H.esc(r.name+' · '+r.status)+'">'+(url?'<a href="'+H.esc(url)+'" target="_blank" rel="noopener">'+label+' ↗</a>':label)+'</small>';
+ }).join('');
+}
 function setupAtmReviews(view){
  const dialog=document.createElement('dialog');
  dialog.id='atm-reviews';dialog.className='dm-dialog';dialog.setAttribute('aria-labelledby','atm-title');
@@ -234,7 +260,7 @@ function setupAtmReviews(view){
  const other=$('export-reviews');
  other?.insertAdjacentHTML('beforebegin','<button type="button" data-atm-reviews>ATM → ARX reviews</button>');
  for(const b of [view.querySelector('[data-atm-reviews]'),other?.previousElementSibling]){
-  b?.addEventListener('click',()=>{renderAtmReviews();dialog.showModal();});
+  b?.addEventListener('click',()=>{dialog.showModal();checkArxReviews();renderAtmReviews();});
  }
  $('atm-close').onclick=()=>dialog.close();
  dialog.oninput=renderAtmReviews;
@@ -249,7 +275,7 @@ function setupAtmReviews(view){
  };
 }
 function filteredAtmReviews(){
- const data=H.getReviews()?.reviews||[];
+ const snap=H.getReviews(),data=snap?.source==='forma'?snap.reviews:[];
  return atmReviews(data.map(r=>({...r,date:DateRules.dateKey(r.created),closed:DateRules.dateKey(r.finished),url:window.M1.formaReviewUrl(r,H.config.projectId)})),
  {from:$('atm-from').value,to:$('atm-to').value,status:$('atm-status').value,q:$('atm-find').value});
 }
@@ -257,7 +283,7 @@ function renderAtmReviews(){
  const {esc}=H, data=filteredAtmReviews(),snap=H.getReviews(),files=data.reduce((n,r)=>n+r.files.length,0);
  const invalid=$('atm-to').value&&$('atm-from').value>$('atm-to').value;
  $('atm-download').disabled=!data.length||!!invalid;
- $('atm-count').textContent=invalid?'Choose an end date on or after the start date.':!snap?'ACC reviews are unavailable.':num(data.length)+(data.length===1?' review · ':' reviews · ')+num(files)+(files===1?' file':' files')+' including formats and repeat submissions · Snapshot '+stamp(snap.reportAt);
+ $('atm-count').textContent=invalid?'Choose an end date on or after the start date.':snap?.source!=='forma'?'ACC reviews are unavailable.':(checkingArx?'Checking APS… ':arxError?'Showing last saved APS data. ':'')+num(data.length)+(data.length===1?' review · ':' reviews · ')+num(files)+(files===1?' file':' files')+' including formats and repeat submissions · Snapshot '+stamp(snap.reportAt);
  $('atm-list').innerHTML=data.map(r=>'<details><summary><strong>#'+esc(r.id)+'</strong><span>'+esc(r.name)+'</span><span>'+esc(r.date)+'</span><span>'+esc(r.status)+'</span><b>'+num(r.files.length)+(r.files.length===1?' file':' files')+'</b></summary><p>'+esc([r.workflow,r.initiator].filter(Boolean).join(' · '))+
  (r.url?' · <a target="_blank" rel="noopener" href="'+esc(r.url)+'">Open ACC review ↗</a>':'')+'</p>'+
  r.files.map(f=>'<div class="atm-file"><span>'+esc(f.name)+'</span><span>'+esc(f.version?'V'+f.version:'')+'</span><span>'+esc(f.status)+'</span></div>').join('')+'</details>').join('');

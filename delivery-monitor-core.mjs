@@ -1,5 +1,5 @@
 import {deliverableCategory,deliverableStage,stageLabel,filterDeliverables,withDisciplineRules} from './delivery-core.mjs';
-import {submissionResolver} from './submissions-core.mjs';
+import {submissionResolver,resolveReviewFile,isExcludedWorkflow,isBoundPackage,isSupportingAttachment} from './submissions-core.mjs';
 import {assetCodes} from './asset-names.mjs';
 
 // Latest (R01) code first, then the contractual code: the same label every dashboard section uses.
@@ -115,10 +115,30 @@ export function disciplineCodeCheck(r){
 // One owner exception to the tab: chilled water of a building asset counts as mechanical wherever it is listed. The TIDP
 // is not changed; the row keeps the tab it is listed on so it can be highlighted.
 export function chilledWaterElsewhere(r){return /^CW\d/.test(String(r.name||'').split('-')[5]||'')&&r.discipline!=='MECH'&&!NOT_A_BUILDING.test(r.scopeId||'');}
-export function buildDeliveryMonitor({midp,tracker,scope}={},asOf=today()){
+// Direct file evidence from the project's APS review snapshot. The two
+// external submission logs cannot include or exclude a document here.
+function arxReviewIndex(snapshot,resolve){
+ const index=new Map();
+ if(snapshot?.source!=='forma')return index;
+ for(const r of snapshot.reviews||[]){
+  if(/^void/i.test(r.status)||[r.name,r.workflow,r.workflowName].some(isExcludedWorkflow))continue;
+  for(const f of r.files||[]){
+   if(!f.name||isBoundPackage(f.name)||isSupportingAttachment(f.name))continue;
+   const found=resolveReviewFile(resolve,f.name);
+   if(found.length!==1)continue;
+   const id=found[0].id;
+   if(!index.has(id))index.set(id,new Map());
+   const linked=index.get(id);
+   if(!linked.has(r.id))linked.set(r.id,{id:r.id,autodeskId:r.autodeskId,name:r.name,status:r.status,created:r.created,files:[]});
+   linked.get(r.id).files.push(f.name);
+  }
+ }
+ return index;
+}
+export function buildDeliveryMonitor({midp,tracker,scope,arxSnapshot}={},asOf=today()){
  const assets=scope?.rows||[],assetMap=new Map(assets.map(a=>[a.id,a]));
  const entries=(midp?.entries||[]).filter(e=>e.scopeId!=='Island-A51'&&e.scopeAsset!=='A51');
- const resolve=submissionResolver(entries,assets),byId=new Map();let ambiguousTracker=0;
+ const resolve=submissionResolver(entries,assets),byId=new Map(),arxIndex=arxReviewIndex(arxSnapshot,resolve);let ambiguousTracker=0;
  for(const t of tracker?.rows||[]){if(t.missingFromTracker)continue;
   const candidates=[...new Map([t.midpName,t.name].filter(Boolean).flatMap(resolve).filter(e=>!t.scopeId||e.scopeId===t.scopeId).map(e=>[e.id,e])).values()];
   if(candidates.length!==1){if(candidates.length>1)ambiguousTracker++;continue;}
@@ -126,7 +146,7 @@ export function buildDeliveryMonitor({midp,tracker,scope}={},asOf=today()){
  }
  const rows=withDisciplineRules({entries}).entries.map(e=>{const asset=assetMap.get(e.scopeId),region=asset?.zone||(/^(Island|Mainland)-/.exec(e.scopeId||'')?.[1])||({'102':'Island','121':'Mainland',General:'General'}[e.actualParcel])||(['Project-GEN','Project-ATM-GEN'].includes(e.scopeId)?'General':'Region not confirmed');
   const check=disciplineCodeCheck(e),moved=chilledWaterElsewhere(e);
-  return {...e,...(moved?{discipline:'MECH',listedTab:e.discipline}:{}),codeCheck:check.result,codeNote:moved?'Chilled water counted as MECH; listed on the '+e.discipline+' tab of the TIDP':check.note,actualOriginator:e.actualOriginator||'Not assigned',category:deliverableCategory(e),stage:deliverableStage(e),contractual:contractualStage(e.scopeId,deliverableStage(e)),region,assetLabel:deliveryAssetCodes(e.scopeId,asset)+' · '+(e.scopeName||asset?.name||''),...deliveryState(e,byId.get(e.id)||[],tracker?.columns||[],asOf)};
+  return {...e,arxReviews:arxIndex.has(e.id)?[...arxIndex.get(e.id).values()]:[],...(moved?{discipline:'MECH',listedTab:e.discipline}:{}),codeCheck:check.result,codeNote:moved?'Chilled water counted as MECH; listed on the '+e.discipline+' tab of the TIDP':check.note,actualOriginator:e.actualOriginator||'Not assigned',category:deliverableCategory(e),stage:deliverableStage(e),contractual:contractualStage(e.scopeId,deliverableStage(e)),region,assetLabel:deliveryAssetCodes(e.scopeId,asset)+' · '+(e.scopeName||asset?.name||''),...deliveryState(e,byId.get(e.id)||[],tracker?.columns||[],asOf)};
  });
  return {rows,asOf,loaded:!!midp?.source,trackerLoaded:!!tracker?.source,ambiguousTracker,sources:{midp:midp?.source?.checkedAt||null,tracker:tracker?.source?.checkedAt||null,logs:midp?.submissionLogs||[],sync:midp?.submissionSync||null}};
 }
@@ -137,7 +157,7 @@ export function deliverySplit(filters={},stageColumns=true,split=null){return sp
 export function deliveryPath(filters={}){const path=[];for(const k of HIERARCHY){if(filters[k]?.length!==1)break;path.push(k);}return path;}
 export function filterDeliveryMonitor(rows,filters={}){
  const matches=(key,value)=>!filters[key]?.length||filters[key].includes(value),{asset,...rest}=filters;
- return filterDeliverables(rows,rest).filter(r=>matches('asset',deliveryValue(r,'asset'))&&matches('region',r.region)&&matches('state',r.state)&&(!filters.internalOnly?.length||r.internalOnly===true)&&(!filters.codeWrong?.length||r.codeCheck==='wrong'));
+ return filterDeliverables(rows,rest).filter(r=>matches('asset',deliveryValue(r,'asset'))&&matches('region',r.region)&&matches('state',r.state)&&(!filters.inArxReviews?.length||!!r.arxReviews?.length)&&(!filters.internalOnly?.length||r.internalOnly===true)&&(!filters.codeWrong?.length||r.codeCheck==='wrong'));
 }
 export function deliveryCounts(rows){const out=Object.fromEntries(DELIVERY_STATES.map(s=>[s.key,0]));for(const r of rows)out[r.state]++;return {...out,total:rows.length,models:rows.filter(r=>r.category==='Models').length,drawings:rows.filter(r=>r.category==='Drawings').length,categories:rows.reduce((counts,r)=>{const category=r.category||'Unclassified';counts[category]=(counts[category]||0)+1;return counts;},{})};}
 // Completion = submitted by ARX to SAPAC or beyond (with SAPAC, with MACE, approved by MACE). A return is not complete:
