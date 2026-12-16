@@ -10,6 +10,30 @@ const headers=layout.assets[0].xml.match(/<sheetData>([\s\S]*?)\{\{ROWS\}\}/)[1]
 const source={itemId:'tidp',name:'M1-102-ATM-G01-XX-LD000-LOD-XX-000001-R01_TIDP_G01.xlsx'};
 const rows=[{scopeId:'Island-G01',projectStage:'32'},{scopeId:'Island-G01',projectStage:'42'},{scopeId:'Island-G01',projectStage:'05'},{scopeId:'Island-G01',projectStage:'22'}].map((e,i)=>({...e,id:'r'+i,sourceId:'tidp',sourceName:source.name,sheet:'STR',discipline:'Structural',row:i+8,name:'M1-102-SAP-G01-'+e.projectStage+'-ST200-DWG-XX-000001',description:'Plan '+i,plannedDate:'2026-12-10',forecastDate:'2026-12-12',approvalStatus:'approved'}));
 const record={source,sheets:[{name:'STR',xml:'<worksheet><sheetData>'+headers+rows.map(e=>'<row r="'+e.row+'">'+[['A',e.name],['B',e.description],['H','Yes'],['J','Yes'],['O','M1'],['P','102'],['Q','SAP'],['R','G01'],['S',e.projectStage],['T','ST200'],['U','DWG'],['V','XX'],['W','000001']].map(([c,v])=>'<c r="'+c+e.row+'" t="inlineStr"><is><t>'+esc(v)+'</t></is></c>').join('')+'</row>').join('')+'</sheetData></worksheet>'}]};
+test('each external works parcel retains its region and quantities in every exported matrix',()=>{
+ const records=[],entries=[];
+ for(const [parcel,region] of [['102','Island'],['121','Mainland']]){
+  for(const [code,scope] of [['ERF','ROD'],['ESC','GRD'],['ESH','LAN'],['ESU','UTL']]){
+   const itemId=parcel+code,name=source.name.replace('102',parcel).replaceAll('G01',code);
+   const xml=record.sheets[0].xml.replaceAll('G01',code).replaceAll('-102-','-'+parcel+'-').replaceAll('>102<','>'+parcel+'<');
+   records.push({source:{itemId,name},sheets:[{name:'STR',xml}]});
+   for(const e of rows.slice(0,parcel==='102'?2:3)){
+    entries.push({...e,sourceId:itemId,sourceName:name,id:itemId+e.id,scopeId:region+'-EW-'+scope,name:e.name.replace('102',parcel).replace('G01',code)});
+   }
+  }
+ }
+ const book=read(exportApprovedMidp(records,entries).bytes,{type:'array'});
+ const matrix=utils.sheet_to_json(book.Sheets['RIBA Matrices'],{header:1});
+ for(const [region,parcel,total] of [['Island','102',2],['Mainland','121',3]]){
+  for(const code of ['ERF','ESC','ESH','ESU']){
+   const matches=matrix.filter(r=>r[0]===region&&r[1]?.endsWith('/ '+code));
+   assert.equal(matches.length,1+layout.stages.length,region+' '+code);
+   assert.equal(matches[0].at(-1),total);
+   assert.equal(matches.slice(1).reduce((s,r)=>s+r.at(-1),0),total);
+   assert(book.SheetNames.includes(parcel+'-SAP-'+code));
+  }
+ }
+});
 test('overview exports exact filtered source rows and rejects stale selections',()=>{
  const snapshot={generation:'v1',entries:[...rows,{...rows[0],id:'repeat',row:50}]};
  const selection={generation:'v1',rowIds:['r0','repeat','r2']};

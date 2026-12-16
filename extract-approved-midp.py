@@ -23,8 +23,11 @@ def inline(raw):
 def styles(row):return {re.match('[A-Z]+',c.get('r'))[0]:int(c.get('s','0')) for c in row}
 assetMeta={};templates=[];matrix={};retained={};binary={}
 book=load_workbook(src,read_only=True,data_only=True)
+# The same external works codes appear in both parcels.
 for row in book['RIBA Matrices'].iter_rows(min_row=3,max_row=42,values_only=True):
- assetMeta[str(row[1])]=(row[0],row[2])
+ key=(row[0],str(row[1]))
+ if key in assetMeta:raise ValueError(f'Duplicate matrix entry for {key}')
+ assetMeta[key]=row[2]
 for sh in wb.find(Q('sheets')):
  name=sh.get('name');target=rels[sh.get('{'+R+'}id')];part=target.lstrip('/') if target.startswith('/') else posixpath.normpath('xl/'+target)
  raw=parts[part].decode();root=E.fromstring(parts[part]);rows=root.find(Q('sheetData'))
@@ -34,7 +37,8 @@ for sh in wb.find(Q('sheets')):
  body=next(r for r in rows if val(r.find(Q('c')+'[@r="A'+r.get('r')+'"]')).startswith('M1-'))
  group=next(r for r in rows if val(r.find(Q('c')+'[@r="A'+r.get('r')+'"]')).startswith('DISCIPLINE:'))
  codes=book[name]['Y2'].value.split('\n')[0]
- region,asset=assetMeta[codes]
+ region={'102':'Island','121':'Mainland','Subsea':'Subsea','GEN':'General'}[name.split('-')[0]]
+ asset=assetMeta[region,codes]
  header=''.join(inline(m[0]) for m in RP.finditer(raw) if int(re.search(r'\br="(\d+)"',m[0])[1])<=7)
  raw=re.sub(r'<sheetData\b[^>]*>.*?</sheetData>','<sheetData>'+header+'{{ROWS}}</sheetData>',raw,flags=re.S)
  headerMerges=[m.get('ref') for m in root.findall('.//'+Q('mergeCell')) if max(map(int,re.findall(r'\d+',m.get('ref'))))<=7]
