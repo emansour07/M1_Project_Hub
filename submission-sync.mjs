@@ -9,7 +9,7 @@ import {SubmissionStore} from './submissions.mjs';
 import {STAGES} from './submissions-core.mjs';
 import {pickLogFiles,logFromSheets,LOG_FILE_NAMES} from './submission-sync-core.mjs';
 // READER changes whenever the reading rules change, so a file an older release could not read is tried again at once.
-const KEY='m1/submission-logs/state',INTERVAL=6*3600000,LEASE=120000,READER=4;
+const KEY='m1/submission-logs/state',INTERVAL=6*3600000,LEASE=120000,READER=5;
 const read=async env=>await(await env.BUCKET.get(KEY))?.json()||{};
 const write=(env,state)=>env.BUCKET.put(KEY,JSON.stringify(state));
 const dubaiDay=value=>{const t=Date.parse(value||'');return Number.isFinite(t)?new Date(t+4*3600000).toISOString().slice(0,10):'';};

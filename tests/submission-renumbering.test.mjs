@@ -18,7 +18,7 @@ test('standalone import pages include the renumbering data used by their matchin
 test('verified renumbered saved matches retain submission evidence on the current deliverable only',()=>{
  for(const r of submissionRenumberings){const {entries,report}=fixture(r),m=matchLog(entries,report);assert.equal(m.matched,1,r.source);assert.equal(m.byId.current.date,'2026-11-21');assert.deepEqual(m.byId.current.matchReasons,[r.allowWithoutSavedMatch?'Verified submitted drawing title':'Verified renumbering of saved match']);}
 });
-test('four PDF-verified potable-water sheets never credit the old reused wastewater numbers',()=>{
+test('verified potable-water aliases never credit reused document numbers',()=>{
  for(const r of submissionRenumberings.filter(x=>x.allowWithoutSavedMatch)){
   const x=fixture(r);x.report.mappings=[];x.entries.push({id:'wastewater',scopeId:r.scopeId,name:r.priorTarget,description:r.priorDescription});
   assert.deepEqual(Object.keys(matchLog(x.entries,x.report).byId),['current']);
@@ -30,6 +30,18 @@ test('a different title, stage, asset, duplicate target or changed owner mapping
  for(const change of [x=>x.entries[0].description='Different document',x=>x.entries[0].name=x.entries[0].name.replace('-05-','-32-'),x=>x.entries[0].scopeId='Another-asset',x=>x.entries.push({...x.entries[0],id:'duplicate'}),x=>x.report.mappings[0].target='M1-121-SAP-OTHER-05-ST200-DWG-XX-000001',x=>x.report.mappings[0].targetDescription='Different saved title']){
   const x=fixture(r);change(x);assert.equal(matchLog(x.entries,x.report).matched,0);
  }
+});
+test('16 December renumbering preserves 17 stage 05 submissions across 31 submitted numbers',()=>{
+ const rules=submissionRenumberings.filter(r=>r.basis.startsWith('16 Dec 2026'));
+ const entries=[...new Map(rules.map(r=>[r.target,{...fixture(r).entries[0],id:r.target}])).values()];
+ const rows=rules.flatMap(r=>['pdf','dwg'].map(ext=>({name:r.source+'.'+ext,date:'2026-11-30'})));
+ const mappings=rules.filter(r=>!r.allowWithoutSavedMatch).map(r=>fixture(r).report.mappings[0]);
+ const result=matchLog(entries,{rows,mappings});
+ assert.equal(rules.length,31);
+ assert.equal(result.matched,17);
+ assert.equal(result.matchedRows.length,rows.length);
+ assert.equal(entries.filter(e=>e.name.includes('-ESU-05-WU630-')).length,16);
+ assert.ok(result.byId['M1-102-SAP-MVS-05-BM012-BNM-ZZ-900001']);
 });
 test('the SG1 structural model is credited at its submitted stage 05, never at stage 42 or 32',()=>{
  const r=submissionRenumberings.find(x=>x.priorTarget.includes('-42-BM012-')),x=fixture(r);

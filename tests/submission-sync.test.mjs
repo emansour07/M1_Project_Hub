@@ -4,9 +4,23 @@ import {logStage,pickLogFiles,locateLogTable,logDateOrder,logFromSheets,register
 import {syncSubmissionLogs,submissionSyncStatus} from '../submission-sync.mjs';
 import {SubmissionStore,submissionGaps,gapsCsv,submissionsRoute} from '../submissions.mjs';
 import {validateLog,matchLog} from '../submissions-core.mjs';
+import {workbookTables} from '../assurance.mjs';
 const name='M1-102-SAP-US1-05-BM003-BNM-XX-900001',other='M1-102-SAP-US2-05-BM003-BNM-XX-900001';
 const entries=[{id:'one',name:name+'-R00',scopeId:'Island-A33',discipline:'ARCH'},{id:'two',name:other,scopeId:'Island-A36'}];
 const head=['ID','Status','Created on','File name','Review status'];
+test('submission logs include register sheets beyond tab 20 while retaining per-sheet limits',()=>{
+ const wb=utils.book_new();
+ for(let i=1;i<=23;i++){
+  const rows=[1,23].includes(i)?registerSheet([1,'CRS',i===1?name:other,'R00','400','X1','2026-11-03','400','','BIM','X1']):[['Notes']];
+  utils.book_append_sheet(wb,utils.aoa_to_sheet(rows),'Tab '+i);
+ }
+ const parse=()=>workbookTables(write(wb,{type:'buffer',bookType:'xlsx'}),{strict:true});
+ const {sheets}=parse();
+ assert.equal(sheets.length,23);
+ assert.deepEqual(registerRows(sheets).rows.map(r=>r.name),[name,other]);
+ wb.Sheets['Tab 23']['!ref']='A1:CC2';
+ assert.throws(parse,/80 columns/);
+});
 const report=(...rows)=>[['M1 review report'],[],head,...rows];
 const book=matrix=>{const wb=utils.book_new();utils.book_append_sheet(wb,utils.aoa_to_sheet([['Cover']]),'Notes');utils.book_append_sheet(wb,utils.aoa_to_sheet(matrix),'Reviews');return new Uint8Array(write(wb,{type:'array',bookType:'xlsx'}));};
 function environment(){const db=new DatabaseSync(':memory:'),objects=new Map();return {db,env:{SQL:{exec:(s,...a)=>{const rows=db.prepare(s).all(...a);return {toArray:()=>rows};}},BUCKET:{get:async k=>objects.has(k)?{json:async()=>JSON.parse(objects.get(k))}:null,put:async(k,v)=>{objects.set(k,v);}}}};}

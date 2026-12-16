@@ -21,8 +21,8 @@ const NEW_ASSET_CODES = Object.freeze({
 const TIDP_ALIASES={'Mainland-WT1':['MW1'],'Mainland-WT2':['MW2'],'Subsea-SS1':['TP1'],'Subsea-SS2':['TP2']};
 function confirmedCodeScope(scope=[]){return scope.map(a=>({...a,aliases:[...new Set([...(a.aliases||[]),...(TIDP_ALIASES[a.id]||[]),a.code,a.proposed,NEW_ASSET_CODES[a.id]].filter(Boolean).map(v=>String(v).toUpperCase()))]}));}
 
-// Verified 10 December 2026 against the pre-update MIDP and current TIDPs.
-// Only repairs the listed saved matches; it does not infer new document identities.
+// Verified against the 10 and 16 December 2026 MIDP snapshots.
+// Require the same asset, stage and title for each unique target.
 const submissionRenumberings = [
   {
     "source": "M1-FXX-SAP-MVS-05-GEXXX-RPR-XX-701351",
@@ -38,11 +38,11 @@ const submissionRenumberings = [
     "source": "M1-FXX-SAP-MVS-05-BM012-BNM-ZZ-972080",
     "priorTarget": "M1-102-SAP-MVS-42-BM012-BNM-XX-900001",
     "priorDescription": "BIM STRUCTURAL MODEL",
-    "target": "M1-102-SAP-MVS-05-BM012-BNM-ZZ-972080",
+    "target": "M1-102-SAP-MVS-05-BM012-BNM-ZZ-900001",
     "description": "MVS SWITCHGEAR BUILDING STRUCTURAL MODEL",
     "scopeId": "Island-SG1",
     "stage": "05",
-    "basis": "Submitted model number matches current stage 05 model"
+    "basis": "16 Dec 2026: same TIDP, sheet, row, asset, stage and title as the previous submission match"
   },
   {
     "source": "M1-FXX-SAP-MVS-05-ST200-DWG-ZZ-700001",
@@ -878,161 +878,161 @@ const submissionRenumberings = [
     "source": "M1-121-SAP-XXX-05-WU630-DWG-XX-001101",
     "priorTarget": "M1-121-SAP-ESU-05-WU630-DWG-XX-000025",
     "priorDescription": "POTABLE WATER NETWORK - PROFILE - SHEET 1 OF 9",
-    "target": "M1-121-SAP-ESU-05-WU630-DWG-XX-002100",
+    "target": "M1-121-SAP-ESU-05-WU630-DWG-XX-000224",
     "description": "POTABLE WATER NETWORK - PROFILE - SHEET 1 OF 9",
     "scopeId": "Mainland-EW-UTL",
     "stage": "05",
-    "basis": "Exact title, asset, discipline and stage"
+    "basis": "16 Dec 2026: same TIDP, sheet, row, asset, stage and title as the previous submission match"
   },
   {
     "source": "M1-121-SAP-XXX-05-WU630-DWG-XX-001102",
     "priorTarget": "M1-121-SAP-ESU-05-WU630-DWG-XX-000026",
     "priorDescription": "POTABLE WATER NETWORK - PROFILE - SHEET 2 OF 9",
-    "target": "M1-121-SAP-ESU-05-WU630-DWG-XX-002101",
+    "target": "M1-121-SAP-ESU-05-WU630-DWG-XX-000225",
     "description": "POTABLE WATER NETWORK - PROFILE - SHEET 2 OF 9",
     "scopeId": "Mainland-EW-UTL",
     "stage": "05",
-    "basis": "Exact title, asset, discipline and stage"
+    "basis": "16 Dec 2026: same TIDP, sheet, row, asset, stage and title as the previous submission match"
   },
   {
     "source": "M1-121-SAP-XXX-05-WU630-DWG-XX-001103",
     "priorTarget": "M1-121-SAP-ESU-05-WU630-DWG-XX-000027",
     "priorDescription": "POTABLE WATER NETWORK - PROFILE - SHEET 3 OF 9",
-    "target": "M1-121-SAP-ESU-05-WU630-DWG-XX-002102",
+    "target": "M1-121-SAP-ESU-05-WU630-DWG-XX-000226",
     "description": "POTABLE WATER NETWORK - PROFILE - SHEET 3 OF 9",
     "scopeId": "Mainland-EW-UTL",
     "stage": "05",
-    "basis": "Exact title, asset, discipline and stage"
+    "basis": "16 Dec 2026: same TIDP, sheet, row, asset, stage and title as the previous submission match"
   },
   {
     "source": "M1-121-SAP-XXX-05-WU630-DWG-XX-001104",
     "priorTarget": "M1-121-SAP-ESU-05-WU630-DWG-XX-000028",
     "priorDescription": "POTABLE WATER NETWORK - PROFILE - SHEET 4 OF 9",
-    "target": "M1-121-SAP-ESU-05-WU630-DWG-XX-002103",
+    "target": "M1-121-SAP-ESU-05-WU630-DWG-XX-000227",
     "description": "POTABLE WATER NETWORK - PROFILE - SHEET 4 OF 9",
     "scopeId": "Mainland-EW-UTL",
     "stage": "05",
-    "basis": "Exact title, asset, discipline and stage"
+    "basis": "16 Dec 2026: same TIDP, sheet, row, asset, stage and title as the previous submission match"
   },
   {
     "source": "M1-121-SAP-XXX-05-WU630-DWG-XX-001105",
     "priorTarget": "M1-121-SAP-ESU-05-WU630-DWG-XX-000029",
     "priorDescription": "POTABLE WATER NETWORK - PROFILE - SHEET 5 OF 9",
-    "target": "M1-121-SAP-ESU-05-WU630-DWG-XX-002104",
+    "target": "M1-121-SAP-ESU-05-WU630-DWG-XX-000228",
     "description": "POTABLE WATER NETWORK - PROFILE - SHEET 5 OF 9",
     "scopeId": "Mainland-EW-UTL",
     "stage": "05",
-    "basis": "Exact title, asset, discipline and stage"
+    "basis": "16 Dec 2026: same TIDP, sheet, row, asset, stage and title as the previous submission match"
   },
   {
     "source": "M1-121-SAP-XXX-05-WU630-DWG-XX-001106",
     "priorTarget": "M1-121-SAP-ESU-05-WU630-DWG-XX-000030",
     "priorDescription": "POTABLE WATER NETWORK - PROFILE - SHEET 6 OF 9",
-    "target": "M1-121-SAP-ESU-05-WU630-DWG-XX-002105",
+    "target": "M1-121-SAP-ESU-05-WU630-DWG-XX-000229",
     "description": "POTABLE WATER NETWORK - PROFILE - SHEET 6 OF 9",
     "scopeId": "Mainland-EW-UTL",
     "stage": "05",
-    "basis": "Exact title, asset, discipline and stage"
+    "basis": "16 Dec 2026: same TIDP, sheet, row, asset, stage and title as the previous submission match"
   },
   {
     "source": "M1-121-SAP-XXX-05-WU630-DWG-XX-001107",
     "priorTarget": "M1-121-SAP-ESU-05-WU630-DWG-XX-000031",
     "priorDescription": "POTABLE WATER NETWORK - PROFILE - SHEET 7 OF 9",
-    "target": "M1-121-SAP-ESU-05-WU630-DWG-XX-002106",
+    "target": "M1-121-SAP-ESU-05-WU630-DWG-XX-000230",
     "description": "POTABLE WATER NETWORK - PROFILE - SHEET 7 OF 9",
     "scopeId": "Mainland-EW-UTL",
     "stage": "05",
-    "basis": "Exact title, asset, discipline and stage"
+    "basis": "16 Dec 2026: same TIDP, sheet, row, asset, stage and title as the previous submission match"
   },
   {
     "source": "M1-121-SAP-XXX-05-WU630-DWG-XX-001108",
     "priorTarget": "M1-121-SAP-ESU-05-WU630-DWG-XX-000032",
     "priorDescription": "POTABLE WATER NETWORK - PROFILE - SHEET 8 OF 9",
-    "target": "M1-121-SAP-ESU-05-WU630-DWG-XX-002107",
+    "target": "M1-121-SAP-ESU-05-WU630-DWG-XX-000231",
     "description": "POTABLE WATER NETWORK - PROFILE - SHEET 8 OF 9",
     "scopeId": "Mainland-EW-UTL",
     "stage": "05",
-    "basis": "Exact title, asset, discipline and stage"
+    "basis": "16 Dec 2026: same TIDP, sheet, row, asset, stage and title as the previous submission match"
   },
   {
     "source": "M1-121-SAP-XXX-05-WU630-DWG-XX-001109",
     "priorTarget": "M1-121-SAP-ESU-05-WU630-DWG-XX-000033",
     "priorDescription": "POTABLE WATER NETWORK - PROFILE - SHEET 9 OF 9",
-    "target": "M1-121-SAP-ESU-05-WU630-DWG-XX-002108",
+    "target": "M1-121-SAP-ESU-05-WU630-DWG-XX-000232",
     "description": "POTABLE WATER NETWORK - PROFILE - SHEET 9 OF 9",
     "scopeId": "Mainland-EW-UTL",
     "stage": "05",
-    "basis": "Exact title, asset, discipline and stage"
+    "basis": "16 Dec 2026: same TIDP, sheet, row, asset, stage and title as the previous submission match"
   },
   {
     "source": "M1-121-SAP-XXX-05-WU630-DWG-XX-001201",
     "priorTarget": "M1-121-SAP-ESU-05-WU630-DWG-XX-000034",
     "priorDescription": "POTABLE WATER NETWORK - TRENCH,PIPE BEDDING AND MISCELLANEOUS DETAILS",
-    "target": "M1-121-SAP-ESU-05-WU630-DWG-XX-002200",
+    "target": "M1-121-SAP-ESU-05-WU630-DWG-XX-000233",
     "description": "POTABLE WATER NETWORK - TRENCH,PIPE BEDDING AND MISCELLANEOUS DETAILS",
     "scopeId": "Mainland-EW-UTL",
     "stage": "05",
-    "basis": "Exact title, asset, discipline and stage"
+    "basis": "16 Dec 2026: same TIDP, sheet, row, asset, stage and title as the previous submission match"
   },
   {
     "source": "M1-121-SAP-XXX-05-WU630-DWG-XX-001202",
     "priorTarget": "M1-121-SAP-ESU-05-WU630-DWG-XX-000035",
     "priorDescription": "POTABLE WATER NETWORK - THRUST BLOCK DETAILS",
-    "target": "M1-121-SAP-ESU-05-WU630-DWG-XX-002201",
+    "target": "M1-121-SAP-ESU-05-WU630-DWG-XX-000234",
     "description": "POTABLE WATER NETWORK - THRUST BLOCK DETAILS",
     "scopeId": "Mainland-EW-UTL",
     "stage": "05",
-    "basis": "Exact title, asset, discipline and stage"
+    "basis": "16 Dec 2026: same TIDP, sheet, row, asset, stage and title as the previous submission match"
   },
   {
     "source": "M1-121-SAP-XXX-05-WU630-DWG-XX-001203",
     "priorTarget": "M1-121-SAP-ESU-05-WU630-DWG-XX-000036",
     "priorDescription": "POTABLE WATER NETWORK - THRUST BLOCK & MISCELLANEOUS DETAILS",
-    "target": "M1-121-SAP-ESU-05-WU630-DWG-XX-002202",
+    "target": "M1-121-SAP-ESU-05-WU630-DWG-XX-000235",
     "description": "POTABLE WATER NETWORK - THRUST BLOCK & MISCELLANEOUS DETAILS",
     "scopeId": "Mainland-EW-UTL",
     "stage": "05",
-    "basis": "Exact title, asset, discipline and stage"
+    "basis": "16 Dec 2026: same TIDP, sheet, row, asset, stage and title as the previous submission match"
   },
   {
     "source": "M1-121-SAP-XXX-05-WU630-DWG-XX-001204",
     "priorTarget": "M1-121-SAP-ESU-05-WU630-DWG-XX-000037",
     "priorDescription": "POTABLE WATER NETWORK -  AIR VALVE CHAMBER DETAILS",
-    "target": "M1-121-SAP-ESU-05-WU630-DWG-XX-002203",
+    "target": "M1-121-SAP-ESU-05-WU630-DWG-XX-000236",
     "description": "POTABLE WATER NETWORK -  AIR VALVE CHAMBER DETAILS",
     "scopeId": "Mainland-EW-UTL",
     "stage": "05",
-    "basis": "Exact title, asset, discipline and stage"
+    "basis": "16 Dec 2026: same TIDP, sheet, row, asset, stage and title as the previous submission match"
   },
   {
     "source": "M1-121-SAP-XXX-05-WU630-DWG-XX-001205",
     "priorTarget": "M1-121-SAP-ESU-05-WU630-DWG-XX-000038",
     "priorDescription": "POTABLE WATER NETWORK - WASHOUT VALVE CHAMBER DETAILS",
-    "target": "M1-121-SAP-ESU-05-WU630-DWG-XX-002204",
+    "target": "M1-121-SAP-ESU-05-WU630-DWG-XX-000237",
     "description": "POTABLE WATER NETWORK - WASHOUT VALVE CHAMBER DETAILS",
     "scopeId": "Mainland-EW-UTL",
     "stage": "05",
-    "basis": "Exact title, asset, discipline and stage"
+    "basis": "16 Dec 2026: same TIDP, sheet, row, asset, stage and title as the previous submission match"
   },
   {
     "source": "M1-121-SAP-XXX-05-WU630-DWG-XX-001206",
     "priorTarget": "M1-121-SAP-ESU-05-WU630-DWG-XX-000039",
     "priorDescription": "POTABLE WATER NETWORK - DIRECTLY BURIED GATE VALVE & WATER PIPE CROSSING DETAIL WITH SEWER AND STORM PIPES",
-    "target": "M1-121-SAP-ESU-05-WU630-DWG-XX-002205",
+    "target": "M1-121-SAP-ESU-05-WU630-DWG-XX-000238",
     "description": "POTABLE WATER NETWORK - DIRECTLY BURIED GATE VALVE & WATER PIPE CROSSING DETAIL WITH SEWER AND STORM PIPES",
     "scopeId": "Mainland-EW-UTL",
     "stage": "05",
-    "basis": "Exact title, asset, discipline and stage"
+    "basis": "16 Dec 2026: same TIDP, sheet, row, asset, stage and title as the previous submission match"
   },
   {
     "source": "M1-121-SAP-XXX-05-WU630-DWG-XX-001207",
     "priorTarget": "M1-121-SAP-ESU-05-WU630-DWG-XX-000040",
     "priorDescription": "POTABLE WATER NETWORK - SINGLE BUILDING CONNECTION",
-    "target": "M1-121-SAP-ESU-05-WU630-DWG-XX-002206",
+    "target": "M1-121-SAP-ESU-05-WU630-DWG-XX-000239",
     "description": "POTABLE WATER NETWORK - SINGLE BUILDING CONNECTION",
     "scopeId": "Mainland-EW-UTL",
     "stage": "05",
-    "basis": "Exact title, asset, discipline and stage"
+    "basis": "16 Dec 2026: same TIDP, sheet, row, asset, stage and title as the previous submission match"
   },
   {
     "source": "M1-FXX-SAP-XXX-05-WU630-DWG-MP-000211",
@@ -1287,6 +1287,160 @@ const submissionRenumberings = [
     "stage": "05",
     "basis": "Submitted PDF title block verified: potable water general layout, index, or layout sheet 1/2 of 19",
     "allowWithoutSavedMatch": true
+  },
+  {
+    "source": "M1-FXX-SAP-XXX-05-WU630-DWG-XX-002101",
+    "priorTarget": "M1-121-SAP-ESU-05-WU630-DWG-XX-002101",
+    "priorDescription": "POTABLE WATER NETWORK - PROFILE - SHEET 2 OF 9",
+    "scopeId": "Mainland-EW-UTL",
+    "stage": "05",
+    "description": "POTABLE WATER NETWORK - PROFILE - SHEET 2 OF 9",
+    "allowWithoutSavedMatch": true,
+    "target": "M1-121-SAP-ESU-05-WU630-DWG-XX-000225",
+    "basis": "16 Dec 2026: same TIDP, sheet, row, asset, stage and title as the previous submission match"
+  },
+  {
+    "source": "M1-FXX-SAP-XXX-05-WU630-DWG-XX-002102",
+    "priorTarget": "M1-121-SAP-ESU-05-WU630-DWG-XX-002102",
+    "priorDescription": "POTABLE WATER NETWORK - PROFILE - SHEET 3 OF 9",
+    "scopeId": "Mainland-EW-UTL",
+    "stage": "05",
+    "description": "POTABLE WATER NETWORK - PROFILE - SHEET 3 OF 9",
+    "allowWithoutSavedMatch": true,
+    "target": "M1-121-SAP-ESU-05-WU630-DWG-XX-000226",
+    "basis": "16 Dec 2026: same TIDP, sheet, row, asset, stage and title as the previous submission match"
+  },
+  {
+    "source": "M1-FXX-SAP-XXX-05-WU630-DWG-XX-002103",
+    "priorTarget": "M1-121-SAP-ESU-05-WU630-DWG-XX-002103",
+    "priorDescription": "POTABLE WATER NETWORK - PROFILE - SHEET 4 OF 9",
+    "scopeId": "Mainland-EW-UTL",
+    "stage": "05",
+    "description": "POTABLE WATER NETWORK - PROFILE - SHEET 4 OF 9",
+    "allowWithoutSavedMatch": true,
+    "target": "M1-121-SAP-ESU-05-WU630-DWG-XX-000227",
+    "basis": "16 Dec 2026: same TIDP, sheet, row, asset, stage and title as the previous submission match"
+  },
+  {
+    "source": "M1-FXX-SAP-XXX-05-WU630-DWG-XX-002104",
+    "priorTarget": "M1-121-SAP-ESU-05-WU630-DWG-XX-002104",
+    "priorDescription": "POTABLE WATER NETWORK - PROFILE - SHEET 5 OF 9",
+    "scopeId": "Mainland-EW-UTL",
+    "stage": "05",
+    "description": "POTABLE WATER NETWORK - PROFILE - SHEET 5 OF 9",
+    "allowWithoutSavedMatch": true,
+    "target": "M1-121-SAP-ESU-05-WU630-DWG-XX-000228",
+    "basis": "16 Dec 2026: same TIDP, sheet, row, asset, stage and title as the previous submission match"
+  },
+  {
+    "source": "M1-FXX-SAP-XXX-05-WU630-DWG-XX-002105",
+    "priorTarget": "M1-121-SAP-ESU-05-WU630-DWG-XX-002105",
+    "priorDescription": "POTABLE WATER NETWORK - PROFILE - SHEET 6 OF 9",
+    "scopeId": "Mainland-EW-UTL",
+    "stage": "05",
+    "description": "POTABLE WATER NETWORK - PROFILE - SHEET 6 OF 9",
+    "allowWithoutSavedMatch": true,
+    "target": "M1-121-SAP-ESU-05-WU630-DWG-XX-000229",
+    "basis": "16 Dec 2026: same TIDP, sheet, row, asset, stage and title as the previous submission match"
+  },
+  {
+    "source": "M1-FXX-SAP-XXX-05-WU630-DWG-XX-002106",
+    "priorTarget": "M1-121-SAP-ESU-05-WU630-DWG-XX-002106",
+    "priorDescription": "POTABLE WATER NETWORK - PROFILE - SHEET 7 OF 9",
+    "scopeId": "Mainland-EW-UTL",
+    "stage": "05",
+    "description": "POTABLE WATER NETWORK - PROFILE - SHEET 7 OF 9",
+    "allowWithoutSavedMatch": true,
+    "target": "M1-121-SAP-ESU-05-WU630-DWG-XX-000230",
+    "basis": "16 Dec 2026: same TIDP, sheet, row, asset, stage and title as the previous submission match"
+  },
+  {
+    "source": "M1-FXX-SAP-XXX-05-WU630-DWG-XX-002107",
+    "priorTarget": "M1-121-SAP-ESU-05-WU630-DWG-XX-002107",
+    "priorDescription": "POTABLE WATER NETWORK - PROFILE - SHEET 8 OF 9",
+    "scopeId": "Mainland-EW-UTL",
+    "stage": "05",
+    "description": "POTABLE WATER NETWORK - PROFILE - SHEET 8 OF 9",
+    "allowWithoutSavedMatch": true,
+    "target": "M1-121-SAP-ESU-05-WU630-DWG-XX-000231",
+    "basis": "16 Dec 2026: same TIDP, sheet, row, asset, stage and title as the previous submission match"
+  },
+  {
+    "source": "M1-FXX-SAP-XXX-05-WU630-DWG-XX-002108",
+    "priorTarget": "M1-121-SAP-ESU-05-WU630-DWG-XX-002108",
+    "priorDescription": "POTABLE WATER NETWORK - PROFILE - SHEET 9 OF 9",
+    "scopeId": "Mainland-EW-UTL",
+    "stage": "05",
+    "description": "POTABLE WATER NETWORK - PROFILE - SHEET 9 OF 9",
+    "allowWithoutSavedMatch": true,
+    "target": "M1-121-SAP-ESU-05-WU630-DWG-XX-000232",
+    "basis": "16 Dec 2026: same TIDP, sheet, row, asset, stage and title as the previous submission match"
+  },
+  {
+    "source": "M1-FXX-SAP-XXX-05-WU630-DWG-XX-002201",
+    "priorTarget": "M1-121-SAP-ESU-05-WU630-DWG-XX-002201",
+    "priorDescription": "POTABLE WATER NETWORK - THRUST BLOCK DETAILS",
+    "scopeId": "Mainland-EW-UTL",
+    "stage": "05",
+    "description": "POTABLE WATER NETWORK - THRUST BLOCK DETAILS",
+    "allowWithoutSavedMatch": true,
+    "target": "M1-121-SAP-ESU-05-WU630-DWG-XX-000234",
+    "basis": "16 Dec 2026: same TIDP, sheet, row, asset, stage and title as the previous submission match"
+  },
+  {
+    "source": "M1-FXX-SAP-XXX-05-WU630-DWG-XX-002202",
+    "priorTarget": "M1-121-SAP-ESU-05-WU630-DWG-XX-002202",
+    "priorDescription": "POTABLE WATER NETWORK - THRUST BLOCK & MISCELLANEOUS DETAILS",
+    "scopeId": "Mainland-EW-UTL",
+    "stage": "05",
+    "description": "POTABLE WATER NETWORK - THRUST BLOCK & MISCELLANEOUS DETAILS",
+    "allowWithoutSavedMatch": true,
+    "target": "M1-121-SAP-ESU-05-WU630-DWG-XX-000235",
+    "basis": "16 Dec 2026: same TIDP, sheet, row, asset, stage and title as the previous submission match"
+  },
+  {
+    "source": "M1-FXX-SAP-XXX-05-WU630-DWG-XX-002203",
+    "priorTarget": "M1-121-SAP-ESU-05-WU630-DWG-XX-002203",
+    "priorDescription": "POTABLE WATER NETWORK -  AIR VALVE CHAMBER DETAILS",
+    "scopeId": "Mainland-EW-UTL",
+    "stage": "05",
+    "description": "POTABLE WATER NETWORK -  AIR VALVE CHAMBER DETAILS",
+    "allowWithoutSavedMatch": true,
+    "target": "M1-121-SAP-ESU-05-WU630-DWG-XX-000236",
+    "basis": "16 Dec 2026: same TIDP, sheet, row, asset, stage and title as the previous submission match"
+  },
+  {
+    "source": "M1-FXX-SAP-XXX-05-WU630-DWG-XX-002204",
+    "priorTarget": "M1-121-SAP-ESU-05-WU630-DWG-XX-002204",
+    "priorDescription": "POTABLE WATER NETWORK - WASHOUT VALVE CHAMBER DETAILS",
+    "scopeId": "Mainland-EW-UTL",
+    "stage": "05",
+    "description": "POTABLE WATER NETWORK - WASHOUT VALVE CHAMBER DETAILS",
+    "allowWithoutSavedMatch": true,
+    "target": "M1-121-SAP-ESU-05-WU630-DWG-XX-000237",
+    "basis": "16 Dec 2026: same TIDP, sheet, row, asset, stage and title as the previous submission match"
+  },
+  {
+    "source": "M1-FXX-SAP-XXX-05-WU630-DWG-XX-002205",
+    "priorTarget": "M1-121-SAP-ESU-05-WU630-DWG-XX-002205",
+    "priorDescription": "POTABLE WATER NETWORK - DIRECTLY BURIED GATE VALVE & WATER PIPE CROSSING DETAIL WITH SEWER AND STORM PIPES",
+    "scopeId": "Mainland-EW-UTL",
+    "stage": "05",
+    "description": "POTABLE WATER NETWORK - DIRECTLY BURIED GATE VALVE & WATER PIPE CROSSING DETAIL WITH SEWER AND STORM PIPES",
+    "allowWithoutSavedMatch": true,
+    "target": "M1-121-SAP-ESU-05-WU630-DWG-XX-000238",
+    "basis": "16 Dec 2026: same TIDP, sheet, row, asset, stage and title as the previous submission match"
+  },
+  {
+    "source": "M1-FXX-SAP-XXX-05-WU630-DWG-XX-002206",
+    "priorTarget": "M1-121-SAP-ESU-05-WU630-DWG-XX-002206",
+    "priorDescription": "POTABLE WATER NETWORK - SINGLE BUILDING CONNECTION",
+    "scopeId": "Mainland-EW-UTL",
+    "stage": "05",
+    "description": "POTABLE WATER NETWORK - SINGLE BUILDING CONNECTION",
+    "allowWithoutSavedMatch": true,
+    "target": "M1-121-SAP-ESU-05-WU630-DWG-XX-000239",
+    "basis": "16 Dec 2026: same TIDP, sheet, row, asset, stage and title as the previous submission match"
   }
 ];
 

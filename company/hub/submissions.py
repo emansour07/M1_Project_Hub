@@ -236,7 +236,7 @@ def api(req,action):
                 if len(z.infolist())>3000 or sum(i.file_size for i in z.infolist())>30000000:raise ValueError('Workbook is too large when expanded.')
             book=load_workbook(io.BytesIO(req.body),read_only=True,data_only=True)
             try:
-                if len(book.worksheets)>20 or any((s.max_row or 0)>10000 or (s.max_column or 0)>80 for s in book):raise ValueError('Use a log with at most 20 sheets, 10,000 entries and 80 columns.')
+                if any((s.max_row or 0)>10000 or (s.max_column or 0)>80 for s in book):raise ValueError('Use a log with at most 10,000 rows and 80 columns per sheet.')
                 sheets=[{'name':s.title,'rows':[[v.isoformat()[:10] if isinstance(v,(date,datetime)) else v if v is not None else '' for v in row] for row in s.iter_rows(values_only=True)]} for s in book]
             finally:book.close()
             return JsonResponse({'sheets':sheets})
