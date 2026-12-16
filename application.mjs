@@ -15,6 +15,7 @@ import {editorIdentity,editorList,saveEditors,startEditorLogin,finishEditorLogin
 import {readDrafts,saveDraft,getDraft,updateDraftState,protectedColumn} from './tracker-drafts.mjs';
 
 import {preparePublication,publishDraft} from './tracker-publish.mjs';
+import {trackerPreviewFilename} from './excel-filename.mjs';
 
 import {originalSnapshot,syncOriginals} from './originals.mjs';
 
@@ -180,7 +181,7 @@ export class M1Application {
 
     if(path==='/api/editor/drafts'&&request.method==='POST')return json(await saveDraft(env,user,await limitedJson(request,150000)));
 
-    if(path==='/api/editor/preview'&&request.method==='GET'&&user.owner){const output=await preparePublication(env,url.searchParams.get('id'),user);return new Response(output.bytes,{headers:{'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','Content-Disposition':'attachment; filename="M1_Tracker_Proposed.xlsx"'}});}
+    if(path==='/api/editor/preview'&&request.method==='GET'&&user.owner){const output=await preparePublication(env,url.searchParams.get('id'),user);return new Response(output.bytes,{headers:{'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','Content-Disposition':'attachment; filename="'+trackerPreviewFilename(output.draft)+'"'}});}
 
     if(path==='/api/editor/publish'&&request.method==='POST'&&user.owner)return json(await publishDraft(env,(await limitedJson(request,5000)).id,user));
 

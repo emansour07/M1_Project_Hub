@@ -315,7 +315,9 @@ def tracker_preview(req,ident):
     try:
         data,_=prepare(d)
         response=HttpResponse(data,content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-        response['Content-Disposition']='attachment; filename="M1_Tracker_Proposed.xlsx"'
+        model=re.sub(r'[^a-zA-Z0-9_-]+','-',d.model_name or d.scope_id or 'Model')[:100]
+        day=(d.created_at+timedelta(hours=4)).date().isoformat()
+        response['Content-Disposition']=f'attachment; filename="M1_Tracker_Proposed_{model}_{day}_{str(d.id)[:8]}.xlsx"'
         return response
     except ValueError as exc:return HttpResponse(str(exc),status=409)
     except Exception:return HttpResponse('Preview unavailable. Check the Autodesk connection.',status=503)

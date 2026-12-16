@@ -1,3 +1,4 @@
+import {excelFilename} from './excel-filename.mjs';
 import {deliveryPalette,originatorCode,originatorDot} from './company-core.mjs';
 import {atmReviews,atmReviewWorkbook,buildMainRegister,filterMainRegister,mainRegisterTable,createMainRegisterWorkbook} from './delivery-gaps-ui.mjs';
 import {contractNameHtml} from './asset-names.mjs';
@@ -143,20 +144,35 @@ function onClick(e){const t=e.target,by=name=>t.closest('[data-monitor-'+name+']
  if(t.id==='monitor-ppt')exportPpt();
 }
 async function exportMidpSelection(){
- const button=$('monitor-midp-go'),rows=selected(),mode=$('monitor-midp-scope').value;
+ const button=$('monitor-midp-go'),rows=selected(),mode=$('monitor-midp-scope').value,fileName=downloadName('MIDP',{scope:mode});
  midpExportBusy=true;button.disabled=true;button.textContent='Preparing Excel…';$('monitor-midp-note').textContent='';
  try{
   const headers={'Content-Type':'application/json'};if(H.config.companyServer)headers['X-CSRFToken']=document.cookie.split('; ').find(v=>v.startsWith('csrftoken='))?.slice(10)||'';
   const response=await fetch(H.config.apiOrigin+'/api/midp/export',{method:'POST',headers,body:JSON.stringify({exportScope:mode,generation:source.midp.generation,rowIds:rows.map(r=>r.id)}),cache:'no-store'});
   if(!response.ok){const error=await response.json();throw Error(error.error||'MIDP export unavailable.');}
-  const url=URL.createObjectURL(await response.blob()),link=document.createElement('a');link.href=url;link.download='M1-FXX-SAP-XXX-XX-GB001-MDP-XX-000001'+({original:'_Original_Scope',additional:'_Additional_Scope'}[mode]||'')+'.xlsx';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);$('monitor-midp-note').textContent='MIDP downloaded.';
+  const url=URL.createObjectURL(await response.blob()),link=document.createElement('a');link.href=url;link.download=fileName;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);$('monitor-midp-note').textContent='MIDP downloaded.';
  }catch(error){$('monitor-midp-note').textContent=error.message;}finally{midpExportBusy=false;button.disabled=false;button.textContent='Export MIDP · Excel ↓';renderExport(selected());}
 }
 function showRegister(){document.querySelector('#delivery-monitor .dm-register')?.scrollIntoView({behavior:'smooth',block:'nearest'});}
+function downloadName(kind,{include=null,scope,register=false}={}){
+ const sections=[];
+ if(include){
+  const chosen=EXPORT_SECTIONS.map(([k])=>k).filter(k=>include[k]);
+  if(chosen.length===EXPORT_SECTIONS.length)sections.push('Full-with-Register');
+  else if(chosen.length===EXPORT_SECTIONS.length-1&&!include.register)sections.push('Summary');
+  else sections.push(...chosen.map(k=>k[0].toUpperCase()+k.slice(1)));
+  for(const k of chosen)if(include.split?.[k])sections.push(k+'-by-'+include.split[k]);
+  if(include.register&&registerMode!=='all')sections.push('Register-'+registerMode);
+ }
+ const packages=kind==='Packages';
+ const workflow=(register||include?.register)&&registerWorkflow?registerWorkflow.replace(/^id:/,''):'';
+ return excelFilename(kind,{date:report.asOf,filters,completed:completedSelected(),scope,sections,
+  mode:register?registerMode:'all',workflow,combine:packages&&combineAssets,count:packages?packageData.packages.length:null});
+}
 function exportCsv(){
  if(packageView){H.csv('M1_Delivery_Packages_'+report.asOf+'.csv',[packageData.headers,...packageData.packages.map(g=>g.cells)]);return;}
  H.csv('M1_Delivery_Register_'+report.asOf+'.csv',mainRegisterTable(selectedRegister()));}
-async function exportRegisterExcel(){const rows=selectedRegister(),button=$('monitor-register-excel');button.disabled=true;$('monitor-register-error').textContent='';try{const XLSX=await import('./assets/xlsx.mjs'),book=createMainRegisterWorkbook(XLSX,rows),bytes=XLSX.write(book,{type:'array',bookType:'xlsx'}),url=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})),a=document.createElement('a');a.href=url;a.download='M1_Delivery_Register_'+report.asOf+'.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){$('monitor-register-error').textContent='Excel export failed: '+e.message;}finally{renderRegister();}}
+async function exportRegisterExcel(){const rows=selectedRegister(),fileName=downloadName('Delivery_Register',{register:true}),button=$('monitor-register-excel');button.disabled=true;$('monitor-register-error').textContent='';try{const XLSX=await import('./assets/xlsx.mjs'),book=createMainRegisterWorkbook(XLSX,rows),bytes=XLSX.write(book,{type:'array',bookType:'xlsx'}),url=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})),a=document.createElement('a');a.href=url;a.download=fileName;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){$('monitor-register-error').textContent='Excel export failed: '+e.message;}finally{renderRegister();}}
 async function exportPpt(){const button=$('monitor-ppt'),rows=selected(),path=deliveryPath(filters);button.disabled=true;button.textContent='Preparing…';let note='PowerPoint downloaded.';
  try{await exportDeliveryPpt({rows,report,context:contextText(rows),depth:$('monitor-depth').value,start:exportStart(),stageColumns,stageList:visibleStages(),title:path.length?full(path.at(-1),sel(path.at(-1))[0])+' delivery status':active()?'Selected deliverables':'Project delivery progress'});}catch(e){note='PowerPoint could not be created. Please try again. '+e.message;}
  render();$('monitor-message').textContent=note;$('monitor-message').hidden=false;}
@@ -166,7 +182,7 @@ async function exportXlsx(){const button=$('monitor-export-go'),note=$('monitor-
  include.split=Object.fromEntries([...document.querySelectorAll('[data-export-split]')].map(b=>[b.dataset.exportSplit,b.value]));
  if(!Object.values(include).some(v=>v===true)){note.textContent='Choose at least one part to include.';return;}
  button.disabled=true;button.textContent='Preparing…';
- try{const done=await exportDeliveryXlsx({rows,report,registerRows:selectedRegister(),include,context:contextText(rows),title:'M1 '+(path.length?full(path.at(-1),sel(path.at(-1))[0])+' delivery status':active()?'delivery status · selected deliverables':'delivery status')});$('monitor-export').close();$('monitor-message').textContent='Excel downloaded: '+done.fileName+'.'+(done.logos.sapac?'':' The SAPAC logo file is not on the site yet, so the name is written as text.');$('monitor-message').hidden=false;}
+ try{const done=await exportDeliveryXlsx({rows,report,fileName:downloadName('Delivery_Status',{include}),registerRows:selectedRegister(),include,context:contextText(rows),title:'M1 '+(path.length?full(path.at(-1),sel(path.at(-1))[0])+' delivery status':active()?'delivery status · selected deliverables':'delivery status')});$('monitor-export').close();$('monitor-message').textContent='Excel downloaded: '+done.fileName+'.'+(done.logos.sapac?'':' The SAPAC logo file is not on the site yet, so the name is written as text.');$('monitor-message').hidden=false;}
  catch(e){note.textContent='The workbook could not be created. Please try again. '+e.message;}
  button.disabled=false;button.textContent='Excel ↓';}
 function ring(counts,width){let offset=0;const arcs=DELIVERY_STATES.map(s=>{const share=counts.total?counts[s.key]/counts.total*100:0,html=share?'<circle data-monitor-state="'+s.key+'" cx="60" cy="60" r="46" pathLength="100" fill="none" stroke="'+s.color+'" stroke-width="'+width+'" stroke-dasharray="'+share+' '+(100-share)+'" stroke-dashoffset="'+(-offset)+'"><title>'+H.esc(s.label+': '+num(counts[s.key])+' of '+num(counts.total)+' ('+pct(counts[s.key],counts.total)+')')+'</title></circle>':'';offset+=share;return html;}).join('');
@@ -252,7 +268,7 @@ async function exportPackages(){
  const context=[...Object.keys(FIELDS).filter(k=>sel(k).length).map(k=>k==='state'&&completedSelected()?'Completed':sel(k).map(v=>brief(k,v)).join(', ')),
   dated()?'Planned '+period():'',filters.q,registerMode==='all'?'':registerMode==='mapped'?'Mapped':'No ARX–SAPAC match',workflow].filter(Boolean).join(' · ')||'Whole project';
  button.disabled=true;$('monitor-register-error').textContent='';
- try{await exportPackageXlsx(data,report.asOf,context);}
+ try{await exportPackageXlsx(data,report.asOf,context,downloadName('Packages',{register:true}));}
  catch(e){$('monitor-register-error').textContent='Excel export failed: '+e.message;}
  finally{renderRegister();}
 }
@@ -329,18 +345,19 @@ function setupAtmReviews(view){
  dialog.oninput=renderAtmReviews;
  $('atm-reset').onclick=()=>{for(const el of dialog.querySelectorAll('input,select'))el.value='';renderAtmReviews();};
  $('atm-download').onclick=async()=>{
-  const data=filteredAtmReviews();
+  const data=filteredAtmReviews(),fileName=excelFilename('ATM_to_ARX_Reviews',{date:DateRules.dateKey(Date.now()),filters:atmFilters()});
   if(!data.length)return;
   try{
    const XLSX=await import('./assets/xlsx.mjs');
-   XLSX.writeFile(atmReviewWorkbook(XLSX,data),'M1_ATM_to_ARX_Reviews_'+DateRules.dateKey(Date.now())+'.xlsx');
+   XLSX.writeFile(atmReviewWorkbook(XLSX,data),fileName);
   }catch(e){$('atm-count').textContent='Excel export failed. '+e.message;}
  };
 }
+function atmFilters(){return {from:$('atm-from').value,to:$('atm-to').value,status:$('atm-status').value,q:$('atm-find').value};}
 function filteredAtmReviews(){
  const snap=H.getReviews(),data=snap?.source==='forma'?snap.reviews:[];
  return atmReviews(data.map(r=>({...r,date:DateRules.dateKey(r.created),closed:DateRules.dateKey(r.finished),url:window.M1.formaReviewUrl(r,H.config.projectId)})),
- {from:$('atm-from').value,to:$('atm-to').value,status:$('atm-status').value,q:$('atm-find').value});
+ atmFilters());
 }
 function renderAtmReviews(){
  const {esc}=H, data=filteredAtmReviews(),snap=H.getReviews(),files=data.reduce((n,r)=>n+r.files.length,0);

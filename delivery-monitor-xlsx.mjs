@@ -84,7 +84,7 @@ const NOTES=['Figures are quantities of deliverables by status. They are not eng
 const notes=(s,r)=>NOTES.forEach((text,i)=>s.set(r+i,0,text,S.note));
 
 // Builds every part of the workbook. `logos` holds optional PNG bytes: {arx:{bytes,width,height}, sapac:{…}}.
-export function createDeliveryWorkbook({rows,report,registerRows=null,context='All deliverables',include={},logos={},title='M1 delivery status'}){
+export function createDeliveryWorkbook({rows,report,fileName,registerRows=null,context='All deliverables',include={},logos={},title='M1 delivery status'}){
  const on=k=>include[k]!==false&&(!['register','highlights'].includes(k)||include[k]===true),counts=deliveryCounts(rows),rate=deliveryRates(counts),sheets=[],labels=DELIVERY_STATES.map(s=>s.label);
  const banner=(s,heading)=>{s.set(0,0,heading,S.title).set(1,0,context,S.quiet).set(2,0,'Status at '+report.asOf,S.quiet);s.heights[0]=26;return 4;};
  // Summary
@@ -166,10 +166,10 @@ export function createDeliveryWorkbook({rows,report,registerRows=null,context='A
   ['Deliverable','Description','Category','Region','Asset','Discipline','RIBA stage','Status','Planned date','Submitted to SAPAC','Submitted to MACE'].forEach((h,i)=>g.set(top,i,h,S.headLeft));g.heights[top]=30;
   rows.forEach((x,i)=>[x.name,x.description,x.category,x.region,x.assetLabel,x.discipline,stageLabel(x.stage),deliveryStatusLabel(x),x.plannedDate,x.sapacDate,x.maceDate].forEach((v,c)=>g.set(top+1+i,c,String(v??''),S.cell)));
  }
- return assembleSheets(sheets,'M1_Delivery_Status_'+report.asOf+'.xlsx');
+ return assembleSheets(sheets,fileName||'M1_Delivery_Status_'+report.asOf+'.xlsx');
 }
 
-export function createPackageWorkbook({packages,totals,headers},date,context){
+export function createPackageWorkbook({packages,totals,headers},date,context,fileName){
  if(!packages.length)throw Error('No matching packages.');
  const g=sheet('Packages',[9,34,20,19,35,34,15,14,14,12,13]);
  g.set(0,0,'M1   /   Delivery packages',S.title);g.heights[0]=30;
@@ -185,7 +185,7 @@ export function createPackageWorkbook({packages,totals,headers},date,context){
  for(let c=0;c<6;c++)g.set(last,c,c===1?'Total':'',S.totalText);
  totals.forEach((v,i)=>g.set(last,i+6,{subtotal:letter(i+6)+'4:'+letter(i+6)+last,cached:v},S.totalInt));
  g.heights[last]=24;
- return assembleSheets([g],'M1_Delivery_Packages_'+date+'.xlsx');
+ return assembleSheets([g],fileName||'M1_Delivery_Packages_'+date+'.xlsx');
 }
 
 function assembleSheets(sheets,fileName){
@@ -221,8 +221,8 @@ export async function exportDeliveryXlsx(input){
  downloadWorkbook(book,{zipSync,strToU8});
  return {fileName:book.fileName,sheets:book.sheets,logos:{arx:!!arx,sapac:!!sapac}};
 }
-export async function exportPackageXlsx(data,date,context){
- downloadWorkbook(createPackageWorkbook(data,date,context),await loadZip());
+export async function exportPackageXlsx(data,date,context,fileName){
+ downloadWorkbook(createPackageWorkbook(data,date,context,fileName),await loadZip());
 }
 function downloadWorkbook(book,{zipSync,strToU8}){
  const bytes=zipSync(Object.fromEntries(Object.entries(book.files).map(([name,v])=>[name,typeof v==='string'?strToU8(v):[v,{level:0}]])));
