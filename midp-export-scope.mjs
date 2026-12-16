@@ -22,5 +22,5 @@ export function scopeExportRows(rows,mode='combined'){
 }
 export function midpExportFilename(mode='combined'){
  if(!MIDP_SCOPE_MODES.includes(mode))throw Error('Invalid MIDP scope.');
- return 'M1-FXX-SAP-XXX-XX-GB001-MDP-XX-000004'+(mode==='combined'?'':mode==='original'?'_Original_Scope':'_Additional_Scope')+'.xlsx';
+ return 'M1-FXX-SAP-XXX-XX-GB001-MDP-XX-000001'+(mode==='combined'?'':mode==='original'?'_Original_Scope':'_Additional_Scope')+'.xlsx';
 }

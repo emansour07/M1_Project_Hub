@@ -107,7 +107,7 @@ async function exportMidpSelection(){
   const headers={'Content-Type':'application/json'};if(H.config.companyServer)headers['X-CSRFToken']=document.cookie.split('; ').find(v=>v.startsWith('csrftoken='))?.slice(10)||'';
   const response=await fetch(H.config.apiOrigin+'/api/midp/export',{method:'POST',headers,body:JSON.stringify({exportScope:mode,generation:source.midp.generation,rowIds:rows.map(r=>r.id)}),cache:'no-store'});
   if(!response.ok){const error=await response.json();throw Error(error.error||'MIDP export unavailable.');}
-  const url=URL.createObjectURL(await response.blob()),link=document.createElement('a');link.href=url;link.download='M1-FXX-SAP-XXX-XX-GB001-MDP-XX-000004'+({original:'_Original_Scope',additional:'_Additional_Scope'}[mode]||'')+'.xlsx';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);$('monitor-midp-note').textContent='MIDP downloaded.';
+  const url=URL.createObjectURL(await response.blob()),link=document.createElement('a');link.href=url;link.download='M1-FXX-SAP-XXX-XX-GB001-MDP-XX-000001'+({original:'_Original_Scope',additional:'_Additional_Scope'}[mode]||'')+'.xlsx';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);$('monitor-midp-note').textContent='MIDP downloaded.';
  }catch(error){$('monitor-midp-note').textContent=error.message;}finally{midpExportBusy=false;button.disabled=false;button.textContent='Export MIDP · Excel ↓';renderExport(selected());}
 }
 function showRegister(){document.querySelector('#delivery-monitor .dm-register')?.scrollIntoView({behavior:'smooth',block:'nearest'});}

@@ -70,5 +70,8 @@ test('approved export keeps the matching template, logos, matrices, dates and ex
   for(const m of strFromU8(parts['[Content_Types].xml']).matchAll(/PartName="\/([^"]+)"/g))assert(parts[m[1]],'Content type refers to a missing part: '+m[1]);
   assert(!strFromU8(parts['xl/workbook.xml']).includes('Summary'));
  }
- assert.equal(midpExportFilename(),'M1-FXX-SAP-XXX-XX-GB001-MDP-XX-000004.xlsx');
+ assert.equal(midpExportFilename(),'M1-FXX-SAP-XXX-XX-GB001-MDP-XX-000001.xlsx');
+ assert.equal(midpExportFilename('original'),layout.reference+'_Original_Scope.xlsx');
+ assert.equal(midpExportFilename('additional'),layout.reference+'_Additional_Scope.xlsx');
+ assert.equal(midpExportFilename(),layout.reference+'.xlsx');
 });

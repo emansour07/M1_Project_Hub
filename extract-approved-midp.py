@@ -58,6 +58,6 @@ book.close()
 # Retain only content types needed by the clean workbook package.
 types=E.fromstring(parts['[Content_Types].xml'])
 extras=[E.tostring(e).decode() for e in types if e.get('PartName','').startswith('/xl/drawings/') or e.get('Extension') and e.get('Extension') not in ['xml','rels']]
-out={'reference':'M1-FXX-SAP-XXX-XX-GB001-MDP-XX-000004','assets':templates,'matrix':matrix,'parts':retained,'binary':binary,'contentTypes':extras,'stages':['22','32','42','05','XX'],'stageLabels':{'22':'RIBA 2_22','32':'RIBA 3_32','42':'RIBA 4_42','05':'RIBA 5_05','XX':'General_XX'}}
+out={'reference':'M1-FXX-SAP-XXX-XX-GB001-MDP-XX-000001','assets':templates,'matrix':matrix,'parts':retained,'binary':binary,'contentTypes':extras,'stages':['22','32','42','05','XX'],'stageLabels':{'22':'RIBA 2_22','32':'RIBA 3_32','42':'RIBA 4_42','05':'RIBA 5_05','XX':'General_XX'}}
 dest.write_text(json.dumps(out,separators=(',',':')),encoding='utf8')
 print(json.dumps({'assets':len(templates),'bytes':dest.stat().st_size,'logos':len(binary),'dataRows':0}))
