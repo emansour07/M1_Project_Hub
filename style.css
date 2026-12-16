@@ -429,3 +429,23 @@
 #atm-list .atm-file{grid-template-columns:1fr 40px minmax(75px,22%);cursor:auto;padding:6px 12px;font-size:12px}
 @media(max-width:700px){#atm-list summary{grid-template-columns:1fr auto auto}#atm-list summary span:first-of-type{grid-column:2/-1}.atm-filters label{flex:1}}
 #atm-reviews .atm-filters input{width:100%;height:40px;margin:0;padding:8px 10px}
+.dm-package-nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:9px;color:#677382;font-size:12px}
+#delivery-monitor.show-packages .dm-grid,#delivery-monitor.show-packages .dm-pager,#delivery-monitor.show-packages .dm-actions>:not(#monitor-csv):not([data-atm-reviews]),#delivery-monitor [hidden]{display:none!important}
+#delivery-monitor #monitor-completed{display:flex;justify-content:space-between;width:100%;background:#edf6f2;color:#17694f;border:0;padding:9px 10px;margin-bottom:5px;font-weight:600}
+#delivery-monitor #monitor-completed[aria-pressed=true]{background:#17694f;color:white}
+#package-combine{display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer}
+#package-combine input{width:15px;height:15px;margin:0;accent-color:#17694f}
+#package-table{max-height:62vh;overflow:auto;border-radius:7px;border:1px solid var(--line)}
+#package-table table{min-width:810px;border-collapse:separate;border-spacing:0;width:100%;font-variant-numeric:tabular-nums}
+#package-table :is(td,th){vertical-align:middle;padding:9px 12px;white-space:normal;font-size:12px}
+#delivery-monitor #package-table td:first-child{min-width:120px}
+#delivery-monitor #package-table th{font-size:12px}
+#package-table td:nth-child(3){max-width:290px}
+#package-table thead th{position:sticky;top:0;z-index:1;background:#233644;color:#fff;font-weight:600}
+#package-table tbody tr:nth-child(even){background:#f7f9fa}
+#package-table tbody tr:hover{background:#eff7f5}
+#package-table :is(thead,tbody) :is(td,th):nth-child(n+5),#package-table tfoot td{text-align:right}
+#package-table tfoot :is(td,th){position:sticky;bottom:0;z-index:1;background:#e5f0ee;color:#164e43;font-weight:700;border-top:1px solid #c0d9d1}
+#delivery-monitor #package-table button{font-size:12px;font-weight:700;color:#096955}
+#delivery-monitor.show-packages #monitor-register-excel{background:#111;color:white;font-weight:600}
+@media(max-width:750px){.dm-package-nav{gap:6px}#package-table{max-height:56vh}}

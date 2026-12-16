@@ -16,6 +16,31 @@ export const DELIVERY_STATES=[
  {key:'returned',label:'Returned — awaiting resubmission',color:'#e38a27'}
 ];
 export const HIERARCHY=['region','asset','discipline','stage'];
+export const COMPLETED_STATES=['submitted','mace','approved'];
+export const PACKAGE_HEADERS=['Area / parcel','Stage','Asset','Discipline','Drawings','Models','Reports','Other','Total'];
+const packageDiscipline={ARCH:'Architecture',STR:'Structural',EWK:'Earthworks',MECH:'Mechanical',ELE:'Electrical',PLU:'Plumbing',FFI:'Fire fighting',ELV:'Extra low voltage',GEO:'Geotechnical',LAN:'Landscape',LAND:'Landscape',FLS:'Fire & life safety',BMS:'Building management',CVL:'Civil',WUT:'Wet utilities',DUT:'Dry utilities',SIGN:'Signage',GEN:'General',CHW:'Chilled water',MAR:'Marine'};
+const packageParcel=r=>['102','121','FXX','FYY'].includes(r.actualParcel)?r.actualParcel:r.name?.split('-')[1]||'Not provided';
+const packageStage={'22':'RIBA 2 · 22','32':'RIBA 3 · 32','42':'RIBA 4 · 42','05':'RIBA 5 · 05','XX':'General · XX'};
+// The MIDP row is the unit of count. A document can have many formats and reviews.
+export function deliveryPackages(rows,combine=false){
+ const groups=new Map(),totals=[0,0,0,0,0];
+ for(const r of rows){
+  if(r.isUnmapped)continue;
+  const code=packageParcel(r);
+  const area=r.region+(code?' · '+code:''),id=JSON.stringify([area,r.stage,combine?'':r.scopeId,r.discipline]);
+  if(!groups.has(id))groups.set(id,{area,code,region:r.region,stage:r.stage,discipline:r.discipline,assets:new Map(),counts:[0,0,0,0,0]});
+  const g=groups.get(id),type=({Drawings:0,Models:1,Reports:2})[r.category]??3;
+  g.assets.set(r.scopeId,r.assetLabel?.split(' · ')[0]||deliveryAssetCodes(r.scopeId)||r.scopeId);
+  g.counts[type]++;g.counts[4]++;totals[type]++;totals[4]++;
+ }
+ const compare=(a,b)=>String(a).localeCompare(String(b),'en',{numeric:true});
+ const packages=[...groups.values()].map(g=>{
+  const name=packageDiscipline[g.discipline],discipline=name?name+' ('+g.discipline+')':g.discipline;
+  const cells=[g.area,packageStage[g.stage]||STAGE_SHORT[g.stage]||g.stage,[...g.assets.values()].sort(compare).join(', '),discipline,...g.counts];
+  return {cells,filters:{region:[g.region],packageParcel:[g.code],stage:[g.stage],asset:[...g.assets.keys()],discipline:[g.discipline]}};
+ }).sort((a,b)=>compare(a.cells[0],b.cells[0])||stageRank(a.filters.stage[0])-stageRank(b.filters.stage[0])||compare(a.cells[3],b.cells[3])||compare(a.cells[2],b.cells[2]));
+ return {packages,totals,headers:PACKAGE_HEADERS};
+}
 // Short stage names for charts, and their delivery order (code 05 is RIBA 5, so code order would mislead).
 export const STAGE_SHORT={'21':'RIBA 2 · 50%','22':'RIBA 2 · 100%','31':'RIBA 3 · 50%','32':'RIBA 3 · 100%','41':'RIBA 4 · 50%','42':'RIBA 4 · 42','05':'RIBA 5','06':'Redline','07':'As-built','XX':'General','Not provided':'No stage'};
 const STAGE_ORDER=['00','01','21','22','31','32','41','42','05','06','07','XX'],stageRank=c=>{const i=STAGE_ORDER.indexOf(c);return i<0?STAGE_ORDER.length:i;};
@@ -151,18 +176,18 @@ export function buildDeliveryMonitor({midp,tracker,scope,arxSnapshot}={},asOf=to
  return {rows,asOf,loaded:!!midp?.source,trackerLoaded:!!tracker?.source,ambiguousTracker,sources:{midp:midp?.source?.checkedAt||null,tracker:tracker?.source?.checkedAt||null,logs:midp?.submissionLogs||[],sync:midp?.submissionSync||null}};
 }
 // One place for the value a deliverable is grouped and filtered by, including the fallbacks shown to users.
-export const deliveryValue=(r,k)=>k==='asset'?r.scopeId||'Asset not assigned':k==='discipline'?r.discipline||'Unclassified':k==='responsibility'?r.scopeResponsibility||'ARX':k==='actualOriginator'?r.actualOriginator||'Not assigned':r[k];
+export const deliveryValue=(r,k)=>k==='packageParcel'?packageParcel(r):k==='asset'?r.scopeId||'Asset not assigned':k==='discipline'?r.discipline||'Unclassified':k==='responsibility'?r.scopeResponsibility||'ARX':k==='actualOriginator'?r.actualOriginator||'Not assigned':r[k];
 // The hierarchy position is the run of single selections from the top: region, then asset, discipline, stage.
 export function deliverySplit(filters={},stageColumns=true,split=null){return split||(stageColumns?['asset','discipline']:HIERARCHY.slice(1)).find(k=>filters[k]?.length!==1)||(stageColumns?'discipline':'stage');}
 export function deliveryPath(filters={}){const path=[];for(const k of HIERARCHY){if(filters[k]?.length!==1)break;path.push(k);}return path;}
 export function filterDeliveryMonitor(rows,filters={}){
  const matches=(key,value)=>!filters[key]?.length||filters[key].includes(value),{asset,...rest}=filters;
- return filterDeliverables(rows,rest).filter(r=>matches('asset',deliveryValue(r,'asset'))&&matches('region',r.region)&&matches('state',r.state)&&(!filters.inArxReviews?.length||!!r.arxReviews?.length)&&(!filters.internalOnly?.length||r.internalOnly===true)&&(!filters.codeWrong?.length||r.codeCheck==='wrong'));
+ return filterDeliverables(rows,rest).filter(r=>matches('asset',deliveryValue(r,'asset'))&&matches('region',r.region)&&matches('packageParcel',packageParcel(r))&&matches('state',r.state)&&(!filters.inArxReviews?.length||!!r.arxReviews?.length)&&(!filters.internalOnly?.length||r.internalOnly===true)&&(!filters.codeWrong?.length||r.codeCheck==='wrong'));
 }
 export function deliveryCounts(rows){const out=Object.fromEntries(DELIVERY_STATES.map(s=>[s.key,0]));for(const r of rows)out[r.state]++;return {...out,total:rows.length,models:rows.filter(r=>r.category==='Models').length,drawings:rows.filter(r=>r.category==='Drawings').length,categories:rows.reduce((counts,r)=>{const category=r.category||'Unclassified';counts[category]=(counts[category]||0)+1;return counts;},{})};}
 // Completion = submitted by ARX to SAPAC or beyond (with SAPAC, with MACE, approved by MACE). A return is not complete:
 // it awaits resubmission. Approval = approved by MACE. Both are shares of the deliverables counted, not engineering progress.
-export function deliveryRates(counts){const completed=(counts.submitted||0)+(counts.mace||0)+(counts.approved||0),approved=counts.approved||0,total=counts.total||0;return {completed,approved,total,completion:total?completed/total:0,approval:total?approved/total:0};}
+export function deliveryRates(counts){const completed=COMPLETED_STATES.reduce((sum,k)=>sum+(counts[k]||0),0),approved=counts.approved||0,total=counts.total||0;return {completed,approved,total,completion:total?completed/total:0,approval:total?approved/total:0};}
 export function deliveryGroups(rows,level,withParents=false){
  const pos=HIERARCHY.indexOf(level),fields=withParents?HIERARCHY.slice(0,pos+1):[level],get=deliveryValue;
  const label=(r,k)=>k==='asset'?r.assetLabel:k==='stage'?stageLabel(r.stage):get(r,k);

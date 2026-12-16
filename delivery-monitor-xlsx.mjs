@@ -24,22 +24,22 @@ const esc=v=>String(v??'').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'').replace(/
 const letter=i=>{let s='';for(i++;i;i=Math.floor((i-1)/26))s=String.fromCharCode(65+(i-1)%26)+s;return s;};
 const PX=9525,XML='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 // Cell styles (index into cellXfs below).
-const S={text:0,title:1,quiet:2,head:3,cell:4,int:5,pct:6,big:7,label:8,section:9,totalText:10,totalInt:11,totalPct:12,bigPct:13,note:14,headLeft:15,brand:16};
+const S={text:0,title:1,quiet:2,head:3,cell:4,int:5,pct:6,big:7,label:8,section:9,totalText:10,totalInt:11,totalPct:12,bigPct:13,note:14,headLeft:15,brand:16,wrap:17};
 const STYLES=XML+'<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="0.0%"/></numFmts>'
  +'<fonts count="10">'+[['10',''],['18','<b/>'],['10','','6F7680'],['10','<b/>','FFFFFF'],['18','<b/>'],['9','','6F7680'],['12','<b/>'],['10','<b/>'],['9','<i/>','6F7680'],['16','<b/>']].map(([size,flags,colour])=>'<font>'+flags+'<sz val="'+size+'"/>'+(colour?'<color rgb="FF'+colour+'"/>':'')+'<name val="Arial"/><family val="2"/></font>').join('')+'</fonts>'
  +'<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF111111"/><bgColor indexed="64"/></patternFill></fill></fills>'
  +'<borders count="3"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FFD6D6D1"/></bottom><diagonal/></border><border><left/><right/><top style="thin"><color rgb="FF111111"/></top><bottom/><diagonal/></border></borders>'
- +'<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="17">'
- +[[0,0,0,0,''],[0,1,0,0,''],[0,2,0,0,''],[0,3,2,0,'<alignment horizontal="right" vertical="center" wrapText="1"/>'],[0,0,0,1,'<alignment vertical="center"/>'],[3,0,0,1,'<alignment vertical="center"/>'],[164,0,0,1,'<alignment vertical="center"/>'],[3,4,0,0,'<alignment horizontal="left"/>'],[0,5,0,0,''],[0,6,0,0,''],[0,7,0,2,''],[3,7,0,2,''],[164,7,0,2,''],[164,4,0,0,'<alignment horizontal="left"/>'],[0,8,0,0,''],[0,3,2,0,'<alignment horizontal="left" vertical="center" wrapText="1"/>'],[0,9,0,0,'<alignment horizontal="right" vertical="center"/>']]
+ +'<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="18">'
+ +[[0,0,0,0,''],[0,1,0,0,''],[0,2,0,0,''],[0,3,2,0,'<alignment horizontal="right" vertical="center" wrapText="1"/>'],[0,0,0,1,'<alignment vertical="center"/>'],[3,0,0,1,'<alignment vertical="center"/>'],[164,0,0,1,'<alignment vertical="center"/>'],[3,4,0,0,'<alignment horizontal="left"/>'],[0,5,0,0,''],[0,6,0,0,''],[0,7,0,2,''],[3,7,0,2,''],[164,7,0,2,''],[164,4,0,0,'<alignment horizontal="left"/>'],[0,8,0,0,''],[0,3,2,0,'<alignment horizontal="left" vertical="center" wrapText="1"/>'],[0,9,0,0,'<alignment horizontal="right" vertical="center"/>'],[0,0,0,1,'<alignment vertical="center" wrapText="1"/>']]
   .map(([fmt,font,fill,border,align])=>'<xf numFmtId="'+fmt+'" fontId="'+font+'" fillId="'+fill+'" borderId="'+border+'" xfId="0"'+(fmt?' applyNumberFormat="1"':'')+(font?' applyFont="1"':'')+(fill?' applyFill="1"':'')+(border?' applyBorder="1"':'')+(align?' applyAlignment="1">'+align+'</xf>':'/>')).join('')
  +'</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
 
 // A sheet under construction: sparse rows of [value, style], plus charts and pictures anchored to cells.
 function sheet(name,widths){return {name,widths,rows:[],heights:{},charts:[],pictures:[],set(r,c,value,style=S.text){(this.rows[r]||(this.rows[r]=[]))[c]=[value,style];return this;},ref(c,r,c2=c,r2=r){return "'"+name.replace(/'/g,"''")+"'!$"+letter(c)+'$'+(r+1)+(c2===c&&r2===r?'':':$'+letter(c2)+'$'+(r2+1));}};}
 function sheetXml(s,drawing){
- const rows=s.rows.map((cells,r)=>cells?'<row r="'+(r+1)+'"'+(s.heights[r]?' ht="'+s.heights[r]+'" customHeight="1"':'')+'>'+cells.map((cell,c)=>{if(!cell)return '';const [v,style]=cell,at=' r="'+letter(c)+(r+1)+'" s="'+style+'"';return v===''||v==null?'<c'+at+'/>':typeof v==='number'?'<c'+at+'><v>'+v+'</v></c>':'<c'+at+' t="inlineStr"><is><t xml:space="preserve">'+esc(v)+'</t></is></c>';}).join('')+'</row>':'').join('');
- return XML+'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView showGridLines="0" workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/>'
-  +'<cols>'+s.widths.map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join('')+'</cols><sheetData>'+rows+'</sheetData><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="'+(s.fitPage?1:0)+'"/>'+(drawing?'<drawing r:id="rId1"/>':'')+'</worksheet>';
+ const rows=s.rows.map((cells,r)=>cells?'<row r="'+(r+1)+'"'+(s.heights[r]?' ht="'+s.heights[r]+'" customHeight="1"':'')+'>'+cells.map((cell,c)=>{if(!cell)return '';const [v,style]=cell,at=' r="'+letter(c)+(r+1)+'" s="'+style+'"';return v===''||v==null?'<c'+at+'/>':v?.subtotal?'<c'+at+'><f>SUBTOTAL(109,'+v.subtotal+')</f><v>'+v.cached+'</v></c>':typeof v==='number'?'<c'+at+'><v>'+v+'</v></c>':'<c'+at+' t="inlineStr"><is><t xml:space="preserve">'+esc(v)+'</t></is></c>';}).join('')+'</row>':'').join('');
+ return XML+'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView showGridLines="0" workbookViewId="0">'+(s.freeze?'<pane ySplit="'+s.freeze+'" topLeftCell="A'+(s.freeze+1)+'" activePane="bottomLeft" state="frozen"/>':'')+'</sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/>'
+  +'<cols>'+s.widths.map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join('')+'</cols><sheetData>'+rows+'</sheetData>'+(s.filter?'<autoFilter ref="'+s.filter+'"/>':'')+'<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="'+(s.fitPage?1:0)+'"/>'+(drawing?'<drawing r:id="rId1"/>':'')+'</worksheet>';
 }
 const fill=colour=>'<c:spPr><a:solidFill><a:srgbClr val="'+colour+'"/></a:solidFill><a:ln w="9525"><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></a:ln></c:spPr>';
 const font=(size,bold,colour='333333')=>'<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="'+size+'" b="'+(bold?1:0)+'"><a:solidFill><a:srgbClr val="'+colour+'"/></a:solidFill><a:latin typeface="Arial"/></a:defRPr></a:pPr><a:endParaRPr lang="en-GB"/></a:p></c:txPr>';
@@ -166,6 +166,28 @@ export function createDeliveryWorkbook({rows,report,registerRows=null,context='A
   ['Deliverable','Description','Category','Region','Asset','Discipline','RIBA stage','Status','Planned date','Submitted to SAPAC','Submitted to MACE'].forEach((h,i)=>g.set(top,i,h,S.headLeft));g.heights[top]=30;
   rows.forEach((x,i)=>[x.name,x.description,x.category,x.region,x.assetLabel,x.discipline,stageLabel(x.stage),deliveryStatusLabel(x),x.plannedDate,x.sapacDate,x.maceDate].forEach((v,c)=>g.set(top+1+i,c,String(v??''),S.cell)));
  }
+ return assembleSheets(sheets,'M1_Delivery_Status_'+report.asOf+'.xlsx');
+}
+
+export function createPackageWorkbook({packages,totals,headers},date,context){
+ if(!packages.length)throw Error('No matching packages.');
+ const g=sheet('Packages',[21,19,38,35,15,14,14,12,13]);
+ g.set(0,0,'M1   /   Delivery packages',S.title);g.heights[0]=30;
+ g.set(1,0,[date,context].filter(Boolean).join('   ·   '),S.quiet);g.heights[1]=21;
+ headers.forEach((v,c)=>g.set(2,c,v,c<4?S.headLeft:S.head));g.heights[2]=26;
+ g.freeze=3;g.filter='A3:I'+(packages.length+3);
+ packages.forEach(({cells},i)=>{
+  cells.forEach((v,c)=>g.set(i+3,c,v,c===2?S.wrap:c<4?S.cell:S.int));
+  g.heights[i+3]=Math.max(22,16*Math.ceil(cells[2].length/28));
+ });
+ const last=packages.length+3;
+ for(let c=0;c<4;c++)g.set(last,c,c===0?'Total':'',S.totalText);
+ totals.forEach((v,i)=>g.set(last,i+4,{subtotal:letter(i+4)+'4:'+letter(i+4)+last,cached:v},S.totalInt));
+ g.heights[last]=24;
+ return assembleSheets([g],'M1_Delivery_Packages_'+date+'.xlsx');
+}
+
+function assembleSheets(sheets,fileName){
  // Package parts.
  const files={},types=[],pictures=new Map();let charts=0;
  const picture=p=>{if(!pictures.has(p.bytes)){pictures.set(p.bytes,'image'+(pictures.size+1)+'.png');files['xl/media/'+pictures.get(p.bytes)]=p.bytes;}return pictures.get(p.bytes);};
@@ -180,7 +202,7 @@ export function createDeliveryWorkbook({rows,report,registerRows=null,context='A
  files['xl/workbook.xml']=XML+'<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'+sheets.map((sh,i)=>'<sheet name="'+esc(sh.name)+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>').join('')+'</sheets></workbook>';
  files['xl/_rels/workbook.xml.rels']=XML+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+sheets.map((sh,i)=>'<Relationship Id="rId'+(i+1)+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>').join('')+'<Relationship Id="rId'+(sheets.length+1)+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>';
  files['xl/styles.xml']=STYLES;
- return {files,sheets:sheets.map(sh=>sh.name),fileName:'M1_Delivery_Status_'+report.asOf+'.xlsx'};
+ return {files,sheets:sheets.map(sh=>sh.name),fileName};
 }
 
 // Browser side: logos, zip and download.
@@ -194,7 +216,14 @@ async function arxLogo(){const response=await fetch(new URL('assets/arx.svg',imp
 async function sapacLogo(){for(const file of ['assets/sapac.png','assets/sapac.svg']){const response=await fetch(new URL(file,import.meta.url)).catch(()=>null);if(!response?.ok||!/^image\//.test(response.headers.get('Content-Type')||''))continue;const url=URL.createObjectURL(await response.blob());try{const image=await picture(url),height=Math.min(360,image.naturalHeight||360);return await png(image,Math.round(height*(image.naturalWidth||height)/(image.naturalHeight||height)),height);}catch{}finally{URL.revokeObjectURL(url);}}return null;}
 export async function exportDeliveryXlsx(input){
  const [{zipSync,strToU8},arx,sapac]=await Promise.all([loadZip(),arxLogo().catch(()=>null),sapacLogo().catch(()=>null)]);
- const book=createDeliveryWorkbook({...input,logos:{arx,sapac}}),bytes=zipSync(Object.fromEntries(Object.entries(book.files).map(([name,v])=>[name,typeof v==='string'?strToU8(v):[v,{level:0}]])));
- const url=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})),a=document.createElement('a');a.href=url;a.download=book.fileName;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ const book=createDeliveryWorkbook({...input,logos:{arx,sapac}});
+ downloadWorkbook(book,{zipSync,strToU8});
  return {fileName:book.fileName,sheets:book.sheets,logos:{arx:!!arx,sapac:!!sapac}};
+}
+export async function exportPackageXlsx(data,date,context){
+ downloadWorkbook(createPackageWorkbook(data,date,context),await loadZip());
+}
+function downloadWorkbook(book,{zipSync,strToU8}){
+ const bytes=zipSync(Object.fromEntries(Object.entries(book.files).map(([name,v])=>[name,typeof v==='string'?strToU8(v):[v,{level:0}]])));
+ const url=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})),a=document.createElement('a');a.href=url;a.download=book.fileName;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
