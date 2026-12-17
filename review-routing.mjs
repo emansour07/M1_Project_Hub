@@ -41,7 +41,8 @@ export function workflowChoice(active,plan,p,discipline){
   party==='ARX'&&group==='GEN'&&reports?'ARX_GENERAL-REPORT_REVIEW':party+'_'+group+'_REVIEW';
  const choices=active.filter(w=>w.status==='ACTIVE'&&isRfiWorkflow(w)===!!plan.rfi&&!w.name.toUpperCase().startsWith(party==='ARX'?'ATM_':'ARX_'));
  const matches=choices.filter(w=>plan.rfi||w.name.toUpperCase()===expected);
- if(matches.length===1)return {id:matches[0].id};
- if(p.workflow&&choices.some(w=>w.id===p.workflow))return {id:p.workflow};
- return {options:choices.map(({id,name})=>({id,name}))};
+ const suggested=matches.length===1?matches[0].id:null;
+ const options=choices.map(({id,name})=>({id,name}));
+ if(p.workflow&&!choices.some(w=>w.id===p.workflow))return {options,suggested,invalid:true};
+ return {id:p.workflow||suggested,options,suggested};
 }

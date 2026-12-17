@@ -1,4 +1,5 @@
 import {ReviewAPS} from './review-pilot-aps.mjs';
+import {OperationsAPS} from './operations-aps.mjs';
 import {isRfiWorkflow,sourceFolder} from './review-pilot-core.mjs';
 import {prepare,packageRoute} from './review-pilot.mjs';
 import {body} from './operations.mjs';
@@ -51,7 +52,13 @@ export class TeamPreview{
   const user=await identity.json();
   if(!user.sub||!user.email||user.email_verified!==true)return back('?acc=failed');
   const account={id:user.sub,email:user.email.toLowerCase(),name:user.name||user.email,token:token.access_token,expires:Date.now()+ttl*1000};
-  try{await accountClient(account).workflows()}catch{return back('?acc=denied')}
+  // Reading workflow configuration is a separate privilege from M1 membership.
+  try{
+   const members=await new OperationsAPS(this.env,['account:read']).members();
+   const member=members.some(m=>m.status?.toLowerCase()==='active'&&
+    (m.autodeskId?m.autodeskId===account.id:m.email?.trim().toLowerCase()===account.email));
+   if(!member)return back('?acc=denied');
+  }catch{return back('?acc=directory')}
   this.sessions.delete(await digest(read(req,'session')));
   this.sessions.set(key,account);
   response.headers.append('Set-Cookie',cookie('session',session,ttl));

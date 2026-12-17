@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {TeamPreview,isTeamPreview} from '../review-preview.mjs';
 import {prepare} from '../review-pilot.mjs';
-import {accLink} from '../review-pilot-aps.mjs';
+import {accLink,ReviewAPS} from '../review-pilot-aps.mjs';
+import {OperationsAPS} from '../operations-aps.mjs';
 const base='https://test.local',prefix='/api/review-preview/';
 const post=(op,data,Origin=base)=>new Request(base+prefix+op,{method:'POST',headers:{Origin},body:JSON.stringify(data)});
 const link=accLink('urn:adsk.wipemea:fs.folder:co.test');
@@ -43,4 +44,36 @@ test('team sign-in requests delegated file and review access and rejects callbac
  assert.equal(url.searchParams.get('code_challenge_method'),'S256');
  const callback=await api.run(new Request(base+'/api/forma/callback?state='+url.searchParams.get('state')+'&code=test'));
  assert.equal(callback.headers.get('location'),'/submit?acc=failed');
+});
+test('ordinary M1 members can sign in without workflow read access and see only public workflow fields',async t=>{
+ const api=new TeamPreview({M1_LOGIN_CLIENT_ID:'test',M1_LOGIN_CLIENT_SECRET:'test',SQL:{exec:()=>({toArray:()=>[]})}},'');
+ const user={sub:'user-1',email:'Member@example.test',email_verified:true};
+ t.mock.method(globalThis,'fetch',async url=>{
+  if(url.endsWith('/token'))return Response.json({access_token:'user-token',expires_in:3600});
+  if(url.endsWith('/userinfo'))return Response.json(user);
+  assert.fail('unexpected request '+url);
+ });
+ let roster=[];
+ t.mock.method(OperationsAPS.prototype,'members',async()=>roster);
+ t.mock.method(ReviewAPS.prototype,'workflows',async function(){
+  assert.equal(this.env,api.env);
+  return [{id:'1',status:'ACTIVE',name:'ARX_STR_REVIEW',privateMemberInfo:true}];
+ });
+ async function login(){
+  const start=await api.run(new Request(base+prefix+'login'));
+  const state=new URL(start.headers.get('location')).searchParams.get('state');
+  return api.run(new Request(base+'/api/forma/callback?state='+state+'&code=ok',{headers:{Cookie:start.headers.get('set-cookie').split(';')[0]}}));
+ }
+ for(const members of [[],[{email:user.email,status:'inactive'}],[{email:user.email,status:'active',autodeskId:'other'}]]){
+  roster=members;
+  assert.equal((await login()).headers.get('location'),'/submit?acc=denied');
+ }
+ for(const member of [{autodeskId:user.sub,status:'active'},{email:'member@example.test',status:'Active'}]){
+  roster=[member];
+  const callback=await login();
+  assert.equal(callback.headers.get('location'),'/submit?acc=connected');
+  const headers={Cookie:callback.headers.get('set-cookie').split(';')[0]};
+  assert.equal((await (await api.run(new Request(base+prefix+'status',{headers}))).json()).connected,true);
+  assert.deepEqual(await (await api.run(new Request(base+prefix+'workflows',{headers}))).json(),[{id:'1',name:'ARX_STR_REVIEW',rfi:false}]);
+ }
 });

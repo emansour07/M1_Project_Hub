@@ -27,7 +27,9 @@ async function verifyOpen(env,files){
 }
 export async function prepare(env,a,p,preview=null,actor=null){
  const folder=p.link?sourceFolder(p.link):null;
- const active=await a.workflows();
+ // Only read workflow definitions centrally. All package and folder access stays delegated.
+ const catalog=actor?api(env):a;
+ const active=await catalog.workflows();
  const rfi=p.rfi===true;
  if(rfi&&!active.some(isRfiWorkflow))throw Error('There is no active RFI workflow in M1.');
  const sourceInfo=folder?await (preview?preview.reader:a).sourceInfo(folder):{};
@@ -40,22 +42,23 @@ export async function prepare(env,a,p,preview=null,actor=null){
  if(!rfi&&!snapshot?.entries?.length)throw Error('Refresh the MIDP before submitting.');
  const checks=rfi?[]:fileChecks(snapshot.entries,files);
  if(checks.some(c=>c.issue))return {blocked:true,checks,reason:'Resolve the flagged files before submitting.'};
- let plan,checkedAt,generatedName;
+ let plan,checkedAt,generatedName,selection;
  try{
   const revision=p.revision||sourceInfo.revision;
   plan=rfi?rfiPlan(files,{...p,revision}):packagePlan(snapshot.entries,files,revision,p.types);
   const {name,description:notes,discipline}=reviewDetails(plan,p,sourceInfo);
   generatedName=name;
   const choice=workflowChoice(active,plan,p,discipline);
-  if(!choice.id)return {blocked:true,checks,name,options:choice.options,reason:choice.options.length?'Choose the approval workflow for this package and check again.':'No suitable active approval workflow is available for this company.'};
-  const workflow=await a.workflow(choice.id);
+  selection={options:choice.options,suggested:choice.suggested,selected:choice.id||null};
+  if(!choice.id)return {blocked:true,checks,name,...selection,reason:choice.invalid?'That workflow is no longer available for this package. Choose another workflow.':choice.options.length?'Choose the approval workflow for this package.':'No suitable active approval workflow is available for this company.'};
+  const workflow=await catalog.workflow(choice.id);
   if(isRfiWorkflow(workflow)!==rfi||!active.some(w=>w.id===choice.id&&w.name===workflow.name))throw Error('ACC workflow changed. Check again.');
   if(preview){
    try{checkedAt=rfi?null:await verifyOpen(env,files);}catch(e){plan.issues.push(e.message)}
    const types=[...new Set(files.map(f=>f.type).filter(Boolean))];
    if(workflow.copyFilesOptions.enabled&&types.length>1)plan.issues.push('For mixed file types, choose a workflow with automatic copying off.');
    return {
-    name,checks,checkedAt,plan,
+    name,checks,checkedAt,plan,...selection,
     workflow:{name:workflow.name,steps:workflow.steps.map(s=>({name:s.name})),copyFilesOptions:{enabled:workflow.copyFilesOptions.enabled}},
     files:files.map(f=>({name:f.name,size:f.size,type:f.type,sourceVersion:f.sourceVersion?.split('version=').pop()})),
     routes:plan.paths.map(actual=>({actual,types:Object.fromEntries(types.map(name=>[name,{name}]))}))
@@ -89,8 +92,8 @@ export async function prepare(env,a,p,preview=null,actor=null){
  });
  if(new Set(recipients).size!==2)plan.issues.push('Select two separate document controllers.');
  const summary={name,notes,files,folder,workflow,plan,routes,recipients,actor:actor?.id||null};
- return {...summary,checks,checkedAt,signature:await digest(canonical(summary))};
- }catch(e){return {blocked:true,checks,name:generatedName,reason:e.message};}
+ return {...summary,checks,checkedAt,...selection,signature:await digest(canonical(summary))};
+ }catch(e){return {blocked:true,checks,name:generatedName,...selection,reason:e.message};}
 }
 function actionLock(store,j){
  if(!store.claim(KEY,j.state,'busy'))throw Error('This package is already processing.');
@@ -124,7 +127,7 @@ async function advance(a,j,p,request,env){
    const plan=packagePlan(snapshot.entries,j.files.map(f=>({...f})),j.plan.revision,Object.fromEntries(j.plan.documents.map(d=>[d.number,d.type])));
    if(plan.issues.length||plan.key!==j.plan.key||JSON.stringify(plan.documents)!==JSON.stringify(j.plan.documents))throw Error('The MIDP changed. Recheck the package.');
   }
-  const workflow=await a.workflow(j.workflow.id);
+  const workflow=await (j.actor?api(env):a).workflow(j.workflow.id);
   if(canonical(workflow)!==canonical(j.workflow))throw Error('The workflow changed after preview.');
   const folders=new Map();
   for(const id of new Set(j.files.flatMap(f=>[f.source,f.target])))folders.set(id,await a.contents(id));
@@ -212,7 +215,7 @@ export async function packageRoute(env,request,actor=null){
   }
   if(request.method==='GET'){
    if(op==='status')return json({job:visible(prior),mail:progressMailConfigured(env),connected:!!actor,account:actor?.name});
-   if(op==='workflows')return json((await client(false).workflows()).filter(w=>w.status==='ACTIVE').map(w=>({id:w.id,name:w.name,rfi:isRfiWorkflow(w)})));
+   if(op==='workflows')return json((await api(env).workflows()).filter(w=>w.status==='ACTIVE').map(w=>({id:w.id,name:w.name,rfi:isRfiWorkflow(w)})));
    if(op==='members')return json(await api(env).managers());
    return json({error:'Unknown operation.'},404);
   }

@@ -26,7 +26,6 @@ h1{font-size:30px;letter-spacing:-1px;margin:4px 0 18px}h2{margin:0 0 15px;font-
 <label for="company">Company</label><select id="company" required><option value="">Choose company</option><option>ARX</option><option>ATM</option></select>
 <label for="description">Description</label><input id="description" maxlength="220" required placeholder="e.g. Gatehouse structural drawings">
 <label id="rfiswitch" hidden><input type="checkbox" id="isRfi"> RFI package</label>
-<div id="choose" hidden><label for="workflow">ACC approval workflow</label><select id="workflow"></select></div>
 <div id="rfi" hidden><p class="path">RFI workflow · Attachments are exempt from MIDP checks.</p><label for="asset">Asset or area code</label><input id="asset" maxlength="18"><label for="stage">Stage</label><select id="stage"><option value="">Choose stage</option><option value="22">RIBA 2 · 22</option><option value="32">RIBA 3 · 32</option><option value="42">RIBA 4 · 42</option><option value="05">RIBA 5 · 05</option></select></div>
 <div id="rev" hidden><label for="revision">Revision</label><input id="revision" pattern="R[0-9]{2}" placeholder="R00" maxlength="3"></div>
 
@@ -40,6 +39,11 @@ h1{font-size:30px;letter-spacing:-1px;margin:4px 0 18px}h2{margin:0 0 15px;font-
 <button class="primary" id="preview">Check files &amp; preview →</button></form>
 </section>
 <section><h2>02 &nbsp; Check before sending</h2>
+<div id="choose" hidden class="review-title">
+<label for="workflow" style="margin-top:0">ACC approval workflow</label>
+<select id="workflow" form="form" aria-describedby="workflowHint"></select>
+<p id="workflowHint" class="hint" style="margin-bottom:0"></p>
+</div>
 <div id="summary"><div class="path"><strong>4.1 &nbsp; Issued for review</strong><p>Match the file names to the current MIDP and check the revision folder.</p></div><div class="path"><strong>4.2 &nbsp; Approved review</strong><p>Confirm the approved destination and notify Document Control after verification.</p></div><p class="hint">Preview is read-only. ACC reviewers make the approval decision.</p></div>
 <div id="confirm" hidden><label><input id="agree" type="checkbox"> I checked the files, recipients, workflow and both folders. Start this live ACC review.</label><button id="send" class="primary" disabled>Submit to ACC</button></div>
 <p id="progress" role="status"></p><progress hidden id="bar"></progress>
@@ -87,6 +91,10 @@ function resetWorkflow(){
  $('choose').hidden=true;$('workflow').replaceChildren();$('workflow').required=false;clear();
 }
 $('company').onchange=resetWorkflow;
+$('workflow').onchange=()=>{
+ clear();
+ if(!busy&&$('workflow').value)$('form').requestSubmit();
+};
 $('isRfi').onchange=resetInput;
 function resetInput(){
  resetWorkflow();$('unknown').replaceChildren();
@@ -99,11 +107,15 @@ function show(p){
  const out=$('summary');out.replaceChildren();
  if(p.name){
   const head=node(out,'div','','review-title');node(head,'small','REVIEW NAME');node(head,'b',p.name);
-  if(p.workflow)line(head,'ACC approval workflow',p.workflow.name);
+  if(p.workflow&&!p.options?.length)line(head,'ACC approval workflow',p.workflow.name);
  }
  if(p.options?.length){
   $('choose').hidden=false;$('workflow').required=true;
-  $('workflow').replaceChildren(new Option('Choose workflow',''),...p.options.map(w=>new Option(w.name,w.id)));
+  $('workflow').replaceChildren(...(p.selected?[]:[new Option('Choose workflow','')]),...p.options.map(w=>new Option(w.name+(w.id===p.suggested?' · Suggested':''),w.id)));
+  $('workflow').value=p.selected||'';
+  $('workflowHint').textContent=p.selected?'Choose a different workflow to update the preview.':'Select a workflow to continue.';
+ }else{
+  $('choose').hidden=true;$('workflow').required=false;$('workflow').replaceChildren();
  }
  if(p.checks?.length){
   const bad=p.checks.filter(c=>c.issue).length;
@@ -186,7 +198,7 @@ async function init(){
  const result=new URLSearchParams(location.search).get('acc');
  if(team&&result){
   history.replaceState(null,'','/submit');
-  if(!connected)warn(Error(result==='denied'?'Your account could not read M1 workflows. Check your Autodesk project access.':'Autodesk sign-in was not completed. Please try again.'));
+  if(!connected)warn(Error(result==='denied'?'This Autodesk account is not listed as an active M1 project member. Sign in with your project account.':result==='directory'?'M1 project membership could not be checked. Please try signing in again.':'Autodesk sign-in was not completed. Please try again.'));
   try{
    const d=JSON.parse(sessionStorage.getItem('reviewDraft'));sessionStorage.removeItem('reviewDraft');
    if(d&&!job){mode(d.local);$('link').value=d.link;$('company').value=d.company;$('description').value=d.description;

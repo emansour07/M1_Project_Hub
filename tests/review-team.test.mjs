@@ -7,7 +7,7 @@ import {folderInfo,reviewDetails,workflowChoice} from '../review-routing.mjs';
 const active=['ARX_ARCH_REVIEW','ATM_STR_REVIEW','ATM_STR_REPORT_REVIEW','ARX_MEP_REVIEW','MARINE_REVIEW','RFI_REVIEW'].map(name=>({name,id:name,status:'ACTIVE'}));
 test('review names use package stage, company and actual destination discipline',()=>{
  const plan={paths:[['root','4.1','stage','4.1.2.1_Architecture']],documents:[{type:'Drawings'}]};
- const p={company:'ARX',description:'  Control   rooms ',workflow:'RFI_REVIEW'};
+ const p={company:'ARX',description:'  Control   rooms '};
  for(const [stage,expected] of [['32',3],['42',4],['05',5]]){
   plan.stage=stage;assert.equal(reviewDetails(plan,p).name,'ARX_RIBA'+expected+'_ARC_Control rooms');
  }
@@ -18,6 +18,12 @@ test('review names use package stage, company and actual destination discipline'
  assert.equal(workflowChoice(active,plan,p,'ELE').id,'ARX_MEP_REVIEW');
  assert.equal(workflowChoice(active,{documents:[{type:'Reports'}]},{company:'ATM'},'STR').id,'ATM_STR_REPORT_REVIEW');
  assert.equal(workflowChoice(active,plan,{company:'ATM'},'STR').id,'ATM_STR_REVIEW');
+ const selected=workflowChoice(active,plan,{...p,workflow:'ARX_MEP_REVIEW'},'ARC');
+ assert.equal(selected.id,'ARX_MEP_REVIEW');
+ assert.equal(selected.suggested,'ARX_ARCH_REVIEW');
+ for(const workflow of ['RFI_REVIEW','ATM_STR_REVIEW','nonexistent']){
+  assert.equal(workflowChoice(active,plan,{...p,workflow},'ARC').invalid,true);
+ }
  const unknown=workflowChoice(active,plan,p,'EWK');
  assert.ok(unknown.options.length>0&&!unknown.options.some(w=>w.name.startsWith('ATM')||w.name.includes('RFI')));
 });
@@ -44,12 +50,14 @@ test('live pilot rechecks names, binds confirmation to user and sends the review
  const n='M1-102-SAP-USA-42-AR000-DWG-XX-000001';
  const env={SQL:sql,readProject:async key=>key==='midp'?{entries:[{name:n,scopeId:'Island-A33',discipline:'ARCH',formats:['.pdf']}]}:{current:{reviews:[{status:'CLOSED'}]}}};
  const link=accLink('urn:adsk.wipemea:fs.folder:co.test');
- const p={company:'ARX',description:'Cover',link,name:'Ignore manual name',workflow:'RFI_REVIEW'};
- const w={...active[0],steps:[{name:'Approver'}],copyFilesOptions:{enabled:false}};
+ const p={company:'ARX',description:'Cover',link,name:'Ignore manual name',workflow:'ARX_MEP_REVIEW'};
+ const w={...active[3],steps:[{name:'Approver'}],copyFilesOptions:{enabled:false}};
+ t.mock.method(ReviewAPS.prototype,'workflows',async()=>active);
+ t.mock.method(ReviewAPS.prototype,'workflow',async id=>({...w,...active.find(item=>item.id===id)}));
  const sends=[],created=[];
  t.mock.method(ReviewAPS.prototype,'managers',async()=>['k','d'].map(key=>({key,options:[{email:key+'@example.test'}]})));
  const client=()=>({
-  workflows:async()=>active,workflow:async id=>{assert.equal(id,w.id);return w},
+  workflows:async()=>assert.fail('member cannot list workflows'),workflow:async()=>assert.fail('member cannot read workflow definitions'),
   sourceInfo:async()=>({discipline:'ARC',revision:'R00'}),
   inputs:async()=>[{name:n+'.pdf',sourceId:'abc',sourceVersion:'v1',sourceFolder:'source'}],
   route:async parts=>({actual:parts,id:parts[1],missing:[]}),
@@ -62,7 +70,11 @@ test('live pilot rechecks names, binds confirmation to user and sends the review
  const submit=(op,data,user=actor)=>packageRoute(env,new Request('https://example.test/api/review-preview/'+op,{method:'POST',headers:{Origin:'https://example.test'},body:JSON.stringify(data)}),user);
  const preview=await(await submit('preview',p)).json();
  assert.equal(preview.name,'ARX_RIBA4_ARC_Cover');assert.ok(preview.signature);assert.equal(created.length,0);
+ assert.equal(preview.suggested,'ARX_ARCH_REVIEW');
+ assert.equal(preview.selected,w.id);
+ assert.ok(preview.options.some(item=>item.id===w.id));
  const confirm={...p,confirm:true,signature:preview.signature};
+ assert.equal((await submit('begin',{...confirm,workflow:'ARX_ARCH_REVIEW'})).status,400);
  assert.equal((await submit('begin',{...confirm,description:'Changed'})).status,400);
  assert.equal((await submit('begin',confirm,{...actor,id:'another'})).status,400);
  assert.equal((await submit('begin',confirm)).status,200);
