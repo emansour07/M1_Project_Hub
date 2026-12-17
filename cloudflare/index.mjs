@@ -19,13 +19,27 @@ import adminHtml from './admin.html';
 import requirementsHtml from '../company/hub/templates/hub/requirements.html';
 import companyEditorHtml from '../company/hub/templates/hub/company_editor.html';
 import operationsHtml from './operations.html';
+import reviewPilotHtml from './review-pilot.html';
+import {pilotRoute,pilotTick} from '../review-pilot.mjs';
 const templates={submissionsHtml,progressFormHtml,progressRequestsHtml,assuranceImportHtml,receivedImportHtml,companyEditorHtml,operationsHtml,adminHtml,trackerEditorHtml,contentEditorHtml,remindersHtml,requirementsHtml};
 export class M1State extends DurableObject {
- constructor(ctx,env){super(ctx,env);this.storage=ctx.storage;this.application=new M1Application(ctx.storage,env,templates);}
- async fetch(request){const r=await this.application.fetch(request),h=new Headers(r.headers);h.set('X-M1-State-Release','2026-12-16-submission-register-v5');return new Response(r.body,{status:r.status,headers:h});}
+ constructor(ctx,env){super(ctx,env);this.storage=ctx.storage;this.application=new M1Application(ctx.storage,env,{...templates,reviewPilotHtml});}
+ async fetch(request){const r=await this.application.fetch(request),h=new Headers(r.headers);h.set('X-M1-State-Release','2026-12-17-review-pilot-v1');return new Response(r.body,{status:r.status,headers:h});}
  async tick(){await ensureModelAlarm(this.storage,this.application.env.FORMA_SYNC_ENABLED==='true');return this.application.tick();}
  async assuranceTick(){if(this.application.env.FORMA_SYNC_ENABLED==='true')return syncIssues(this.application.env);}
  async progressMailTick(){return progressMailTick(this.application.env);}
+ async checkPilot(){return pilotTick(this.application.env);}
+ async ownerPilot(request){
+  const env=this.application.env;
+  // Read the existing project snapshots through the same project instance.
+  // The isolated pilot stores only its own single submission.
+  env.readProject=async key=>{
+   const r=await state(env).fetch(new URL('/api/'+key,request.url).href);
+   if(!r.ok)throw Error('M1 '+key+' is unavailable.');
+   return r.json();
+  };
+  return pilotRoute(this.application,request,true);
+ }
  async midpTick(){if(this.application.env.FORMA_SYNC_ENABLED==='true'){await updateTidpDescriptions(this.application.env).catch(e=>console.error(e.message));return syncTidpBatch(this.application.env);}}
  // Runs with the per-minute jobs: the cron time is not on an exact minute, so a five-minute modulo never fires.
  // The sync itself only contacts ACC every six hours; in between it is one stored-state read.
@@ -33,4 +47,27 @@ export class M1State extends DurableObject {
  alarm(){const env=this.application.env;return runModelAlarm(this.storage,env.FORMA_SYNC_ENABLED==='true',()=>syncModelSources(env,false,36),()=>nextModelSyncAt(env));}
 }
 const state=env=>env.PROJECT_STATE.get(env.PROJECT_STATE.idFromName('m1'));
-export default {fetch:async(request,env)=>{const r=await state(env).fetch(request);const h=new Headers(r.headers);h.set('X-M1-Worker','2026-12-16-submission-register-v5');return new Response(r.body,{status:r.status,headers:h});},scheduled:(event,env,ctx)=>ctx.waitUntil(Promise.allSettled([state(env).tick(),state(env).midpTick(),state(env).progressMailTick(),state(env).submissionTick(),...(event.scheduledTime%300000===0?[state(env).assuranceTick()]:[])]))};
+const pilot=env=>env.PROJECT_STATE.get(env.PROJECT_STATE.idFromName('m1-review-pilot-1'));
+export default {
+ async fetch(request,env){
+  const url=new URL(request.url);
+  if(url.pathname==='/admin/review-pilot'||url.pathname.startsWith('/api/review-pilot/')){
+   // The existing owner guard checks the signed session against the main project's current owner credential.
+   const guard=await state(env).fetch(new Request(url.origin+'/admin/received',{headers:{Cookie:request.headers.get('cookie')||''},redirect:'manual'}));
+   await guard.body?.cancel();
+   if(guard.status!==200)return pilotRoute({env},request,false);
+   return pilot(env).ownerPilot(request);
+  }
+  const r=await state(env).fetch(request),h=new Headers(r.headers);
+  if(url.pathname==='/admin/login'&&url.searchParams.get('pilot')==='1'){
+   if(r.status===303&&h.get('location')==='/admin')h.set('location','/admin/review-pilot');
+   if(h.get('Content-Type')?.includes('text/html')){
+    h.delete('Content-Length');
+    return new Response((await r.text()).replace('action="/admin/login"','action="/admin/login?pilot=1"'),{status:r.status,headers:h});
+   }
+  }
+  h.set('X-M1-Worker','2026-12-17-review-pilot-v2');
+  return new Response(r.body,{status:r.status,headers:h});
+ },
+ scheduled:(event,env,ctx)=>ctx.waitUntil(Promise.allSettled([state(env).tick(),state(env).midpTick(),state(env).progressMailTick(),state(env).submissionTick(),pilot(env).checkPilot(),...(event.scheduledTime%300000===0?[state(env).assuranceTick()]:[])]))
+};

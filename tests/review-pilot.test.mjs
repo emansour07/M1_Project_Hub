@@ -1,0 +1,93 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {sourceFolder,packagePlan,reviewPayload,approvalResult,isRfiWorkflow,fileChecks,rfiPlan} from '../review-pilot-core.mjs';
+import {ReviewAPS,accLink} from '../review-pilot-aps.mjs';
+import {checkDecision,stageFile,checkOverlap,pilotRoute} from '../review-pilot.mjs';
+const name='M1-102-SAP-USA-42-ST200-DWG-XX-000001';
+const entries=[{name,scopeId:'Island-A33',discipline:'STR',formats:['.pdf','.dwg']}];
+const files=['pdf','dwg'].map((ext,i)=>({name:name+'-R00.'+ext,version:'v'+i}));
+const job={name:'Test',workflow:{id:'abc',copyFilesOptions:{enabled:true,allowOverride:true}},target:'4.2',source:'4.1',recipients:['k','d'],files};
+test('only active ACC RFI workflows exempt arbitrary attachments',async()=>{
+ assert.equal(isRfiWorkflow({name:'RFI_REVIEW',status:'ACTIVE'}),true);
+ assert.equal(isRfiWorkflow({name:'RFI_REVIEW',status:'INACTIVE'}),false);
+ assert.equal(isRfiWorkflow({name:'ARX_STR_REVIEW',status:'ACTIVE'}),false);
+ const a=new ReviewAPS({});
+ a.contents=async id=>id==='top'?[{type:'folders',name:'Site notes',id:'sub'}]:[{type:'items',name:'Site photo.jpg',version:'v1',id:'pic'}];
+ await assert.rejects(a.inputs('top'),/revision folder/);
+ const f=await a.inputs('top',true);
+ assert.equal(fileChecks(entries,f)[0].issue,'Not in the MIDP');
+ assert.equal(rfiPlan(f,{stage:'42',asset:'USA',revision:'R00'}).rfi,true);
+ assert.equal(f[0].type,'Attachments');
+});
+test('mixed package uses separate folders and copies only the versions approved in ACC',async()=>{
+ const model=name.replace('ST200-DWG','BM012-BNM').replace('000001','900001');
+ const report=name.replace('ST200-DWG','ST200-RPR');
+ const rows=[...entries,{...entries[0],name:model,formats:['.ifc','.rvt']},{...entries[0],name:report,formats:['.pdf']}];
+ const sources=[...structuredClone(files),{name:model+'-R00.rvt'},{name:model.replace('BNM','BGM')+'-R00.ifc'},{name:report+'-R00.pdf'}];
+ assert.ok(fileChecks(rows,sources).every(c=>!c.issue));
+ assert.equal(fileChecks(rows,[sources[3],{name:model+'.ifc'}])[1].issue,'Duplicate file format');
+ assert.throws(()=>checkOverlap(sources,[{status:'OPEN',files:[{name:model+'.ifc'}]}]),/open review/);
+ const p=packagePlan(rows,sources);
+ assert.equal(p.documents.length,3);assert.deepEqual(p.issues,[]);
+ const j={...job,files:sources.map((f,i)=>({...f,source:'4.1/'+f.type,target:'4.2/'+f.type,version:'v'+i}))};
+ assert.throws(()=>reviewPayload(j),/mixed package/);
+ j.workflow={...job.workflow,copyFilesOptions:{enabled:false}};
+ assert.equal(reviewPayload(j).fileVersions.length,5);
+ const copies=[];
+ const a={review:async()=>({status:'OPEN'}),versions:async()=>j.files.map(f=>({urn:f.version,approveStatus:{value:'APPROVED'}})),
+  contents:async folder=>copies.filter(c=>c.folder===folder),
+  copy:async(folder,version,name)=>{const record={folder,version:'new-'+version,name};copies.push(record);return record}};
+ await checkDecision(j,a,()=>{});assert.equal(copies.length,0);
+ a.review=async()=>({status:'CLOSED',approvedAt:'2026-12-17'});
+ await checkDecision(j,a,()=>{});
+ assert.deepEqual(copies.map(c=>c.folder),['4.2/Drawings','4.2/Drawings','4.2/Models','4.2/Models','4.2/Reports']);
+ assert.deepEqual(j.notifications.map(n=>n.status),['pending','pending']);
+});
+test('use stored folder name when ACC has a different display name',async()=>{
+ const a=new ReviewAPS({});
+ a.call=async()=>({data:[{type:'folders',attributes:{displayName:'4.0 Review',name:'4.0_Review'}}]});
+ assert.equal((await a.contents('root'))[0].name,'4.0_Review');
+});
+test('review pilot routes two formats of one document and blocks incomplete packages',()=>{
+ const p=packagePlan(entries,files,'R00');
+ assert.equal(p.documents.length,1);assert.deepEqual(p.issues,[]);
+ assert.equal(p.paths[0].join('/'),'4.0_Review/4.1_Issued_For_Review/4.1.2_RIBA_4_Technical_Design/4.1.2.2_Structure/USA/R00');
+ assert.equal(p.paths[1][1],'4.2_Approved_Review');
+ assert.match(packagePlan(entries,files.slice(0,1),'R00').issues[0],/DWG/);
+ assert.throws(()=>packagePlan(entries,files,'R01'),/Revision/);
+ assert.throws(()=>packagePlan(entries,[files[0],files[0]],'R00'),/Duplicate/);
+ assert.throws(()=>packagePlan(entries.concat(entries),files,'R00'),/repeated/);
+ assert.throws(()=>checkOverlap(files,[{id:'7',status:'OPEN',files:[{name:name+'.pdf'}]}]),/#7/);
+ assert.throws(()=>sourceFolder('https://other.test/test'));
+ const urn='urn:adsk.wipemea:fs.folder:co.abc';assert.equal(sourceFolder(accLink(urn)),urn);
+ assert.throws(()=>sourceFolder(accLink(urn).replace('e80ed','a80ed')));
+});
+test('no wrong folder overrides, no approval on open, mixed, superseded or unverified files',async()=>{
+ assert.deepEqual(reviewPayload(job).workflowOptions.copyFilesOptions,{folderUrn:'4.2'});
+ assert.throws(()=>reviewPayload({...job,workflow:{copyFilesOptions:{enabled:true,folderUrn:'wrong'}}}));
+ const versions=files.map(f=>({urn:f.version,approveStatus:{value:'APPROVED'}})),r={status:'CLOSED',approvedAt:'2026-12-10'};
+ assert.equal(approvalResult(job,{...r,status:'OPEN'},versions),'hold');
+ assert.equal(approvalResult(job,r,versions.slice(1)),'hold');
+ assert.equal(approvalResult(job,r,[versions[0],{...versions[1],approveStatus:{value:'REJECTED'}}]),'returned');
+ const a={review:async()=>r,versions:async()=>versions,contents:async()=>files};
+ const j=structuredClone(job);
+ await checkDecision(j,a,()=>{});assert.equal(j.state,'approved');assert.equal(j.notifications.length,2);
+ const k=structuredClone(job);k.workflow.copyFilesOptions.enabled=false;
+ const copies=[];await checkDecision(k,{...a,contents:async()=>copies,copy:async(folder,version,name)=>{assert.equal(folder,'4.2');copies.push({name,version});return {version}}},()=>{});
+ assert.deepEqual(copies.map(f=>f.version),['v0','v1']);assert.equal(k.state,'approved');
+ await assert.rejects(stageFile({tip:async()=>({id:'v2'})},job,{sourceId:'s',sourceVersion:'v1'}),/changed/);
+});
+test('preview never creates folders, live creates missing children only',async()=>{
+ const a=new ReviewAPS({});a.root='root';let n=0;
+ a.contents=async id=>id==='root'?[{type:'folders',name:'4.0_Review',id:'4'}]:id==='4'?[{type:'folders',name:'4.1_Issued_For_Review',id:'4.1'}]:[];
+ a.call=async(p,m,b)=>{assert.equal(m,'POST');assert.equal(b.data.type,'folders');return {data:{id:'new'+(++n)}}};
+ const plan=packagePlan(entries,files,'R00');
+ assert.equal((await a.route(plan.paths[0],plan.aliases)).missing.length,4);
+ assert.equal(n,0);assert.equal((await a.route(plan.paths[0],plan.aliases,true)).id,'new4');
+ await assert.rejects(a.route(plan.paths[1],plan.aliases,true),/root/);
+});
+test('owner session and same-origin POST are mandatory',async()=>{
+ const url='https://example.com/api/review-pilot/begin';
+ for(const owner of [false,true])assert.equal((await pilotRoute({env:{}},new Request(url,{method:'POST',headers:{Origin:'https://other.test'}}),owner)).status,403);
+ assert.equal((await pilotRoute({env:{}},new Request('https://example.com/admin/review-pilot'),false)).status,303);
+});

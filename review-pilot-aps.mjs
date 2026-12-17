@@ -1,0 +1,107 @@
+import {OperationsAPS,PROJECT,ROOTS} from './operations-aps.mjs';
+import {eq} from './review-pilot-core.mjs';
+const q=encodeURIComponent,reviewBase='/construction/reviews/v1/projects/'+PROJECT;
+const nameOf=r=>r.type==='folders'&&r.attributes?.name||r.attributes?.displayName||r.attributes?.name||'';
+const tip=r=>r.relationships?.tip?.data?.id;
+export const accLink=folder=>'https://acc.autodesk.eu/docs/files/projects/'+PROJECT+'?folderUrn='+q(folder);
+export class ReviewAPS extends OperationsAPS {
+ constructor(env,write=false,transport){super(env,write?['data:read','data:write','data:create']:['data:read'],transport);}
+ async list(path,limit=50){
+  const out=[];
+  for(let i=0;i<15;i++){
+   const page=await this.call(reviewBase+path+(path.includes('?')?'&':'?')+'limit='+limit+'&offset='+out.length);
+   if(!Array.isArray(page.results))throw Error('Incomplete ACC results.');
+   out.push(...page.results);
+   if(page.pagination?.totalResults!=null?out.length===page.pagination.totalResults:page.results.length<limit)return out;
+   if(!page.results.length)break;
+  }
+  throw Error('ACC list is incomplete. Refresh the preview.');
+ }
+ workflows(){return this.list('/workflows?filter%5Bstatus%5D=ACTIVE');}
+ async workflow(id){
+  if(!/^[\da-f-]{36}$/i.test(id))throw Error('Select an ACC workflow.');
+  const w=await this.call(reviewBase+'/workflows/'+q(id));
+  if(w.id!==id||w.status!=='ACTIVE'||!w.steps?.some(s=>s.type==='APPROVER')||typeof w.copyFilesOptions?.enabled!=='boolean')throw Error('ACC must confirm an active workflow, final approver and copy settings.');
+  return w;
+ }
+ async managers(){
+  const members=(await new OperationsAPS(this.env,['account:read'],this.transport).members()).filter(u=>/@arx\.ing$/i.test(u.email));
+  return ['Kamran Shabbir','Swarnava Das'].map(key=>{
+   const options=members.filter(u=>u.status?.toLowerCase()==='active'&&/^[^\s@]+@arx\.ing$/i.test(u.email)&&[u.name,[u.firstName,u.lastName].join(' ')].some(name=>eq(name?.trim(),key)));
+   return {key,options:options.map(u=>({name:u.name||[u.firstName,u.lastName].join(' '),email:u.email.toLowerCase()}))};
+  });
+ }
+ async contents(folder){
+  const results=[];
+  for(let page=0;page<10;page++){
+   const d=await this.call(this.base+'/folders/'+q(folder)+'/contents?page[limit]=200&page[number]='+page);
+   if(!Array.isArray(d.data))throw Error('Could not read the ACC folder.');
+   results.push(...d.data.map(r=>({id:r.id,name:nameOf(r),type:r.type,version:tip(r)})));
+   if(!d.links?.next)return results;
+  }
+  throw Error('Choose a smaller folder.');
+ }
+ async projectFiles(){
+  if(this.root)return this.root;
+  let id=ROOTS.progress1;
+  for(let i=0;i<8;i++){
+   const d=(await this.call(this.base+'/folders/'+q(id)+'/parent')).data;
+   if(!d?.id)break;
+   if(nameOf(d)==='Project Files')return this.root=d.id;
+   id=d.id;
+  }
+  throw Error('Cannot verify the M1 Project Files folder.');
+ }
+ async inputs(folder,rfi=false,depth=0){
+  const list=await this.contents(folder);
+  const files=[];
+  for(const f of list){
+   if(f.type==='folders'&&(rfi?depth<8:depth===0&&/^(drawings?|models?|reports?|calculations?|specifications?|lists?|presentations?|quantities|other|pdf|dwg)$/i.test(f.name)))files.push(...await this.inputs(f.id,rfi,depth+1));
+   else if(f.type==='items'&&f.version)files.push({name:f.name,sourceId:f.id,sourceVersion:f.version,sourceFolder:folder});
+   else throw Error('Select a revision folder containing only this package and its file-type folders.');
+  }
+  return files.sort((a,b)=>a.name.localeCompare(b.name));
+ }
+ async typeFolder(parent,type,create=false){
+  if(!type||!parent)return null;
+  const options=(await this.contents(parent)).filter(f=>eq(f.name,type)||eq(f.name+'s',type));
+  if(options.length>1||options[0]&&options[0].type!=='folders')throw Error('Ambiguous folder for '+type);
+  if(options.length)return options[0];
+  if(!create)return null;
+  const d=await this.call(this.base+'/folders','POST',{jsonapi:{version:'1.0'},data:{type:'folders',attributes:{name:type,extension:{type:'folders:autodesk.bim360:Folder',version:'1.0'}},relationships:{parent:{data:{type:'folders',id:parent}}}}});
+  if(!d.data?.id)throw Error('ACC did not confirm the '+type+' folder.');
+  return {name:type,id:d.data.id};
+ }
+ async route(parts,aliases,create=false){
+  let id=await this.projectFiles();
+  const actual=[],missing=[];
+  for(const [i,name] of parts.entries()){
+   if(!id){missing.push(name);actual.push(name);continue;}
+   const list=await this.contents(id);
+   let matches=list.filter(f=>eq(f.name,name));
+   if(!matches.length&&i===4)matches=list.filter(f=>aliases.some(a=>eq(f.name,a)||f.name.toUpperCase().startsWith(a.toUpperCase()+'_')));
+   if(matches.length>1||matches[0]&&matches[0].type!=='folders')throw Error('Ambiguous ACC destination: '+name);
+   if(matches.length){id=matches[0].id;actual.push(matches[0].name);continue;}
+   if(i<2)throw Error('The required review root is missing: '+name);
+   actual.push(name);missing.push(name);
+   if(!create){id=null;continue;}
+   const d=await this.call(this.base+'/folders','POST',{jsonapi:{version:'1.0'},data:{type:'folders',attributes:{name,extension:{type:'folders:autodesk.bim360:Folder',version:'1.0'}},relationships:{parent:{data:{type:'folders',id}}}}});
+   if(!d.data?.id)throw Error('ACC did not confirm folder creation.');
+   id=d.data.id;
+  }
+  return {id,actual,missing};
+ }
+ async copy(folder,version,name){
+  if(await this.findFile(folder,name))throw Error('A file already exists in the destination. Check ACC before proceeding.');
+  const result=await this.call(this.base+'/items?copyFrom='+q(version),'POST',{jsonapi:{version:'1.0'},data:{type:'items',relationships:{tip:{data:{type:'versions',id:'1'}},parent:{data:{type:'folders',id:folder}}}},included:[{type:'versions',id:'1',attributes:{name}}]});
+  return this.committed(result);
+ }
+ async committed(result){
+  const item=result.data,version=tip(item)||result.included?.find(r=>r.type==='versions')?.id;
+  if(!item?.id||!version)throw Error('Verify the new item and version in ACC.');
+  return {item:item.id,version};
+ }
+ createReview(body){return this.call(reviewBase+'/reviews','POST',body);}
+ async review(id){return this.call(reviewBase+'/reviews/'+q(id));}
+ versions(id){return this.list('/reviews/'+q(id)+'/versions');}
+}

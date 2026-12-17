@@ -583,6 +583,8 @@ main .kpi-strip>.kpi>span{font-weight:650;color:var(--muted);text-transform:uppe
 #delivery-monitor #register-cell{background:#e8f5f1;border:1px solid #9bcfc5;color:#12594f;font-weight:600;padding:6px 10px;margin:6px 0;white-space:normal}
 #delivery-monitor .dm-register{scroll-margin-top:90px}
 #stage-error{color:var(--red)}
+#delivery-monitor .dm-actions a.dm-review-pilot{display:inline-flex;align-items:center;min-height:34px;padding:6px 12px;background:#146a5e;border-radius:8px;font-size:12px;font-weight:650;color:#fff;text-decoration:none}
+#delivery-monitor .dm-actions a.dm-review-pilot:hover{background:#0b5149}
 .stage-short{display:none}
 @media(max-width:540px){
  #stage-summary .stage-full{display:none}
