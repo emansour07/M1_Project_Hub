@@ -93,13 +93,6 @@ export function setupDeliveryMonitor(ctx){H=ctx;packageView=new URLSearchParams(
  cover.addEventListener('click',e=>{const target=e.target.closest('[data-cover-view]');if(target){const region=target.dataset.coverView;cover.querySelector('img').src='assets/m1-'+region+'-cover.png';cover.querySelector('img').alt='CGI interpretation of the M1 '+(region==='island'?'Island reference masterplan':'Mainland reference perspective');cover.querySelectorAll('[data-cover-view]').forEach(b=>b.setAttribute('aria-pressed',String(b===target)));}if(e.target.closest('[data-cover-delivery]'))view.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});});overview.prepend(cover);
  setupAtmReviews(view);
  updateCurve=setupDeliveryCurve($('monitor-curve'));
- if(!ctx.config.companyServer&&ctx.config.apiOrigin){
-  const link=document.createElement('a');
-  link.href=ctx.config.apiOrigin+'/admin/review-pilot';link.target='_blank';link.rel='noopener';
-  link.className='dm-review-pilot';link.textContent='Submit for review · Pilot ↗';
-  link.title='Owner only · One-package ACC pilot';
-  view.querySelector('.dm-actions').prepend(link);
- }
  view.addEventListener('click',onClick);
  view.addEventListener('change',e=>{const t=e.target,pick=t.closest('[data-monitor-pick]');if(t.id==='combine-assets'){combineAssets=t.checked;renderRegister();return;}if(t.id==='monitor-depth'){renderExport(selected());return;}if(t.id==='monitor-register-workflow'){registerWorkflow=t.value;page=0;renderRegister();return;}if(!pick)return;
   if(t.matches('[data-monitor-value]')){const k=pick.dataset.monitorPick,v=t.dataset.monitorValue;set(k,t.checked?[...sel(k),v]:sel(k).filter(x=>x!==v));render();}

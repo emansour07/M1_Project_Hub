@@ -583,8 +583,6 @@ main .kpi-strip>.kpi>span{font-weight:650;color:var(--muted);text-transform:uppe
 #delivery-monitor #register-cell{background:#e8f5f1;border:1px solid #9bcfc5;color:#12594f;font-weight:600;padding:6px 10px;margin:6px 0;white-space:normal}
 #delivery-monitor .dm-register{scroll-margin-top:90px}
 #stage-error{color:var(--red)}
-#delivery-monitor .dm-actions a.dm-review-pilot{display:inline-flex;align-items:center;min-height:34px;padding:6px 12px;background:#146a5e;border-radius:8px;font-size:12px;font-weight:650;color:#fff;text-decoration:none}
-#delivery-monitor .dm-actions a.dm-review-pilot:hover{background:#0b5149}
 .stage-short{display:none}
 @media(max-width:540px){
  #stage-summary .stage-full{display:none}
@@ -597,3 +595,35 @@ main .kpi-strip>.kpi>span{font-weight:650;color:var(--muted);text-transform:uppe
 #monitor-outlook:has(.dc-fold[aria-expanded=false]) #monitor-stages{display:none}
 @media(max-width:1040px){#monitor-outlook{grid-template-columns:1fr}}
 @media(max-width:600px){#monitor-curve,#monitor-stages{padding:12px}#stage-summary :is(td,th){padding:8px 4px;font-size:12px}#delivery-monitor #stage-summary button{font-size:12px}}
+
+/* Engineering delivery · submission workspace */
+#section-nav a[href="#submit"]{display:inline-flex;align-items:center;gap:7px;background:#f7d797;color:#573710;font-weight:700;border:1px solid #eac17c}
+#section-nav a[href="#submit"]::before{content:"↑";font-size:16px;line-height:1}
+#section-nav a[href="#submit"]:is(:hover,[aria-current=page]){background:#a74719;color:white;border-color:#a74719}
+.submit-banner{display:grid;grid-template-columns:1.25fr 1fr;align-items:center;gap:32px;padding:clamp(22px,3vw,46px);background:linear-gradient(112deg,#0c403e,#146a5e 75%,#217968);border-radius:18px;box-shadow:0 8px 28px #21423d14;color:white;margin-bottom:18px}
+.submit-banner small{font-size:11px;letter-spacing:2px;color:#b2e2d4;font-weight:700}
+.submit-banner h1{font-size:clamp(26px,3.4vw,46px);margin:14px 0 10px;color:white;line-height:1.08;letter-spacing:-.04em}
+.submit-banner p{margin:0;line-height:1.55;font-size:15px;color:#e0f1eb;max-width:490px}
+#submit-open,.submit-check label{display:inline-block;width:auto;padding:13px 18px;background:#ffdc99;color:#423016;border-radius:10px;font-size:14px;line-height:1.25;text-decoration:none;font-weight:700;cursor:pointer}
+#submit-open{margin:24px 12px 0 0}
+#submit-open[hidden]{display:none}
+#submit-open:hover{background:#ffeac0}
+#submit-access{display:inline-block;font-size:13px;color:#d4ebe4;margin-top:10px}
+.submit-route{padding:22px;background:#072f305c;border:1px solid #ffffff35;border-radius:14px}
+.submit-route>div{display:flex;align-items:center;gap:14px}
+.submit-route b{color:#ffdc99;font-size:22px;font-variant-numeric:tabular-nums}
+.submit-route strong{color:white;font-size:16px}
+.submit-route p{font-size:13px;margin-top:3px}
+.submit-route .submit-types{flex-wrap:wrap;gap:6px;padding:12px 0 15px 28px;margin-left:16px;border-left:1px dashed #ffffff70}
+.submit-types span{background:#ffffff1c;font-size:12px;color:white;border-radius:6px;padding:5px 9px}
+.submit-check{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center;padding:24px}
+.submit-check p{margin:7px 0 0;font-size:14px;line-height:1.55;color:var(--muted)}
+.submit-check label{position:relative;overflow:hidden;background:#146a5e;color:white}
+.submit-check label:focus-within{outline:3px solid #dda646}
+#submit-files{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+#submit-result{grid-column:1/-1;overflow-wrap:anywhere}
+#submit-result:empty{display:none}
+#submit-result>div{max-height:46vh;overflow:auto;margin-top:8px}
+#submit-result>div>div{display:grid;grid-template-columns:1fr 1.25fr;gap:12px;padding:12px;border-top:1px solid var(--line);font-size:13px}
+#submit-result .flagged{background:#fff1e3;color:#8b340d}
+@media(max-width:820px){.submit-banner,.submit-check,#submit-result>div>div{grid-template-columns:1fr;gap:14px}.submit-check label{justify-self:start}.submit-route{padding:16px}.submit-route .submit-types{padding-left:12px}}
