@@ -65,7 +65,7 @@ export class ReviewAPS extends OperationsAPS {
    if(/^4\.[12]\.\d+[_ ]RIBA/i.test(name))break;
    id=d.relationships?.parent?.data?.id;
   }
-  return folderInfo(path);
+  return {...folderInfo(path),inReview:path.some(name=>/^4\.1(?:\.\d+[_ ]RIBA|[_ ]Issued)/i.test(name)),approved:path.some(name=>/^4\.2(?:\.\d+[_ ]RIBA|[_ ]Approved)/i.test(name))};
  }
  async inputs(folder,rfi=false,depth=0){
   const list=await this.contents(folder);

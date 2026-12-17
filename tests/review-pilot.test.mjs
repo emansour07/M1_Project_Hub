@@ -7,13 +7,48 @@ const name='M1-102-SAP-USA-42-ST200-DWG-XX-000001';
 const entries=[{name,scopeId:'Island-A33',discipline:'STR',formats:['.pdf','.dwg']}];
 const files=['pdf','dwg'].map((ext,i)=>({name:name+'-R00.'+ext,version:'v'+i}));
 const job={name:'Test',workflow:{id:'abc',copyFilesOptions:{enabled:true,allowOverride:true}},target:'4.2',source:'4.1',recipients:['k','d'],files};
-test('a drawing code discrepancy stays blocked, with a suggestion only when unique',()=>{
+test('a drawing code discrepancy stays unmatched, with a suggestion only when unique',()=>{
  const wrong=[{name:name.replace('ST200','ST203')+'-R00.pdf'}];
  const [c]=fileChecks(entries,wrong);
  assert.equal(c.issue,'Not in the MIDP');
  assert.ok(c.detail.includes(name));
  assert.equal(fileChecks([...entries,{...entries[0],name:name.replace('ST200','ST202')}],wrong)[0].detail,'');
  assert.equal(fileChecks(entries,[{name:wrong[0].name.replace('USA','USB')}])[0].detail,'');
+});
+test('unmatched files use a verified destination without taking the suggested MIDP identity',()=>{
+ const wrong=name.replace('ST200','ST203');
+ const rows=[...entries,{...entries[0],name:name.replace('ST200','AR001'),discipline:'ARCH'}];
+ const input=[{name:wrong+'-R00.pdf'}];
+ assert.throws(()=>packagePlan(rows,input),e=>e.destinations?.length===2);
+ assert.throws(()=>packagePlan(rows,input,'R00',{},'Island-A36/42/STR'),/destination/);
+ const p=packagePlan(rows,input,'R00',{},'Island-A33/42/STR');
+ assert.equal(p.documents[0].number,wrong);
+ assert.match(p.warnings[0].fix,/ST200/);
+ assert.deepEqual(p.issues,[]);
+ assert.throws(()=>packagePlan(rows,[...input,{name:name.replace('USA','USB')+'-R00.pdf'}]),/Separate/);
+ const old=[{name:wrong.replace('USA','US1')+'-R00.pdf'}];
+ assert.throws(()=>packagePlan(rows,old),/destination/);
+ assert.match(packagePlan(rows,old,'R00',{},p.key).warnings.at(-1).fix,/USA/);
+ const other=packagePlan(rows,[{name:'My document.pdf'}],'R00',{'MY DOCUMENT':'Reports'},p.key);
+ assert.equal(other.documents[0].type,'Reports');
+ assert.match(other.warnings.at(-1).issue,/convention/);
+ const extra=packagePlan(entries,[{name:name+'-R00.docx'}]);
+ assert.match(extra.warnings[0].fix,/pdf/);
+ assert.match(extra.warnings[1].issue,/DWG/);
+});
+test('4.1 revision link reads the correct ACC stage and versions across type folders',async()=>{
+ const a=new ReviewAPS({});
+ const chain=['R00','USA','4.1.2.2_Structure','4.1.2_RIBA_4_Technical_Design'];
+ a.call=async path=>{
+  const id=path.split('/').at(-1);
+  return {data:{id,type:'folders',attributes:{name:chain[id]},relationships:{parent:{data:{id:String(+id+1)}}}}};
+ };
+ const info=await a.sourceInfo('0');
+ assert.equal(info.inReview,true);assert.equal(info.discipline,'STR');assert.equal(info.revision,'R00');
+ chain[3]='4.2.2_RIBA_4_Technical_Design';
+ assert.equal((await a.sourceInfo('0')).approved,true);
+ a.contents=async id=>id==='0'?['Drawings','Models'].map(name=>({name,id:name,type:'folders'})):[{type:'items',name:id+'.pdf',version:'v1',id:'file-'+id}];
+ assert.deepEqual((await a.inputs('0')).map(f=>f.sourceFolder),['Drawings','Models']);
 });
 test('only active ACC RFI workflows exempt arbitrary attachments',async()=>{
  assert.equal(isRfiWorkflow({name:'RFI_REVIEW',status:'ACTIVE'}),true);
@@ -56,15 +91,15 @@ test('use stored folder name when ACC has a different display name',async()=>{
  a.call=async()=>({data:[{type:'folders',attributes:{displayName:'4.0 Review',name:'4.0_Review'}}]});
  assert.equal((await a.contents('root'))[0].name,'4.0_Review');
 });
-test('review pilot routes two formats of one document and blocks incomplete packages',()=>{
+test('review pilot warns about incomplete or ambiguous MIDP entries and blocks unsafe routes',()=>{
  const p=packagePlan(entries,files,'R00');
  assert.equal(p.documents.length,1);assert.deepEqual(p.issues,[]);
  assert.equal(p.paths[0].join('/'),'4.0_Review/4.1_Issued_For_Review/4.1.2_RIBA_4_Technical_Design/4.1.2.2_Structure/USA/R00');
  assert.equal(p.paths[1][1],'4.2_Approved_Review');
- assert.match(packagePlan(entries,files.slice(0,1),'R00').issues[0],/DWG/);
+ assert.match(packagePlan(entries,files.slice(0,1),'R00').warnings[0].issue,/DWG/);
  assert.throws(()=>packagePlan(entries,files,'R01'),/Revision/);
  assert.throws(()=>packagePlan(entries,[files[0],files[0]],'R00'),/Duplicate/);
- assert.throws(()=>packagePlan(entries.concat(entries),files,'R00'),/repeated/);
+ assert.equal(packagePlan(entries.concat(entries),files,'R00').warnings[0].issue,'Multiple MIDP entries');
  assert.throws(()=>checkOverlap(files,[{id:'7',status:'OPEN',files:[{name:name+'.pdf'}]}]),/#7/);
  assert.throws(()=>sourceFolder('https://other.test/test'));
  const urn='urn:adsk.wipemea:fs.folder:co.abc';assert.equal(sourceFolder(accLink(urn)),urn);

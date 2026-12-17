@@ -626,5 +626,6 @@ main .kpi-strip>.kpi>span{font-weight:650;color:var(--muted);text-transform:uppe
 #submit-result:empty{display:none}
 #submit-result>div{max-height:46vh;overflow:auto;margin-top:8px}
 #submit-result>div>div{display:grid;grid-template-columns:1fr 1.25fr;gap:12px;padding:12px;border-top:1px solid var(--line);font-size:13px}
-#submit-result .flagged{background:#fff1e3;color:#8b340d}
+#submit-result .warning{display:block;padding:14px 16px;border-radius:10px;background:#ac1627;color:white;font-size:18px}
+#submit-result .flagged{background:#fff2f2;color:#76101c}
 @media(max-width:820px){.submit-banner,.submit-check,#submit-result>div>div{grid-template-columns:1fr;gap:14px}.submit-check label{justify-self:start}.submit-route{padding:16px}.submit-route .submit-types{padding-left:12px}}

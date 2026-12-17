@@ -26,7 +26,14 @@ export function fileChecks(entries,files){
   const issue=seen.has(key)?'Duplicate file format':!rows.length?'Not in the MIDP':rows.length!==1?'Multiple MIDP entries':!row.formats?.some(fmt=>fmt.replace(/^\./,'').toUpperCase()===format)?'Format not specified in MIDP':'';
   seen.add(key);
   const candidate=!rows.length&&similar.get(drawingKey(number));
-  const detail=row||candidate;
-  return {name:f.name,number,issue,detail:detail?(candidate?'Check drawing code against ':'')+[detail.name,detail.description,detail.sheet,'Row '+detail.row].join(' · '):''};
+  const detail=rows.length===1?row:candidate;
+  const expected=(row?.formats||[]).join(', ');
+  const fix={
+   'Not in the MIDP':candidate?'Check the drawing code against '+candidate.name+' before renaming.':'Check the file number against the TIDP or ask the discipline lead to add the missing deliverable.',
+   'Multiple MIDP entries':'Check the repeated number in the TIDP and confirm the correct asset and discipline.',
+   'Duplicate file format':'Keep just one version of this file format in the package.',
+   'Format not specified in MIDP':expected?'Use the listed format(s) '+expected+' or confirm the extra format with the discipline lead.':'Confirm the required file formats with the discipline lead.'
+  }[issue]||'';
+  return {name:f.name,number,issue,fix,detail:detail?[detail.name,detail.description,detail.sheet,detail.row&&'Row '+detail.row].filter(Boolean).join(' · '):''};
  });
 }

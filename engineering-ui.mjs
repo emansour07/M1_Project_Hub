@@ -28,7 +28,7 @@ function installSubmissionPage(overview){
  section.innerHTML=`<div class="submit-banner">
   <div><small>M1 &nbsp; / &nbsp; ENGINEERING DELIVERY</small>
    <h1>Submit for review</h1>
-   <p>Choose ARX or ATM and describe the package. Check the generated review name and workflow before submitting with your Autodesk account.</p>
+   <p>Upload local files or paste a 4.1 folder link. Confirm the review name and workflow, then submit with your Autodesk account.</p>
    <a id="submit-open" target="_blank" rel="noopener">Open submission form &nbsp; ↗</a>
    <span id="submit-access">Live ACC pilot · One package</span>
   </div>
@@ -40,7 +40,7 @@ function installSubmissionPage(overview){
  </div>
  <section class="panel submit-check">
   <div><h2>Check files against the MIDP</h2>
-   <p>Anyone can check names and formats here. Files stay on your device. Only an ACC RFI workflow skips this check.</p>
+   <p>Files stay on your device. The submission form lets you review MIDP warnings and confirm exceptions before sending.</p>
   </div>
   <label for="submit-files">Choose files<input type="file" multiple id="submit-files"></label>
   <div id="submit-result" aria-live="polite"></div>
@@ -60,13 +60,14 @@ function renderFileCheck(){
  const flagged=checks.filter(c=>c.issue).length;
  out.replaceChildren();
  const head=document.createElement('strong');
- head.textContent=(checks.length-flagged)+' of '+checks.length+' files matched · '+flagged+' to check';
+ if(flagged){head.className='warning';head.setAttribute('role','alert')}
+ head.textContent=(flagged?'⚠ ':'')+(checks.length-flagged)+' of '+checks.length+' files matched · '+flagged+' to check';
  out.append(head);
  const list=document.createElement('div');out.append(list);
  for(const c of checks.sort((a,b)=>Number(!!b.issue)-Number(!!a.issue))){
   const row=document.createElement('div'),name=document.createElement('strong'),status=document.createElement('span');
   name.textContent=c.name;
-  status.textContent=[c.issue||'Matched',c.detail].filter(Boolean).join(' · ');
+  status.textContent=[c.issue||'Matched',c.fix,c.detail].filter(Boolean).join(' · ');
   if(c.issue)row.className='flagged';
   row.append(name,status);list.append(row);
  }

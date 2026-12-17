@@ -33,6 +33,7 @@ export async function prepare(env,a,p,preview=null,actor=null){
  const rfi=p.rfi===true;
  if(rfi&&!active.some(isRfiWorkflow))throw Error('There is no active RFI workflow in M1.');
  const sourceInfo=folder?await (preview?preview.reader:a).sourceInfo(folder):{};
+ if(sourceInfo.approved)throw Error('This link is in 4.2 Approved Review. Paste the 4.1 revision or file-type folder link.');
  const files=folder?await (preview?preview.reader:a).inputs(folder,rfi):p.files?.map(({name,size})=>{
   if(typeof name!=='string'||!Number.isSafeInteger(size)||size<=0||size>MAX_FILE)throw Error('Use files up to 512 MB each.');
   return {name,size};
@@ -41,11 +42,11 @@ export async function prepare(env,a,p,preview=null,actor=null){
  const snapshot=rfi?null:env.readProject?await env.readProject('midp'):await tidpSnapshot(env);
  if(!rfi&&!snapshot?.entries?.length)throw Error('Refresh the MIDP before submitting.');
  const checks=rfi?[]:fileChecks(snapshot.entries,files);
- if(checks.some(c=>c.issue))return {blocked:true,checks,reason:'Resolve the flagged files before submitting.'};
+ if(checks.some(c=>c.issue==='Duplicate file format'))return {blocked:true,checks,reason:'Keep one file per document and format, then check again.'};
  let plan,checkedAt,generatedName,selection;
  try{
   const revision=p.revision||sourceInfo.revision;
-  plan=rfi?rfiPlan(files,{...p,revision}):packagePlan(snapshot.entries,files,revision,p.types);
+  plan=rfi?rfiPlan(files,{...p,revision}):packagePlan(snapshot.entries,files,revision,p.types,p.destination,checks);
   const {name,description:notes,discipline}=reviewDetails(plan,p,sourceInfo);
   generatedName=name;
   const choice=workflowChoice(active,plan,p,discipline);
@@ -79,6 +80,8 @@ export async function prepare(env,a,p,preview=null,actor=null){
    const contents=dest?await a.contents(dest.id):[];
    if(i===1&&workflow.copyFilesOptions.enabled&&!workflow.copyFilesOptions.allowOverride&&workflow.copyFilesOptions.folderUrn!==dest?.id)plan.issues.push('Workflow copies to a different fixed folder. Choose a workflow with a selectable destination.');
    for(const f of files.filter(f=>f.type===type)){
+    if(i===0&&f.sourceId&&dest&&f.sourceFolder===dest.id)f.inPlace=true;
+    if(i===0&&sourceInfo.inReview&&!f.inPlace&&f.sourceFolder!==source.id)throw Error('The 4.1 folder for '+f.name+' differs from its destination. Check the asset, revision and '+type+' folder before submitting.');
     if(dest&&i===1&&dest.id===f.sourceFolder)throw Error('Approved files cannot be the submission source.');
     if(contents.some(row=>eq(row.name,f.name)&&(!f.sourceId||row.id!==f.sourceId||i===1)))plan.issues.push(f.name+' already exists in '+(i?'4.2':'4.1')+'. Check the revision.');
    }
@@ -93,7 +96,7 @@ export async function prepare(env,a,p,preview=null,actor=null){
  if(new Set(recipients).size!==2)plan.issues.push('Select two separate document controllers.');
  const summary={name,notes,files,folder,workflow,plan,routes,recipients,actor:actor?.id||null};
  return {...summary,checks,checkedAt,...selection,signature:await digest(canonical(summary))};
- }catch(e){return {blocked:true,checks,name:generatedName,...selection,reason:e.message};}
+ }catch(e){return {blocked:true,checks,name:generatedName,...selection,destinations:e.destinations,reason:e.message};}
 }
 function actionLock(store,j){
  if(!store.claim(KEY,j.state,'busy'))throw Error('This package is already processing.');
@@ -124,8 +127,9 @@ async function advance(a,j,p,request,env){
   if(!j.plan.rfi){
    await verifyOpen(env,j.files);
    const snapshot=env.readProject?await env.readProject('midp'):await tidpSnapshot(env);
-   const plan=packagePlan(snapshot.entries,j.files.map(f=>({...f})),j.plan.revision,Object.fromEntries(j.plan.documents.map(d=>[d.number,d.type])));
-   if(plan.issues.length||plan.key!==j.plan.key||JSON.stringify(plan.documents)!==JSON.stringify(j.plan.documents))throw Error('The MIDP changed. Recheck the package.');
+   const plan=packagePlan(snapshot.entries,j.files.map(f=>({...f})),j.plan.revision,Object.fromEntries(j.plan.documents.map(d=>[d.number,d.type])),j.plan.key);
+   if(plan.issues.length||plan.key!==j.plan.key||canonical(plan.documents)!==canonical(j.plan.documents)||canonical(plan.warnings)!==canonical(j.plan.warnings||[])||
+      (plan.warnings.length&&j.warningAcceptance?.signature!==j.signature))throw Error('The MIDP or warnings changed. Recheck the package.');
   }
   const workflow=await (j.actor?api(env):a).workflow(j.workflow.id);
   if(canonical(workflow)!==canonical(j.workflow))throw Error('The workflow changed after preview.');
@@ -201,6 +205,15 @@ export async function pilotRoute(app,request,owner){
  if(path==='/admin/review-pilot')return new Response(app.templates.reviewPilotHtml,{headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'"}});
  return packageRoute(env,request);
 }
+// Only release a failed attempt when it stopped before staging any file.
+function unstarted(j){
+ return j?.state==='attention'&&!j.reviewId&&!j.files.some(f=>f.version||f.storage)&&
+  (j.failure==='folders'||(!j.source&&!j.target&&j.message?.includes('(403)')));
+}
+function reservedJob(store){
+ const job=store.get(KEY);
+ return unstarted(job)?null:job;
+}
 export async function packageRoute(env,request,actor=null){
  const url=new URL(request.url);
  const client=write=>actor?actor.client():api(env,write);
@@ -208,7 +221,7 @@ export async function packageRoute(env,request,actor=null){
  if(request.method!=='GET'&&(request.method!=='POST'||request.headers.get('Origin')!==url.origin))return json({error:'Request refused.'},403);
  const store=new OperationsStore(env.SQL);
  try{
-  const prior=store.get(KEY);
+  const prior=reservedJob(store);
   if(actor&&prior&&prior.actor!==actor.id){
    if(op==='status')return json({connected:true,account:actor.name,reserved:true});
    return json({error:'The live test package is already reserved by another user.'},409);
@@ -219,35 +232,50 @@ export async function packageRoute(env,request,actor=null){
    if(op==='members')return json(await api(env).managers());
    return json({error:'Unknown operation.'},404);
   }
-  if(op==='check'){await pilotTick(env,true);return json({job:visible(store.get(KEY))});}
+  if(op==='check'){await pilotTick(env,true);return json({job:visible(reservedJob(store))});}
   if(op==='preview'||op==='begin'){
-   if(store.get(KEY))throw Error('The one-package pilot is already reserved.');
+   if(reservedJob(store))throw Error('The one-package pilot is already reserved.');
    const p=JSON.parse(new TextDecoder().decode(await body(request)));
    const plan=await prepare(env,client(false),p,null,actor);
    if(op==='preview'){
     if(!actor||plan.blocked)return json(plan);
     const {workflow,recipients,files,folder,actor:identity,...display}=plan;
-    return json({...display,recipients:['Kamran Shabbir','Swarnava Das'],files:files.map(({name,type,size,sourceVersion})=>({name,type,size,sourceVersion})),
+    return json({...display,recipients:['Kamran Shabbir','Swarnava Das'],files:files.map(({name,type,size,sourceVersion,inPlace})=>({name,type,size,sourceVersion,inPlace})),
      workflow:{name:workflow.name,steps:workflow.steps.map(s=>({name:s.name})),copyFilesOptions:{enabled:workflow.copyFilesOptions.enabled,condition:workflow.copyFilesOptions.condition}}});
    }
-   if(plan.blocked||p.confirm!==true||p.signature!==plan.signature||plan.plan.issues.length||store.get(KEY))throw Error('The package changed or needs attention. Review it again.');
-   const j={...plan,id:KEY,email:actor?.email||env.M1_UPLOADER_EMAIL||'owner',kind:'reviewPilot',state:'busy',created:Date.now()};
+   const previous=store.get(KEY);
+   if(plan.blocked||p.confirm!==true||p.signature!==plan.signature||plan.plan.issues.length||(previous&&!unstarted(previous)))throw Error('The package changed or needs attention. Review it again.');
+   const hasWarnings=!!plan.plan.warnings?.length;
+   if(hasWarnings&&p.acknowledgeWarnings!==plan.signature)return json({error:'Read the MIDP warnings and confirm this package again before submitting.'},409);
+   const warningAcceptance=hasWarnings?{signature:plan.signature,actor:plan.actor||'owner',at:Date.now()}:null;
+   const j={...plan,warningAcceptance,id:KEY,email:actor?.email||env.M1_UPLOADER_EMAIL||'owner',kind:'reviewPilot',state:'busy',created:Date.now()};
+   if(previous)store.put({...previous,id:KEY+'-failed-'+crypto.randomUUID(),kind:'reviewPilotAttempt'});
    store.put(j);
+   let location='4.1';
    try{
     const a=client(true);
     for(const [i,side] of ['source','target'].entries()){
+     location=j.routes[i].actual.join(' › ');
      const r=await a.route(j.routes[i].actual,j.plan.aliases,true);
      if(!r.id||r.actual.join('/')!==j.routes[i].actual.join('/')||j.routes[i].id&&j.routes[i].id!==r.id)throw Error('The reviewed ACC folder changed.');
      j[side]=r.id;store.put(j);
      for(const [type,expected] of Object.entries(j.routes[i].types)){
+      location=j.routes[i].actual.concat(type).join(' › ');
       const dest=await a.typeFolder(r.id,type,true);
       if(expected.id&&dest.id!==expected.id||!eq(dest.name,expected.name))throw Error('The '+type+' destination changed.');
-      for(const f of j.files)if(f.type===type)f[side]=dest.id;
+      for(const f of j.files)if(f.type===type){
+       if(side==='source'&&f.inPlace&&f.sourceFolder!==dest.id)throw Error('The 4.1 source folder changed. Check the link again.');
+       f[side]=dest.id;
+      }
       store.put(j);
      }
     }
     j.state='staging';store.put(j);return json({job:visible(j)});
-   }catch(e){j.state='attention';j.message=e.message;store.put(j);throw e;}
+   }catch(e){
+    j.state='attention';j.failure='folders';
+    j.message=(e.message.includes('403')?'ACC denied folder access (403). Ask the project administrator to check folder permissions.':e.message)+' Folder: '+location+'. No files staged. Check the package again to retry.';
+    store.put(j);throw Error(j.message);
+   }
   }
   if(['stage','part','submit'].includes(op)){
    const j=store.get(KEY);
@@ -256,7 +284,12 @@ export async function packageRoute(env,request,actor=null){
    if(j?.state!=='staging'||url.searchParams.get('signature')!==j.signature)throw Error('The package is not ready or has already been sent.');
    actionLock(store,j);
    try{await advance(client(true),j,op,request,env);}
-   catch(e){j.state='attention';j.message=e.message;throw e;}
+   catch(e){
+    j.state='attention';
+    const reason=op==='submit'?'Check permission to start '+j.workflow.name+' and access the review folders.':'Check the sender’s read access to the source and upload access to 4.1.';
+    j.message=e.message.includes('403')?'ACC denied access (403) while '+(op==='submit'?'starting the review':'staging the files')+'. '+reason:e.message;
+    throw Error(j.message);
+   }
    finally{store.put(j);}
    return json({job:visible(j)});
   }
