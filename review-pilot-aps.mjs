@@ -1,5 +1,6 @@
 import {OperationsAPS,PROJECT,ROOTS} from './operations-aps.mjs';
 import {eq} from './review-pilot-core.mjs';
+import {folderInfo} from './review-routing.mjs';
 const q=encodeURIComponent,reviewBase='/construction/reviews/v1/projects/'+PROJECT;
 const nameOf=r=>r.type==='folders'&&r.attributes?.name||r.attributes?.displayName||r.attributes?.name||'';
 const tip=r=>r.relationships?.tip?.data?.id;
@@ -51,6 +52,20 @@ export class ReviewAPS extends OperationsAPS {
    id=d.id;
   }
   throw Error('Cannot verify the M1 Project Files folder.');
+ }
+ async sourceInfo(folder){
+  const path=[];
+  let id=folder;
+  for(let i=0;i<16&&id&&id!==this.root;i++){
+   const d=(await this.call(this.base+'/folders/'+q(id))).data;
+   if(d?.id!==id)throw Error('Could not confirm the M1 source folder.');
+   const name=nameOf(d);
+   if(name==='Project Files')break;
+   path.push(name);
+   if(/^4\.[12]\.\d+[_ ]RIBA/i.test(name))break;
+   id=d.relationships?.parent?.data?.id;
+  }
+  return folderInfo(path);
  }
  async inputs(folder,rfi=false,depth=0){
   const list=await this.contents(folder);

@@ -65,7 +65,7 @@ const pilot=env=>env.PROJECT_STATE.get(env.PROJECT_STATE.idFromName('m1-review-p
 export default {
  async fetch(request,env){
   const url=new URL(request.url);
-  if(isTeamPreview(url))return env.PROJECT_STATE.get(env.PROJECT_STATE.idFromName('m1-public-review-preview')).teamPreview(request);
+  if(isTeamPreview(url))return pilot(env).teamPreview(request);
   if(url.pathname==='/admin/review-pilot'||url.pathname.startsWith('/api/review-pilot/')){
    // The existing owner guard checks the signed session against the main project's current owner credential.
    const guard=await state(env).fetch(new Request(url.origin+'/admin/received',{headers:{Cookie:request.headers.get('cookie')||''},redirect:'manual'}));

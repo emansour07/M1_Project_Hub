@@ -19,24 +19,27 @@ test('team form needs no owner session, cannot write or read private records',as
 test('a public link preview uses the tester account, never the service reader',async()=>{
  const name='M1-102-SAP-USA-42-ST200-DWG-XX-000001';
  const env={readProject:async key=>key==='midp'?{entries:[{name,scopeId:'Island-A33',discipline:'STR',formats:['.pdf']}]}:{current:{reviews:[{status:'CLOSED'}]}}};
- const service={workflow:async()=>({status:'ACTIVE',name:'ARX_STR_REVIEW',steps:[],copyFilesOptions:{enabled:false},privateField:'secret'}),inputs:async()=>assert.fail('no service reader')};
- const preview={reader:{inputs:async()=>[{name:name+'-R00.pdf',sourceVersion:'secret?version=1',sourceId:'secret'}]}};
- const plan=await prepare(env,service,{link},preview);
+ const w={id:'a',status:'ACTIVE',name:'ARX_STR_REVIEW',steps:[],copyFilesOptions:{enabled:false},privateField:'secret'};
+ const service={workflows:async()=>[w],workflow:async()=>w,inputs:async()=>assert.fail('no service reader')};
+ const preview={reader:{sourceInfo:async()=>({discipline:'STR'}),inputs:async()=>[{name:name+'-R00.pdf',sourceVersion:'secret?version=1',sourceId:'secret'}]}};
+ const fields={company:'ARX',description:'Gatehouse'};
+ const plan=await prepare(env,service,{...fields,link},preview);
+ assert.equal(plan.name,'ARX_RIBA4_STR_Gatehouse');
  assert.equal(plan.plan.documents.length,1);
  assert.equal(plan.routes[0].types.Drawings.name,'Drawings');
  assert.equal(plan.routes[1].actual[1],'4.2_Approved_Review');
  assert.equal(plan.signature,undefined);
  assert.equal(plan.recipients,undefined);
  assert.ok(!JSON.stringify(plan).includes('secret'));
- const local=await prepare(env,service,{files:[{name:name+'-R00.pdf',size:123}]},{reader:null});
+ const local=await prepare(env,service,{...fields,files:[{name:name+'-R00.pdf',size:123}]},{reader:null});
  assert.deepEqual(local.plan.issues,[]);
  assert.equal(local.checks[0].issue,'');
 });
-test('folder sign-in requests read only and rejects callback without its own verifier',async()=>{
+test('team sign-in requests delegated file and review access and rejects callback without its own verifier',async()=>{
  const api=new TeamPreview({M1_LOGIN_CLIENT_ID:'test',M1_LOGIN_CLIENT_SECRET:'test'},'');
  const response=await api.run(new Request(base+prefix+'login'));
  const url=new URL(response.headers.get('location'));
- assert.equal(url.searchParams.get('scope'),'data:read');
+ assert.equal(url.searchParams.get('scope'),'user-profile:read data:read data:write data:create');
  assert.equal(url.searchParams.get('code_challenge_method'),'S256');
  const callback=await api.run(new Request(base+'/api/forma/callback?state='+url.searchParams.get('state')+'&code=test'));
  assert.equal(callback.headers.get('location'),'/submit?acc=failed');

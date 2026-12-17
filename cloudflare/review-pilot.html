@@ -6,30 +6,37 @@ h1{font-size:30px;letter-spacing:-1px;margin:4px 0 18px}h2{margin:0 0 15px;font-
 .grid{display:grid;grid-template-columns:1.17fr 1fr;gap:16px;align-items:start}section{background:white;border-radius:16px;border:1px solid #e5ded2;padding:22px;min-width:0;overflow-wrap:anywhere}label{display:block;font-weight:600;font-size:13px;margin:14px 0 5px}input,textarea,select,button{font:inherit;border:1px solid #d9d6ce;background:#fff;color:inherit;border-radius:8px;padding:10px;max-width:100%}input:not([type=checkbox]),select,textarea{width:100%}button{cursor:pointer;font-weight:600}button:disabled{opacity:.55;cursor:default}button.primary,[aria-pressed=true]{background:#146a5e;color:#fff;border-color:#146a5e}button.primary{width:100%;margin-top:14px}.switch{display:flex;gap:6px;margin:12px 0}.drop{border:1px dashed #68a297;background:#f1faf7;padding:18px;border-radius:10px}.drop input{padding:5px;background:transparent;border:none}
 #notice,.problem{color:#912c23;font-weight:600;white-space:pre-line;overflow-wrap:anywhere}.path{margin:12px 0;background:#f6f4ef;border-radius:10px;padding:12px}.path strong{display:block}.path p{margin:5px 0}.item{font-size:13px;padding:9px 0;border-bottom:1px solid #e9e5db;overflow-wrap:anywhere}.item span{display:block;color:#52666a}.scroll{max-height:310px;overflow-y:auto}.count{font-size:23px;display:block;font-weight:700}#notice:empty{display:none}progress{width:100%;accent-color:#146a5e}a{text-underline-offset:3px}p{margin:8px 0 12px} [hidden]{display:none!important}
 @media(max-width:760px){.grid{grid-template-columns:1fr}main{padding:18px 12px}section{padding:16px}}
+
+#account{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;padding:16px 20px;background:#0c4541;color:white;border-radius:14px;margin-bottom:20px}
+#account a{display:inline-block;text-decoration:none;color:#452e0e;background:#ffdc99;border-radius:9px;padding:10px 15px;font-weight:700}
+#account small{display:block;letter-spacing:0;font-weight:400;font-size:13px;color:#daefe8}
+.review-title{border-left:4px solid #146a5e;padding:14px;background:#eef7f4;margin-bottom:18px;border-radius:8px}
+.review-title b{font-size:18px;display:block;margin-top:4px}
+#send{background:#993d16;border-color:#993d16}
+#unknown select{margin-top:6px}
 </style></head><body><main>
-<header><small>M1 &nbsp; / &nbsp; ENGINEERING DELIVERY</small><span class="pill">Owner pilot · One package</span></header>
+<header><small>M1 &nbsp; / &nbsp; ENGINEERING DELIVERY</small><span class="pill">Live pilot · One package</span></header>
 <h1>Submit for review</h1>
-<p id="testHint" hidden>Check your package and preview both destinations. This test sends file names and sizes for checking. It won’t upload files, start a review or email anyone.</p>
+<div id="account" hidden><div><strong id="identity">Preview local files or sign in to submit</strong><small id="accountInfo">Use your own Autodesk account for ACC folders and live reviews.</small></div><a id="connect" href="/api/review-preview/login">Sign in with Autodesk ↗</a><button hidden id="logout">Disconnect</button></div>
 <p id="notice" role="alert"></p>
 <section id="job" hidden><div class="line"><h2 id="jobname"></h2><button id="check">Check ACC</button></div><div id="history"></div></section>
 <div class="grid" id="editor">
 <section><h2>01 &nbsp; Review details</h2>
 <form id="form">
-<label for="workflow">ACC approval workflow</label><select id="workflow" required><option value="">Loading workflows…</option></select>
-<label for="name">Review name</label><input id="name" maxlength="255" placeholder="Use the package name or enter your own">
+<label for="company">Company</label><select id="company" required><option value="">Choose company</option><option>ARX</option><option>ATM</option></select>
+<label for="description">Description</label><input id="description" maxlength="220" required placeholder="e.g. Gatehouse structural drawings">
+<label id="rfiswitch" hidden><input type="checkbox" id="isRfi"> RFI package</label>
+<div id="choose" hidden><label for="workflow">ACC approval workflow</label><select id="workflow"></select></div>
 <div id="rfi" hidden><p class="path">RFI workflow · Attachments are exempt from MIDP checks.</p><label for="asset">Asset or area code</label><input id="asset" maxlength="18"><label for="stage">Stage</label><select id="stage"><option value="">Choose stage</option><option value="22">RIBA 2 · 22</option><option value="32">RIBA 3 · 32</option><option value="42">RIBA 4 · 42</option><option value="05">RIBA 5 · 05</option></select></div>
 <div id="rev" hidden><label for="revision">Revision</label><input id="revision" pattern="R[0-9]{2}" placeholder="R00" maxlength="3"></div>
-<label for="notes">Remarks</label><textarea id="notes" rows="2" maxlength="4096" placeholder="Optional"></textarea>
+
 <div class="switch"><button type="button" id="local" aria-pressed="true">Local files</button><button type="button" id="acc" aria-pressed="false">ACC folder</button></div>
 <div id="drop" class="drop">Drop files here or browse<input aria-label="Browse files" type="file" multiple id="files"></div>
 <input id="link" hidden type="url" aria-label="ACC folder link" placeholder="Paste the M1 ACC folder link">
-<p id="connect" hidden><a href="/api/review-preview/login">Sign in with Autodesk to read this folder ↗</a></p>
-<p id="disconnect" hidden>Connected with your Autodesk account. <button type="button" id="logout">Disconnect</button></p>
+
 <p class="hint" id="sourceHint">Select up to 100 files for one asset, discipline, stage and revision.</p>
 <div id="unknown"></div>
-<details open id="controllers"><summary>Document Control · Kamran Shabbir and Swarnava Das</summary><label for="dc0">Kamran Shabbir</label><select id="dc0"></select>
-<label for="dc1">Swarnava Das</label><select id="dc1"></select>
- </details><p id="mail" class="hint"></p>
+<p id="mail" class="hint"></p>
 <button class="primary" id="preview">Check files &amp; preview →</button></form>
 </section>
 <section><h2>02 &nbsp; Check before sending</h2>
@@ -42,46 +49,62 @@ const $=id=>document.getElementById(id);
 const node=(parent,tag,value,cls='')=>{const e=document.createElement(tag);e.className=cls;e.textContent=value;parent.append(e);return e};
 const line=(parent,title,body)=>{const div=node(parent,'div','','item');node(div,'b',title);node(div,'span',body);return div};
 let local=true,plan,busy=false;
-const previewOnly=location.pathname==='/submit';
-let connected=false;
-if(previewOnly){
- document.title='M1 · Test a submission';
- document.querySelector('.pill').textContent='Team test · Preview only';
- $('testHint').hidden=false;$('controllers').hidden=true;
- $('confirm').remove();$('job').remove();
-}
+const team=location.pathname==='/submit';
+let connected=false,accountName='',reserved=false;
+$('account').hidden=!team;
 async function req(path,data){
- const r=await fetch((previewOnly?'/api/review-preview/':'/api/review-pilot/')+path,data===undefined?{}:{method:'POST',headers:{'Content-Type':data instanceof Blob?'application/octet-stream':'application/json'},body:data instanceof Blob?data:JSON.stringify(data)});
- if(previewOnly&&r.status===401){connected=false;syncAccount()}
+ const r=await fetch((team?'/api/review-preview/':'/api/review-pilot/')+path,data===undefined?{}:{method:'POST',headers:{'Content-Type':data instanceof Blob?'application/octet-stream':'application/json'},body:data instanceof Blob?data:JSON.stringify(data)});
+ if(team&&[401,403].includes(r.status)){connected=false;syncAccount()}
  const value=await r.json();if(!r.ok)throw Error(value.error||'Refresh the form and try again.');return value;
 }
 function warn(e){$('notice').textContent+=e.message+'\n'}
-function clear(){plan=null;if(!previewOnly){$('agree').checked=false;$('confirm').hidden=$('send').disabled=true}$('summary').textContent='Preview the package to see file checks and destinations.'}
-function syncAccount(){
- $('connect').hidden=!previewOnly||local||connected;
- $('disconnect').hidden=!previewOnly||!connected;
- $('preview').disabled=busy||previewOnly&&!local&&!connected;
+function clear(){
+ plan=null;$('agree').checked=false;$('confirm').hidden=$('send').disabled=true;
+ $('summary').textContent='Check the files to see the review name, workflow and destinations.';
 }
-function mode(v){local=v;$('drop').hidden=!v;$('link').hidden=v;$('link').disabled=v||busy;$('link').required=!v;$('local').setAttribute('aria-pressed',v);$('acc').setAttribute('aria-pressed',!v);clear();syncAccount()}
-$('logout').onclick=async()=>{try{await req('logout',{});connected=false;clear();syncAccount()}catch(e){warn(e)}};
-$('connect').querySelector('a').onclick=()=>{try{sessionStorage.setItem('previewDraft',JSON.stringify({link:$('link').value,workflow:$('workflow').value,name:$('name').value}))}catch{}};
+function syncAccount(){
+ $('connect').hidden=connected||!team;$('logout').hidden=!connected;
+ $('identity').textContent=connected?'Signed in as '+accountName:'Preview local files or sign in to submit';
+ $('accountInfo').textContent=connected?'Nothing is sent to ACC until you confirm the review.':'Use your own Autodesk account for ACC folders and live reviews.';
+ $('preview').disabled=busy||team&&!local&&!connected;
+ $('logout').disabled=busy;
+ $('connect').hidden=connected||!team||busy;
+}
+function mode(v){
+ local=v;$('drop').hidden=!v;$('link').hidden=v;$('link').disabled=v||busy;$('link').required=!v;
+ $('local').setAttribute('aria-pressed',v);$('acc').setAttribute('aria-pressed',!v);resetInput();syncAccount();
+}
+$('logout').onclick=async()=>{try{await req('logout',{});location.replace('/submit')}catch(e){warn(e)}};
+$('connect').onclick=()=>{try{sessionStorage.setItem('reviewDraft',JSON.stringify({link:$('link').value,local,company:$('company').value,description:$('description').value,hadFiles:local&&$('files').files.length>0}))}catch{}};
 $('local').onclick=()=>mode(true);$('acc').onclick=()=>mode(false);$('link').disabled=true;
 $('form').oninput=clear;
 $('drop').ondragover=e=>e.preventDefault();
 $('drop').ondrop=e=>{e.preventDefault();if(busy)return;$('files').files=e.dataTransfer.files;resetInput()};
-function inputs(){return {workflow:$('workflow').value,name:$('name').value,notes:$('notes').value,asset:$('asset').value,stage:$('stage').value,types:Object.fromEntries(Array.from($('unknown').querySelectorAll('select'),s=>[s.dataset.number,s.value])),revision:$('revision').value,link:local?'':$('link').value,files:local?Array.from($('files').files,f=>({name:f.name,size:f.size})):[],recipients:[$('dc0').value,$('dc1').value]}}
-$('workflow').onchange=()=>{const rfi=$('workflow').selectedOptions[0]?.dataset.rfi==='true';$('rfi').hidden=$('rev').hidden=!rfi;$('revision').value='';resetInput()};
+function inputs(){
+ return {company:$('company').value,description:$('description').value,workflow:$('workflow').value,rfi:$('isRfi').checked,asset:$('asset').value,stage:$('stage').value,types:Object.fromEntries(Array.from($('unknown').querySelectorAll('select'),s=>[s.dataset.number,s.value])),revision:$('revision').value,link:local?'':$('link').value,files:local?Array.from($('files').files,f=>({name:f.name,size:f.size})):[]};
+}
+function resetWorkflow(){
+ $('choose').hidden=true;$('workflow').replaceChildren();$('workflow').required=false;clear();
+}
+$('company').onchange=resetWorkflow;
+$('isRfi').onchange=resetInput;
 function resetInput(){
- clear();$('unknown').replaceChildren();
- if($('rfi').hidden){
-  $('rev').hidden=true;$('revision').value='';
-  if(local&&$('files').files.length&&$('workflow').value&&!busy)$('form').requestSubmit();
- }
+ resetWorkflow();$('unknown').replaceChildren();
+ $('rfi').hidden=$('rev').hidden=!$('isRfi').checked;$('revision').value='';
+ if(local&&$('files').files.length&&$('company').value&&$('description').value.trim()&&!busy&&!$('isRfi').checked)$('form').requestSubmit();
 }
 $('files').onchange=resetInput;$('link').onchange=resetInput;
 function lock(v){busy=v;for(const el of $('form').elements)el.disabled=v;$('link').disabled=v||local;syncAccount()}
 function show(p){
  const out=$('summary');out.replaceChildren();
+ if(p.name){
+  const head=node(out,'div','','review-title');node(head,'small','REVIEW NAME');node(head,'b',p.name);
+  if(p.workflow)line(head,'ACC approval workflow',p.workflow.name);
+ }
+ if(p.options?.length){
+  $('choose').hidden=false;$('workflow').required=true;
+  $('workflow').replaceChildren(new Option('Choose workflow',''),...p.options.map(w=>new Option(w.name,w.id)));
+ }
  if(p.checks?.length){
   const bad=p.checks.filter(c=>c.issue).length;
   node(out,'b','MIDP · '+(p.checks.length-bad)+' of '+p.checks.length+' files matched');
@@ -89,15 +112,16 @@ function show(p){
   for(const c of [...p.checks].sort((a,b)=>Number(!!b.issue)-Number(!!a.issue))){const el=line(panel,c.name,[c.issue||'Matched',c.detail].filter(Boolean).join(' · '));if(c.issue)el.classList.add('problem')}
  }
  if(p.blocked){node(out,'p',p.reason,'problem');if(p.reason.startsWith('Enter the package revision')){$('rev').hidden=false;$('revision').focus()}return}
+ const previewOnly=!p.signature;
  if(!previewOnly)line(out,'Document Control',p.recipients.filter(Boolean).join(' · '));
  for(const d of p.plan.documents.filter(d=>!d.type)){
   if(Array.from($('unknown').querySelectorAll('select')).some(s=>s.dataset.number===d.number))continue;
   const field=node($('unknown'),'label','Type · '+d.number);const sel=node(field,'select','');sel.dataset.number=d.number;
   sel.add(new Option('Choose type',''));for(const v of ['Drawings','Models','Reports','Calculations','Specifications','Lists','Presentations','Quantities','Other'])sel.add(new Option(v,v))
  }
- node(out,'strong',p.name);node(out,'b',p.plan.rfi?p.files.length+' RFI attachments':p.plan.documents.length+' deliverables · '+p.files.length+' files','count');
+ node(out,'b',p.plan.rfi?p.files.length+' RFI attachments':p.plan.documents.length+' deliverables · '+p.files.length+' files','count');
  node(out,'p',[p.plan.area,p.plan.parcel,p.plan.codes.label,p.plan.discipline,'Stage '+p.plan.stage,p.plan.revision].join(' · '));
- line(out,p.workflow.name,p.workflow.steps.map(s=>s.name).join(' → '));
+ line(out,'Review steps',p.workflow.steps.map(s=>s.name).join(' → '));
  for(const [i,r] of p.routes.entries()){
   const card=node(out,'div','','path');
   node(card,'strong',i?'4.2 · Approved':'4.1 · For review');node(card,'p',r.actual.join(' › '));node(card,'b',previewOnly?'Planned destination':r.missing.length?'Create '+r.missing.join(' › '):'Existing folder');
@@ -107,15 +131,15 @@ function show(p){
  if(p.checkedAt)line(out,'ARX reviews checked',new Date(p.checkedAt).toLocaleString());
  const list=node(out,'div','','scroll');for(const f of p.files)line(list,f.name,(f.type||'Type pending')+' · '+(f.sourceVersion?'ACC version '+f.sourceVersion.split('version=').pop():f.size.toLocaleString()+' bytes'));
  for(const issue of p.plan.issues)node(out,'p',issue,'problem');
- if(previewOnly)node(out,'p',p.plan.issues.length?'Resolve the flagged items before submitting.':'Preview complete. No files were sent. Live submission rechecks both ACC destinations.','path');
- else $('confirm').hidden=!!p.plan.issues.length;
+ if(previewOnly)node(out,'p',p.plan.issues.length?'Resolve the flagged items before submitting.':'Preview complete. Sign in with Autodesk and check the files again to submit.','path');
+ else $('confirm').hidden=!!p.plan.issues.length||reserved||team&&!connected;
 }
 $('form').onsubmit=async e=>{
  e.preventDefault();if(busy)return;
  $('notice').textContent='';clear();lock(true);$('progress').textContent=$('rfi').hidden?'Checking the MIDP and ACC folders…':'Checking RFI attachments and ACC folders…';
  try{plan=await req('preview',inputs());show(plan)}catch(e){warn(e)}finally{lock(false);$('progress').textContent=''}
 };
-if(!previewOnly)$('agree').onchange=()=>$('send').disabled=!$('agree').checked||busy;
+$('agree').onchange=()=>$('send').disabled=!$('agree').checked||busy;
 function historyView(j){
  if(!j)return;
  $('editor').hidden=true;$('job').hidden=false;$('jobname').textContent=j.name;
@@ -130,8 +154,8 @@ function historyView(j){
  }
  for(const f of j.files)line(out,f.name,f.staged?'Staged in 4.1':'Pending');
 }
-if(!previewOnly)$('send').onclick=async()=>{
- if(busy||!plan||!$('agree').checked)return;
+$('send').onclick=async()=>{
+ if(busy||!plan?.signature||!$('agree').checked||team&&!connected)return;
  $('notice').textContent='';lock(true);$('confirm').hidden=true;$('bar').hidden=false;
  const key='?signature='+plan.signature;
  try{
@@ -149,34 +173,29 @@ if(!previewOnly)$('send').onclick=async()=>{
  finally{$('progress').textContent='';$('bar').hidden=true}
 };
 async function status(){
- const data=await req('status');historyView(data.job);
- $('mail').textContent=data.mail?'Email configured. Notifications follow verified approval.':'Email is not connected. Notifications will stay pending until the mailbox is enabled.';
+ const data=await req('status');
+ connected=!!data.connected;accountName=data.account||'';reserved=!!data.reserved;
+ syncAccount();historyView(data.job);
+ $('mail').textContent=team&&!connected?'Checking local files sends names and sizes only.':data.mail?'Notifications follow verified approval.':'Automatic email is off. Document Control can be notified manually after approval.';
+ if(reserved)warn(Error('Another team member has reserved the live pilot package.'));
  return data.job;
 }
-if(!previewOnly)$('check').onclick=async()=>{try{historyView((await req('check',{})).job)}catch(e){warn(e)}};
-async function initPreview(){
- const data=await req('status');connected=data.connected;
+$('check').onclick=async()=>{try{historyView((await req('check',{})).job)}catch(e){warn(e)}};
+async function init(){
+ const job=await status();
  const result=new URLSearchParams(location.search).get('acc');
- if(result){
-  mode(false);
-  if(!connected)warn(Error('Autodesk sign-in was not completed. Try again or use local files.'));
+ if(team&&result){
   history.replaceState(null,'','/submit');
- }
- syncAccount();
-}
-(previewOnly?initPreview():status()).then(j=>{
- if(j)return;
- req('workflows').then(ws=>{
-  $('workflow').replaceChildren(new Option('Choose an active workflow',''),...ws.map(w=>{const o=new Option(w.name,w.id);o.dataset.rfi=String(w.rfi);return o}));
-  if(previewOnly)try{
-   const d=JSON.parse(sessionStorage.getItem('previewDraft'));sessionStorage.removeItem('previewDraft');
-   if(d&&!local){$('link').value=d.link;$('name').value=d.name;if(ws.some(w=>w.id===d.workflow)){$('workflow').value=d.workflow;$('workflow').onchange()}}
+  if(!connected)warn(Error(result==='denied'?'Your account could not read M1 workflows. Check your Autodesk project access.':'Autodesk sign-in was not completed. Please try again.'));
+  try{
+   const d=JSON.parse(sessionStorage.getItem('reviewDraft'));sessionStorage.removeItem('reviewDraft');
+   if(d&&!job){mode(d.local);$('link').value=d.link;$('company').value=d.company;$('description').value=d.description;
+    if(d.hadFiles)warn(Error('Please reselect your files after signing in.'))}
   }catch{}
- }).catch(e=>{$('workflow').replaceChildren(new Option('Unable to load workflows',''));warn(e)});
- if(previewOnly)return;
- req('members').then(ms=>{
-  ms.forEach((m,i)=>{const el=$('dc'+i);el.replaceChildren(new Option('Choose a verified member',''),...m.options.map(u=>new Option(u.name+' · '+u.email,u.email)));if(m.options.length===1)el.selectedIndex=1;if(!m.options.length)warn(Error('No confirmed member found for '+m.key))});
-  if(ms.length===2&&ms.every(m=>m.options.length===1))$('controllers').open=false;
- }).catch(e=>warn(Error('ACC member lookup failed. You can still check files. '+e.message)))
-}).catch(warn)
+ }
+ if(job||reserved)return;
+ const ws=await req('workflows');
+ $('rfiswitch').hidden=!ws.some(w=>w.rfi);
+}
+init().catch(warn);
 </script></body></html>

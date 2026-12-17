@@ -28,10 +28,9 @@ function installSubmissionPage(overview){
  section.innerHTML=`<div class="submit-banner">
   <div><small>M1 &nbsp; / &nbsp; ENGINEERING DELIVERY</small>
    <h1>Submit for review</h1>
-   <p>Select an ACC workflow, name the review and add local files or an M1 folder link.</p>
-   <a id="submit-open" target="_blank" rel="noopener">Test a package &nbsp; ↗</a>
-   <span id="submit-access">Public preview · No files sent</span>
-   <div id="submit-live"><a target="_blank" rel="noopener">Live ACC submission · Owner access ↗</a></div>
+   <p>Choose ARX or ATM and describe the package. Check the generated review name and workflow before submitting with your Autodesk account.</p>
+   <a id="submit-open" target="_blank" rel="noopener">Open submission form &nbsp; ↗</a>
+   <span id="submit-access">Live ACC pilot · One package</span>
   </div>
   <div class="submit-route">
    <div><b>4.1</b><div><strong>Issued for review</strong><p>Stage › Discipline › Asset › Revision</p></div></div>
@@ -48,8 +47,7 @@ function installSubmissionPage(overview){
  </section>`;
  if(H.config.apiOrigin&&!H.config.companyServer){
   $('submit-open').href=H.config.apiOrigin+'/submit';
-  $('submit-live').firstElementChild.href=H.config.apiOrigin+'/admin/review-pilot';
- }else{$('submit-open').hidden=$('submit-live').hidden=true;$('submit-access').textContent='File checks only';}
+ }else{$('submit-open').hidden=true;$('submit-access').textContent='File checks only';}
  $('submit-files').onchange=renderFileCheck;
 }
 function renderFileCheck(){

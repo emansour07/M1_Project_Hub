@@ -5,8 +5,9 @@ import {tidpSnapshot} from './tidp-sync.mjs';
 import {digest} from './editor-auth.mjs';
 import {progressMailConfigured,graphMail} from './progress-requests.mjs';
 import {PROJECT} from './operations-aps.mjs';
+import {reviewDetails,workflowChoice} from './review-routing.mjs';
 const KEY='review-pilot-v1',json=(v,status=200)=>Response.json(v,{status,headers:{'Cache-Control':'no-store'}});
-const clean=(s,max)=>{if(typeof s!=='string'||s.length>max||/[\0-\x08]/.test(s))throw Error('Check the review name and notes.');return s.trim()};
+const canonical=value=>JSON.stringify(value,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 const api=(env,write=false)=>new ReviewAPS(env,write);
 function visible(j){
  if(!j)return null;
@@ -24,10 +25,12 @@ async function verifyOpen(env,files){
  checkOverlap(files,data.current.reviews);
  return data.current.reportAt;
 }
-export async function prepare(env,a,p,preview=null){
+export async function prepare(env,a,p,preview=null,actor=null){
  const folder=p.link?sourceFolder(p.link):null;
- const workflow=await a.workflow(p.workflow);
- const rfi=isRfiWorkflow(workflow);
+ const active=await a.workflows();
+ const rfi=p.rfi===true;
+ if(rfi&&!active.some(isRfiWorkflow))throw Error('There is no active RFI workflow in M1.');
+ const sourceInfo=folder?await (preview?preview.reader:a).sourceInfo(folder):{};
  const files=folder?await (preview?preview.reader:a).inputs(folder,rfi):p.files?.map(({name,size})=>{
   if(typeof name!=='string'||!Number.isSafeInteger(size)||size<=0||size>MAX_FILE)throw Error('Use files up to 512 MB each.');
   return {name,size};
@@ -37,21 +40,28 @@ export async function prepare(env,a,p,preview=null){
  if(!rfi&&!snapshot?.entries?.length)throw Error('Refresh the MIDP before submitting.');
  const checks=rfi?[]:fileChecks(snapshot.entries,files);
  if(checks.some(c=>c.issue))return {blocked:true,checks,reason:'Resolve the flagged files before submitting.'};
- let plan,checkedAt;
+ let plan,checkedAt,generatedName;
  try{
-  plan=rfi?rfiPlan(files,p):packagePlan(snapshot.entries,files,p.revision,p.types);
+  const revision=p.revision||sourceInfo.revision;
+  plan=rfi?rfiPlan(files,{...p,revision}):packagePlan(snapshot.entries,files,revision,p.types);
+  const {name,description:notes,discipline}=reviewDetails(plan,p,sourceInfo);
+  generatedName=name;
+  const choice=workflowChoice(active,plan,p,discipline);
+  if(!choice.id)return {blocked:true,checks,name,options:choice.options,reason:choice.options.length?'Choose the approval workflow for this package and check again.':'No suitable active approval workflow is available for this company.'};
+  const workflow=await a.workflow(choice.id);
+  if(isRfiWorkflow(workflow)!==rfi||!active.some(w=>w.id===choice.id&&w.name===workflow.name))throw Error('ACC workflow changed. Check again.');
   if(preview){
    try{checkedAt=rfi?null:await verifyOpen(env,files);}catch(e){plan.issues.push(e.message)}
    const types=[...new Set(files.map(f=>f.type).filter(Boolean))];
    if(workflow.copyFilesOptions.enabled&&types.length>1)plan.issues.push('For mixed file types, choose a workflow with automatic copying off.');
    return {
-    name:clean(p.name||'',255)||plan.suggested,checks,checkedAt,plan,
+    name,checks,checkedAt,plan,
     workflow:{name:workflow.name,steps:workflow.steps.map(s=>({name:s.name})),copyFilesOptions:{enabled:workflow.copyFilesOptions.enabled}},
     files:files.map(f=>({name:f.name,size:f.size,type:f.type,sourceVersion:f.sourceVersion?.split('version=').pop()})),
     routes:plan.paths.map(actual=>({actual,types:Object.fromEntries(types.map(name=>[name,{name}]))}))
    };
   }
-  checkedAt=rfi?null:await verifyOpen(env,files);
+  try{checkedAt=rfi?null:await verifyOpen(env,files)}catch(e){plan.issues.push(e.message)}
  const routes=[];
  for(const path of plan.paths)routes.push(await a.route(path,plan.aliases));
  const [source,target]=routes;
@@ -71,17 +81,16 @@ export async function prepare(env,a,p,preview=null){
    }
   }
  }
- const name=clean(p.name||'',255)||plan.suggested,notes=clean(p.notes||'',4096);
- const candidates=await a.managers();
- const recipients=candidates.map(({key,options},i)=>{
-  const match=options.find(o=>o.email===p.recipients?.[i])||(options.length===1?options[0]:null);
+ const candidates=await (actor?api(env):a).managers();
+ const recipients=candidates.map(({key,options})=>{
+  const match=options.length===1?options[0]:null;
   if(!match)plan.issues.push('Confirm an active M1 member for '+key+'.');
   return match?.email||'';
  });
  if(new Set(recipients).size!==2)plan.issues.push('Select two separate document controllers.');
- const summary={name,notes,files,folder,workflow,plan,routes,recipients};
- return {...summary,checks,checkedAt,signature:await digest(JSON.stringify(summary))};
- }catch(e){return {blocked:true,checks,reason:e.message};}
+ const summary={name,notes,files,folder,workflow,plan,routes,recipients,actor:actor?.id||null};
+ return {...summary,checks,checkedAt,signature:await digest(canonical(summary))};
+ }catch(e){return {blocked:true,checks,name:generatedName,reason:e.message};}
 }
 function actionLock(store,j){
  if(!store.claim(KEY,j.state,'busy'))throw Error('This package is already processing.');
@@ -116,7 +125,7 @@ async function advance(a,j,p,request,env){
    if(plan.issues.length||plan.key!==j.plan.key||JSON.stringify(plan.documents)!==JSON.stringify(j.plan.documents))throw Error('The MIDP changed. Recheck the package.');
   }
   const workflow=await a.workflow(j.workflow.id);
-  if(JSON.stringify(workflow)!==JSON.stringify(j.workflow))throw Error('The workflow changed after preview.');
+  if(canonical(workflow)!==canonical(j.workflow))throw Error('The workflow changed after preview.');
   const folders=new Map();
   for(const id of new Set(j.files.flatMap(f=>[f.source,f.target])))folders.set(id,await a.contents(id));
   for(const file of j.files){
@@ -187,13 +196,23 @@ export async function pilotRoute(app,request,owner){
  if(path!=='/admin/review-pilot'&&!path.startsWith('/api/review-pilot/'))return null;
  if(!owner)return path.startsWith('/admin/')?Response.redirect(url.origin+'/admin/login?pilot=1',303):json({error:'Sign in as the M1 owner.'},403);
  if(path==='/admin/review-pilot')return new Response(app.templates.reviewPilotHtml,{headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'"}});
- const op=path.split('/').at(-1);
+ return packageRoute(env,request);
+}
+export async function packageRoute(env,request,actor=null){
+ const url=new URL(request.url);
+ const client=write=>actor?actor.client():api(env,write);
+ const op=url.pathname.split('/').at(-1);
  if(request.method!=='GET'&&(request.method!=='POST'||request.headers.get('Origin')!==url.origin))return json({error:'Request refused.'},403);
  const store=new OperationsStore(env.SQL);
  try{
+  const prior=store.get(KEY);
+  if(actor&&prior&&prior.actor!==actor.id){
+   if(op==='status')return json({connected:true,account:actor.name,reserved:true});
+   return json({error:'The live test package is already reserved by another user.'},409);
+  }
   if(request.method==='GET'){
-   if(op==='status')return json({job:visible(store.get(KEY)),mail:progressMailConfigured(env)});
-   if(op==='workflows')return json((await api(env).workflows()).filter(w=>w.status==='ACTIVE').map(w=>({id:w.id,name:w.name,rfi:isRfiWorkflow(w)})));
+   if(op==='status')return json({job:visible(prior),mail:progressMailConfigured(env),connected:!!actor,account:actor?.name});
+   if(op==='workflows')return json((await client(false).workflows()).filter(w=>w.status==='ACTIVE').map(w=>({id:w.id,name:w.name,rfi:isRfiWorkflow(w)})));
    if(op==='members')return json(await api(env).managers());
    return json({error:'Unknown operation.'},404);
   }
@@ -201,13 +220,18 @@ export async function pilotRoute(app,request,owner){
   if(op==='preview'||op==='begin'){
    if(store.get(KEY))throw Error('The one-package pilot is already reserved.');
    const p=JSON.parse(new TextDecoder().decode(await body(request)));
-   const plan=await prepare(env,api(env),p);
-   if(op==='preview')return json(plan);
+   const plan=await prepare(env,client(false),p,null,actor);
+   if(op==='preview'){
+    if(!actor||plan.blocked)return json(plan);
+    const {workflow,recipients,files,folder,actor:identity,...display}=plan;
+    return json({...display,recipients:['Kamran Shabbir','Swarnava Das'],files:files.map(({name,type,size,sourceVersion})=>({name,type,size,sourceVersion})),
+     workflow:{name:workflow.name,steps:workflow.steps.map(s=>({name:s.name})),copyFilesOptions:{enabled:workflow.copyFilesOptions.enabled,condition:workflow.copyFilesOptions.condition}}});
+   }
    if(plan.blocked||p.confirm!==true||p.signature!==plan.signature||plan.plan.issues.length||store.get(KEY))throw Error('The package changed or needs attention. Review it again.');
-   const j={...plan,id:KEY,email:env.M1_UPLOADER_EMAIL||'owner',kind:'reviewPilot',state:'busy',created:Date.now()};
+   const j={...plan,id:KEY,email:actor?.email||env.M1_UPLOADER_EMAIL||'owner',kind:'reviewPilot',state:'busy',created:Date.now()};
    store.put(j);
    try{
-    const a=api(env,true);
+    const a=client(true);
     for(const [i,side] of ['source','target'].entries()){
      const r=await a.route(j.routes[i].actual,j.plan.aliases,true);
      if(!r.id||r.actual.join('/')!==j.routes[i].actual.join('/')||j.routes[i].id&&j.routes[i].id!==r.id)throw Error('The reviewed ACC folder changed.');
@@ -224,9 +248,11 @@ export async function pilotRoute(app,request,owner){
   }
   if(['stage','part','submit'].includes(op)){
    const j=store.get(KEY);
+   if(j?.actor&&!actor)return json({error:'This package must be submitted by its Autodesk initiator.'},403);
+   if(actor&&j?.actor!==actor.id)return json({error:'Sign in as the package initiator.'},403);
    if(j?.state!=='staging'||url.searchParams.get('signature')!==j.signature)throw Error('The package is not ready or has already been sent.');
    actionLock(store,j);
-   try{await advance(api(env,true),j,op,request,env);}
+   try{await advance(client(true),j,op,request,env);}
    catch(e){j.state='attention';j.message=e.message;throw e;}
    finally{store.put(j);}
    return json({job:visible(j)});
