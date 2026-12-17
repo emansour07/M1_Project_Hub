@@ -256,10 +256,12 @@ async function status(){
  $('ready').hidden=!data.ready;
  if(data.ready){
   const r=data.ready;
-  $('readyDescription').textContent=r.count+' files · '+r.description+' · '+r.workflow+'. Check the versions before starting the review.';
+  $('readyDescription').textContent=(r.denied?'ACC declined the review. Confirm initiator access or select another workflow. ':'')+r.count+' files · '+r.description+' · '+r.workflow+'. Check all files and versions in the folder before submitting.';
   $('reuse').onclick=()=>{
    if(busy)return;
-   mode(false);$('company').value=r.company;$('description').value=r.description;
+   $('isRfi').checked=!!r.rfi;mode(false);
+   if(r.rfi){$('asset').value=r.asset;$('stage').value=r.stage}
+   $('company').value=r.company;$('description').value=r.description;
    $('link').value=r.link;$('revision').value=r.revision;
    $('ready').hidden=true;
    $('form').requestSubmit();

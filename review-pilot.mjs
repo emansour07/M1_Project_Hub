@@ -163,7 +163,9 @@ async function advance(a,j,p,request,env){
    if(plan.issues.length||plan.key!==j.plan.key||canonical(plan.documents)!==canonical(j.plan.documents)||canonical(plan.warnings)!==canonical(j.plan.warnings||[])||
       (plan.warnings.length&&j.warningAcceptance?.signature!==j.signature))throw Error('The MIDP or warnings changed. Recheck the package.');
   }
-  const workflow=await (j.actor?api(env):a).workflow(j.workflow.id);
+  const catalog=j.actor?api(env):a;
+  if(j.actor)await catalog.activeSender(j.actor,j.email);
+  const workflow=await catalog.workflow(j.workflow.id);
   if(canonical(workflow)!==canonical(j.workflow))throw Error('The workflow changed after preview.');
   const folders=new Map();
   for(const id of new Set(j.files.flatMap(f=>[f.source,f.target])))folders.set(id,await a.contents(id));
@@ -266,15 +268,23 @@ function verifiedCopy(j){
  return j?.state==='attention'&&!j.reviewId&&j.transferCheck?.phase==='verified'&&
   j.transferCheck.verified===j.files.length&&j.files.length>0&&j.files.every(f=>f.source&&f.source===j.files[0].source);
 }
+// A definite refusal of the review POST is safe to re-preview. Never
+// retry an uncertain response, a partial transfer or a successful review.
+function deniedReview(j){
+ return j?.state==='attention'&&j.failure==='reviewDenied'&&!j.reviewId&&j.actor&&j.source&&
+  j.files.length>0&&j.files.every(f=>f.source&&f.version&&!f.storage);
+}
 function unstarted(j){
- if(verifiedCopy(j))return true;
+ if(verifiedCopy(j)||deniedReview(j))return true;
  return j?.state==='attention'&&!j.reviewId&&!j.transferCheck&&!j.files.some(f=>f.version||f.storage)&&
   (j.failure==='folders'||j.failure==='stageDenied'||(!j.source&&!j.target&&j.message?.includes('(403)')));
 }
 function readyPackage(j,actor){
- if(!actor||j?.actor!==actor.id||!verifiedCopy(j))return;
+ if(!actor||j?.actor!==actor.id||!(verifiedCopy(j)||deniedReview(j)))return;
+ const folder=j.files.every(f=>f.source===j.files[0].source)?j.files[0].source:j.source;
  return {company:j.name.split('_')[0],description:j.notes,revision:j.plan.revision,
-  link:accLink(j.files[0].source),count:j.files.length,workflow:j.workflow.name};
+  ...(j.plan.rfi?{rfi:true,asset:j.plan.asset,stage:j.plan.stage}:{}),
+  link:accLink(folder),count:j.files.length,workflow:j.workflow.name,denied:!!deniedReview(j)};
 }
 function reservedJob(store){
  const job=store.get(KEY);
@@ -362,6 +372,7 @@ export async function packageRoute(env,request,actor=null){
     j.state='attention';
     const forbidden=e.status===403||e.message.includes('(403)');
     if(forbidden&&op==='stage')j.failure='stageDenied';
+    if(op==='submit'&&e.status===403&&e.operation==='starting the ACC review'&&!j.reviewId)j.failure='reviewDenied';
     const reason=op==='submit'?'Check workflow initiator access for '+j.workflow.name+' and the M1 app’s review permissions.':
      'Check the M1 app’s access or choose the 4.1 folder link if the files are already there.';
     j.message=forbidden?'ACC denied access (403) while '+(e.operation||({submit:'starting the review',stage:'preparing linked files',part:'uploading files'})[op])+'. '+reason+(e.reference?' Autodesk reference '+e.reference+'.':''):e.message;

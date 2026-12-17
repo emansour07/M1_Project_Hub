@@ -58,6 +58,15 @@ test('only the sender sees the verified recovery folder and an incomplete copy s
  assert.equal((await status('another')).reserved,true);
  assert.equal((await status('sender')).ready,undefined);
 });
+test('only a verified M1 project admin inherits management rights without a discipline assignment',async()=>{
+ const service=new ReviewAPS({});
+ service.call=async()=>[];
+ for(const member of [{accessLevels:{accountAdmin:true}},{accessLevels:{projectAdmin:'false'}},{roles:[{name:'Project Admin'}]}])
+  assert.equal((await service.folderActions('folder',member)).size,0);
+ assert.deepEqual(await service.folderActions('folder',{accessLevels:{projectAdmin:true}}),new Set(['VIEW','DOWNLOAD','PUBLISH']));
+ service.call=async()=>{throw Error('ACC access denied')};
+ await assert.rejects(service.folderActions('folder',{accessLevels:{projectAdmin:true}}),/access denied/);
+});
 test('file transfers require verified sender rights from the member, role or company and the exact 4.1 folder',async()=>{
  const a=new ReviewAPS({});
  a.activeSender=async()=>({id:'member',autodeskId:'u',companyId:'company',roles:[{id:'role'}]});
@@ -84,7 +93,7 @@ test('file transfers require verified sender rights from the member, role or com
  a.activeSender=async()=>{throw Error('Inactive')};
  await assert.rejects(verifyTransfers(a,j,[f]),/Inactive/);
 });
-for(const mode of ['copy','in place','local upload'])test('live pilot binds confirmation and submits once · '+mode,async t=>{
+for(const mode of ['copy','in place','local upload','denied','unknown'])test('live pilot binds confirmation and submits once · '+mode,async t=>{
  const inPlace=mode==='in place',local=mode==='local upload';
  let saved;
  const attempts=[];
@@ -124,7 +133,7 @@ for(const mode of ['copy','in place','local upload'])test('live pilot binds conf
  t.mock.method(ReviewAPS.prototype,'activeSender',async id=>{assert.equal(id,'u');return {id}});
  t.mock.method(ReviewAPS.prototype,'folderActions',async()=>new Set(['VIEW','DOWNLOAD','PUBLISH']));
  t.mock.method(ReviewAPS.prototype,'copy',async function(dest,version){
-  assert.ok(this.scopes.includes('data:create'));assert.equal(mode,'copy');assert.equal(version,'v1');
+  assert.ok(this.scopes.includes('data:create'));assert.ok(['copy','denied','unknown'].includes(mode));assert.equal(version,'v1');
   assert.equal(dest,'4.1_Issued_For_Review/Drawings');copied=true;return {item:'copy',version:'v2'};
  });
  t.mock.method(ReviewAPS.prototype,'storage',async function(dest){assert.ok(this.scopes.includes('data:create'));assert.equal(dest,'4.1_Issued_For_Review/Drawings');return 'storage'});
@@ -145,7 +154,12 @@ for(const mode of ['copy','in place','local upload'])test('live pilot binds conf
   typeFolder:async (dir,type,create)=>{assert.ok(!create);return dir?{id:dir+'/'+type,name:type}:null},
   contents:async id=>id==='source'||(inPlace||copied)&&id.startsWith('4.1')?[{id:'abc',name:n+'.pdf',version:copied?'v2':'v1'}]:[],
   copy:async()=>assert.fail('project member should not need the copy endpoint'),
-  createReview:async data=>{sends.push(data);return {id:'review',sequenceId:1}}
+  createReview:async data=>{
+   sends.push(data);
+   if(mode==='denied')throw Object.assign(Error('Forbidden'),{status:403,operation:'starting the ACC review'});
+   if(mode==='unknown')throw Error('Lost connection');
+   return {id:'review',sequenceId:1}
+  }
  });
  const actor={id:'u',email:'tester@example.test',client};
  const submit=(op,data,user=actor)=>packageRoute(env,new Request('https://example.test/api/review-preview/'+op,{method:'POST',headers:{Origin:'https://example.test'},body:JSON.stringify(data)}),user);
@@ -177,7 +191,17 @@ for(const mode of ['copy','in place','local upload'])test('live pilot binds conf
  assert.equal((await submit('stage'+query,{}, {...actor,id:'other'})).status,409);
  if(local)assert.equal((await submit('part'+query+'&index=0&part=1',1.5)).status,200);
  else assert.equal((await submit('stage'+query,{})).status,200);
- assert.equal((await submit('submit'+query,{})).status,200);
+ if(['denied','unknown'].includes(mode)){
+  assert.equal((await submit('submit'+query,{})).status,400);
+  const status=async id=>(await packageRoute(env,new Request('https://example.test/api/review-preview/status'),{id})).json();
+  const result=await status('u');
+  if(mode==='denied'){
+   assert.equal(result.job,null);
+   assert.equal(result.ready.denied,true);
+   assert.equal(result.ready.link,accLink('4.1_Issued_For_Review/Drawings'));
+  }else assert.equal(result.job.state,'attention');
+  assert.equal((await status('other')).ready,undefined);
+ }else assert.equal((await submit('submit'+query,{})).status,200);
  assert.equal((await submit('submit'+query,{})).status,400);
  assert.equal(sends.length,1);
  assert.deepEqual(sends[0],{name:'ARX_RIBA4_ARC_Cover',notes:'Cover',workflowId:w.id,fileVersions:[{urn:inPlace?'v1':'v2'}]});

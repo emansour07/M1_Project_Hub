@@ -50,7 +50,9 @@ export class ReviewAPS extends OperationsAPS {
   const rows=await this.call('/bim360/docs/v1/projects/'+PROJECT+'/folders/'+q(folder)+'/permissions');
   if(!Array.isArray(rows))throw Error('ACC folder permissions could not be verified.');
   const roles=new Set([...(member.roleIds||[]),...(member.roles||[]).map(r=>r.id)].filter(Boolean));
-  const actions=new Set();
+  // ACC grants project administrators Manage on all project folders. Their
+  // discipline role need not appear in the explicit folder assignments.
+  const actions=new Set(member.accessLevels?.projectAdmin===true?['VIEW','DOWNLOAD','PUBLISH']:[]);
   for(const r of rows){
    if(r.subjectStatus!=='ACTIVE')continue;
    const eligible=r.subjectType==='USER'&&(r.autodeskId?r.autodeskId===member.autodeskId:!!member.id&&r.subjectId===member.id)||
