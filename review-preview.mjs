@@ -84,7 +84,7 @@ export class TeamPreview{
   const op=path.slice('/api/review-preview/'.length);
   if(actor&&path.startsWith('/api/review-preview/')&&(
    req.method==='GET'&&['status','workflows'].includes(op)||
-   req.method==='POST'&&['preview','begin','stage','part','submit','check'].includes(op)
+   req.method==='POST'&&['preview','begin','stage','part','submit','check','link-review'].includes(op)
   ))return packageRoute(this.env,req,actor);
   if(req.method==='GET'){
    if(path==='/submit')return new Response(this.html,{headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'"}});

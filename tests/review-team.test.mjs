@@ -206,6 +206,28 @@ for(const mode of ['copy','in place','local upload','denied','unknown'])test('li
    assert.equal(result.job,null);
    assert.equal(result.ready.denied,true);
    assert.equal(result.ready.link,accLink('4.1_Issued_For_Review/Drawings'));
+   const linkReview={attempt:result.ready.attempt,number:88};
+   const record={name:preview.name,sequenceId:88,id:'native',workflowId:w.id,createdAt:new Date(Date.now()+1000).toISOString(),createdBy:{autodeskId:'u'},status:'OPEN'};
+   t.mock.method(ReviewAPS.prototype,'list',async path=>{assert.match(path,/sequenceId%5D=88/);return [{id:'partial',sequenceId:881},record]});
+   t.mock.method(ReviewAPS.prototype,'review',async id=>{assert.equal(id,'native');return record});
+   let urn='wrong';
+   t.mock.method(ReviewAPS.prototype,'versions',async()=>[{urn}]);
+   let enabled=true;
+   t.mock.method(ReviewAPS.prototype,'call',async path=>{assert.ok(path.endsWith('/reviews/native/workflow'));return {copyFilesOptions:{enabled}}});
+   assert.equal((await submit('link-review',linkReview,{...actor,id:'other'})).status,409);
+   assert.equal((await submit('link-review',{...linkReview,attempt:4})).status,409);
+   for(const [key,value] of Object.entries({name:'another',createdBy:{autodeskId:'other'},createdAt:'2020-01-01',status:'VOID',archived:true,workflowId:'elsewhere'})){
+    const original=record[key];record[key]=value;
+    assert.match((await (await submit('link-review',linkReview)).json()).error,/sender/);
+    record[key]=original;
+   }
+   assert.match((await (await submit('link-review',linkReview)).json()).error,/versions/);
+   urn='v2';
+   assert.match((await (await submit('link-review',linkReview)).json()).error,/4.2/);
+   enabled=false;
+   const linked=await (await submit('link-review',linkReview)).json();
+   assert.equal(linked.job.number,88);assert.equal(linked.job.state,'review');
+   assert.equal((await submit('link-review',linkReview)).status,409);
   }else assert.equal(result.job.state,'attention');
   assert.equal((await status('other')).ready,undefined);
  }else assert.equal((await submit('submit'+query,{})).status,200);

@@ -31,7 +31,19 @@ dialog::backdrop{background:#14232aaa}
 <h1>Submit for review</h1>
 <div id="account" hidden><div><strong id="identity">Preview local files or sign in to submit</strong><small id="accountInfo">Use your own Autodesk account for ACC folders and live reviews.</small></div><a id="connect" href="/api/review-preview/login">Sign in with Autodesk ↗</a><button hidden id="logout">Disconnect</button></div>
 <p id="notice" role="alert"></p>
-<div class="review-title" hidden id="ready"><b>Ready in 4.1</b><p id="readyDescription"></p><button type="button" id="reuse">Check existing files in 4.1</button></div>
+<div class="review-title" hidden id="ready"><b>Ready in 4.1</b>
+<p id="readyDescription"></p>
+<p><strong id="savedName"></strong> · <a id="savedFolder" rel="noopener" target="_blank">Open files in 4.1 ↗</a></p>
+<div id="native" hidden>
+<details><summary>Files to select in ACC</summary><ul id="savedFiles"></ul></details>
+<p>In 4.1 select these files, choose <strong>Submit for review</strong> and use the workflow and review name above.
+<a id="savedApproved" rel="noopener" target="_blank">Use this 4.2 destination for approved files ↗</a></p>
+<form id="linkForm"><div class="line"><label>ACC review number<input id="nativeNumber" type="number" min="1" step="1" required placeholder="After you submit in ACC"></label>
+<button type="submit" id="linkReview" class="primary">Verify &amp; link review</button></div>
+<small>Links an existing review for approval tracking. No second review will be created.</small></form>
+<p class="problem" role="alert" id="linkError"></p>
+</div>
+<button type="button" id="reuse">Check existing files in 4.1</button></div>
 <section id="job" hidden><div class="line"><h2 id="jobname"></h2><button id="check">Check ACC</button></div><div id="history"></div></section>
 <div class="grid" id="editor">
 <section><h2>01 &nbsp; Review details</h2>
@@ -256,7 +268,26 @@ async function status(){
  $('ready').hidden=!data.ready;
  if(data.ready){
   const r=data.ready;
-  $('readyDescription').textContent=(r.denied?'ACC declined the review. Confirm initiator access or select another workflow. ':'')+r.count+' files · '+r.description+' · '+r.workflow+'. Check all files and versions in the folder before submitting.';
+  $('readyDescription').textContent=(r.denied?'ACC refused to start the review. Your files are still in 4.1. ':'')+r.count+' files · '+r.workflow+'. Check all files and versions before submitting.';
+  $('savedName').textContent=r.name;
+  $('savedFolder').href=r.link;
+  $('native').hidden=!r.denied;
+  if(r.denied){
+   $('savedFiles').replaceChildren();
+   for(const file of r.files)node($('savedFiles'),'li',file);
+   $('savedApproved').hidden=!r.approved;
+   if(r.approved)$('savedApproved').href=r.approved;
+   $('linkForm').onsubmit=async e=>{
+    e.preventDefault();
+    if(busy||$('linkReview').disabled)return;
+    $('linkError').textContent='';$('linkReview').disabled=true;lock(true);
+    try{
+     const data=await req('link-review',{number:$('nativeNumber').valueAsNumber,attempt:r.attempt});
+     $('notice').textContent='';$('ready').hidden=true;historyView(data.job);
+    }catch(err){$('linkError').textContent=err.message}
+    finally{$('linkReview').disabled=false;lock(false)}
+   };
+  }
   $('reuse').onclick=()=>{
    if(busy)return;
    $('isRfi').checked=!!r.rfi;mode(false);

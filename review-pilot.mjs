@@ -274,6 +274,28 @@ function deniedReview(j){
  return j?.state==='attention'&&j.failure==='reviewDenied'&&!j.reviewId&&j.actor&&j.source&&
   j.files.length>0&&j.files.every(f=>f.source&&f.version&&!f.storage);
 }
+// Recover a review started directly in ACC after an explicit API refusal.
+// Only link a new review by this same member, for the exact staged versions.
+export async function findNativeReview(a,j,number){
+ if(!Number.isSafeInteger(number)||number<1)throw Error('Enter the ACC review number.');
+ const rows=await a.list('/reviews?filter%5BsequenceId%5D='+number);
+ const matches=rows.filter(r=>r.sequenceId===number);
+ if(matches.length!==1)throw Error('ACC could not find that review number in M1.');
+ const r=await a.review(matches[0].id);
+ if(!r.id||r.id!==matches[0].id||r.sequenceId!==number||r.archived||
+    !['OPEN','CLOSED'].includes(r.status)||r.createdBy?.autodeskId!==j.actor||
+    r.workflowId!==j.workflow.id||r.name!==j.name||!(Date.parse(r.createdAt)>=j.created))
+  throw Error('Check the review number, sender, name and workflow against this package.');
+ const versions=await a.versions(r.id);
+ const actual=new Set(versions.map(v=>v.urn));
+ if(versions.length!==j.files.length||actual.size!==j.files.length||!j.files.every(f=>actual.has(f.version)))
+  throw Error('The review must contain exactly the same 4.1 file versions as the checked package.');
+ const config=await a.call('/construction/reviews/v1/projects/'+PROJECT+'/reviews/'+encodeURIComponent(r.id)+'/workflow');
+ if(config.copyFilesOptions?.enabled!==j.workflow.copyFilesOptions.enabled||
+    (config.copyFilesOptions.enabled&&!j.files.every(f=>f.target===config.copyFilesOptions.folderUrn)))
+  throw Error('The approved folder differs from the checked 4.2 destination. Check the review in ACC.');
+ return r;
+}
 function unstarted(j){
  if(verifiedCopy(j)||deniedReview(j))return true;
  return j?.state==='attention'&&!j.reviewId&&!j.transferCheck&&!j.files.some(f=>f.version||f.storage)&&
@@ -284,7 +306,8 @@ function readyPackage(j,actor){
  const folder=j.files.every(f=>f.source===j.files[0].source)?j.files[0].source:j.source;
  return {company:j.name.split('_')[0],description:j.notes,revision:j.plan.revision,
   ...(j.plan.rfi?{rfi:true,asset:j.plan.asset,stage:j.plan.stage}:{}),
-  link:accLink(folder),count:j.files.length,workflow:j.workflow.name,denied:!!deniedReview(j)};
+  name:j.name,link:accLink(folder),count:j.files.length,workflow:j.workflow.name,denied:!!deniedReview(j),
+  ...(deniedReview(j)?{attempt:j.created,files:j.files.map(f=>f.name),approved:j.workflow.copyFilesOptions.enabled?accLink(j.files[0].target):null}:{} )};
 }
 function reservedJob(store){
  const job=store.get(KEY);
@@ -309,6 +332,22 @@ export async function packageRoute(env,request,actor=null){
    return json({error:'Unknown operation.'},404);
   }
   if(op==='check'){await pilotTick(env,true);return json({job:visible(reservedJob(store))});}
+  if(op==='link-review'&&actor){
+   const p=JSON.parse(new TextDecoder().decode(await body(request)));
+   const j=store.get(KEY);
+   if(!deniedReview(j)||j.actor!==actor.id||j.created!==p.attempt)return json({error:'Reopen your own pending package.'},409);
+   const reader=api(env);
+   await reader.activeSender(actor.id,actor.email);
+   const r=await findNativeReview(reader,j,p.number);
+   const latest=store.get(KEY);
+   if(!deniedReview(latest)||latest.actor!==actor.id||latest.created!==j.created||latest.signature!==j.signature)
+    return json({error:'The package has changed. Refresh before linking.'},409);
+   actionLock(store,latest);
+   delete latest.failure;
+   Object.assign(latest,{reviewId:r.id,number:r.sequenceId,state:'review',linkedInACC:true,message:'Linked to the review started in ACC. Awaiting the final decision.'});
+   store.put(latest);
+   return json({job:visible(latest)});
+  }
   if(op==='preview'||op==='begin'){
    if(reservedJob(store))throw Error('The one-package pilot is already reserved.');
    const p=JSON.parse(new TextDecoder().decode(await body(request)));
