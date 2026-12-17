@@ -534,7 +534,7 @@ main .table-wrap tbody tr:hover,main .register tbody tr:hover,#package-table tbo
 .dm-p,.dm-rowhead,.dc-notes,.dc-plot text{fill:var(--muted);color:var(--muted)}
 .dm-barbg{background:var(--track)}
 .dm-stack{border-radius:6px}
-#monitor-outlook{display:grid;grid-template-columns:minmax(0,1fr) minmax(360px,30%);gap:14px;margin-bottom:14px;align-items:start}
+#monitor-outlook{display:grid;grid-template-columns:minmax(0,1fr) minmax(472px,40%);gap:14px;margin-bottom:14px;align-items:start}
 #monitor-curve{margin:0;padding:15px 18px;align-self:stretch}
 .dc-head{gap:8px 12px}
 .dc-series{gap:5px 14px;font-size:12px;color:var(--muted)}
@@ -555,17 +555,37 @@ main .kpi-strip>.kpi>span{font-weight:650;color:var(--muted);text-transform:uppe
 #delivery-monitor #stage-download{background:var(--blue);color:white;border:0;font-size:12px;padding:7px 12px}
 #stage-summary{overflow-x:auto}
 #stage-summary table{width:100%;min-width:0;border-spacing:0;border-collapse:separate;font-size:13px;font-variant-numeric:tabular-nums}
-#stage-summary :is(th,td){position:static;background:transparent;border:0;border-bottom:1px solid var(--line);padding:9px 6px;text-align:right;white-space:nowrap;color:var(--ink)}
-#stage-summary th:first-child{text-align:left}
+#stage-summary :is(th,td){position:static;background:transparent;border:0;border-bottom:1px solid var(--line);padding:8px 5px;text-align:right;white-space:nowrap;color:var(--ink)}
+#stage-summary th:first-child:not(.pad-planned){text-align:left}
 #stage-summary thead th{background:#faf8f3;font-size:12px;color:var(--muted);letter-spacing:0;text-transform:none}
 #stage-summary tbody tr:hover{background:#faf7f0}
 #stage-summary tfoot :is(td,th){background:var(--gold-soft);font-weight:700;border:0}
 #stage-summary :is(thead,tfoot) th:first-child{border-radius:8px 0 0 8px}
 #stage-summary :is(thead,tfoot) :last-child{border-radius:0 8px 8px 0}
-#stage-summary td:last-child{font-weight:650}
+#stage-summary th[scope=colgroup]{text-align:center;font-weight:650;color:var(--ink)}
+#stage-summary th[scope=colgroup],#stage-summary .pad-planned{border-left:1px solid var(--line)}
+#stage-summary thead tr+tr th{padding-block:5px;font-size:11px;font-weight:700}
+#stage-summary .pad-available,.stage-key span:nth-child(2) b{color:var(--blue)}
+#stage-summary .pad-delivered,.stage-key span:nth-child(3) b{color:#8e3040}
+#stage-summary tbody td:nth-last-child(-n+3){background:#faf8f3;font-weight:650}
+.stage-key{display:flex;align-items:center;gap:5px 13px;flex-wrap:wrap;font-size:11px;color:var(--muted);margin-top:10px}
+.stage-key b{font-weight:700;color:var(--ink);margin-right:2px}
+@media(max-width:540px){
+ #stage-summary tr>th:first-child:not(.pad-planned){position:sticky;left:0;background:white;z-index:1}
+ #stage-summary tfoot tr>th:first-child{background:var(--gold-soft)}
+
+}
 #delivery-monitor #stage-summary button{font-size:12.5px;color:var(--blue);text-decoration:none;padding:0;background:transparent;font-weight:600}
 #delivery-monitor #stage-summary button:is(:hover,[aria-pressed=true]){text-decoration:underline}
 #stage-error{color:var(--red)}
+.stage-short{display:none}
+@media(max-width:540px){
+ #stage-summary .stage-full{display:none}
+ #stage-summary .stage-short{display:inline}
+ #monitor-stages #stage-summary :is(td,th){padding:8px 2px;font-size:11px}
+ #delivery-monitor #stage-summary button{font-size:11px}
+ #stage-summary :is(td,th).pad-planned{padding-left:4px}
+}
 #monitor-outlook:has(.dc-fold[aria-expanded=false]){display:block}
 #monitor-outlook:has(.dc-fold[aria-expanded=false]) #monitor-stages{display:none}
 @media(max-width:1040px){#monitor-outlook{grid-template-columns:1fr}}

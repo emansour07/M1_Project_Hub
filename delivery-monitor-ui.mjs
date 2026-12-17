@@ -4,7 +4,7 @@ let updateCurve;
 import {deliveryPalette,originatorCode,originatorDot} from './company-core.mjs';
 import {atmReviews,atmReviewWorkbook,buildMainRegister,filterMainRegister,mainRegisterTable,createMainRegisterWorkbook} from './delivery-gaps-ui.mjs';
 import {contractNameHtml} from './asset-names.mjs';
-import {stageQuantities,deliveryPackages,packageRow,COMPLETED_STATES,DELIVERY_STATES as STATES,HIERARCHY,STAGE_SHORT,deliveryStages,contractualStage,stageGroupScope,deliveryMatrixStages,buildDeliveryMonitor,filterDeliveryMonitor,deliveryCounts,deliveryRates,deliveryGroups,deliveryValue,deliveryPath,deliverySplit,progressExportPlan,statusLabel} from './delivery-monitor-core.mjs';
+import {STAGE_SCOPES,STAGE_MEASURES,stageQuantities,deliveryPackages,packageRow,COMPLETED_STATES,DELIVERY_STATES as STATES,HIERARCHY,STAGE_SHORT,deliveryStages,contractualStage,stageGroupScope,deliveryMatrixStages,buildDeliveryMonitor,filterDeliveryMonitor,deliveryCounts,deliveryRates,deliveryGroups,deliveryValue,deliveryPath,deliverySplit,progressExportPlan,statusLabel} from './delivery-monitor-core.mjs';
 import {stageLabel} from './delivery-core.mjs';
 import {exportDeliveryPpt} from './delivery-monitor-ppt.mjs';
 import {EXPORT_SECTIONS,EXPORT_SPLITS,exportDeliveryXlsx,exportStageXlsx,exportPackageXlsx} from './delivery-monitor-xlsx.mjs';
@@ -57,7 +57,9 @@ export function setupDeliveryMonitor(ctx){H=ctx;packageView=new URLSearchParams(
   <section id="monitor-curve" class="dm-card" aria-label="Planned vs actual submissions"></section>
   <section id="monitor-stages" class="dm-card">
    <div class="dm-cardhead"><h2>Deliverables by stage</h2><button id="stage-download" type="button" aria-label="Export deliverables by stage to Excel">Excel ↓</button></div>
-   <div id="stage-summary"></div><div id="stage-error" role="alert"></div>
+   <div id="stage-summary"></div>
+   <div class="stage-key" id="stage-key"><span><b>P</b> Planned · all selected</span><span><b>A</b> Available in ARX reviews</span><span><b>D</b> Delivered to SAPAC</span></div>
+   <div id="stage-error" role="alert"></div>
   </section>
  </div>
  <div class="dm-grid"><section class="dm-card"><div class="dm-cardhead"><h2 id="monitor-summary-title">Project status</h2><span>deliverable quantities</span></div><div class="dm-kpis" id="monitor-kpis"></div><div id="monitor-donut"></div><div id="monitor-legend" class="dm-legend"></div><p class="dm-cap" id="monitor-legend-cap"></p>
@@ -155,7 +157,7 @@ function onClick(e){const t=e.target,by=name=>t.closest('[data-monitor-'+name+']
  if(stagePick){set('stage',stagePick.getAttribute('aria-pressed')==='true'?[]:[stagePick.dataset.selectStage]);openPick=null;render();return;}
  if(t.id==='stage-download'){
   const rows=selected();t.disabled=true;$('stage-error').textContent='';
-  exportStageXlsx(rows,report.asOf,contextText(rows),downloadName('Deliverables_by_Stage')).catch(e=>{$('stage-error').textContent='Excel export failed. '+e.message;}).finally(()=>{t.disabled=!selected().length;});return;
+  exportStageXlsx(rows,report.asOf,contextText(rows),downloadName('Deliverables_by_Stage'),report.sources).catch(e=>{$('stage-error').textContent='Excel export failed. '+e.message;}).finally(()=>{t.disabled=!selected().length;});return;
  }
  if(t.id==='monitor-midp'){const picker=$('monitor-midp-scope');picker.disabled=sel('deliveryScope').length===1;picker.value=picker.disabled?sel('deliveryScope')[0]:'combined';$('monitor-midp-context').textContent=contextText(selected());$('monitor-midp-note').textContent='';$('monitor-midp-dialog').showModal();return;}
  if(t.id==='monitor-midp-go'){e.preventDefault();exportMidpSelection();return;}
@@ -228,11 +230,14 @@ function renderScope(rows){const {esc}=H,path=deliveryPath(filters),chip=(k,labe
  $('monitor-denom').innerHTML=report?.loaded?'<strong>'+num(rows.length)+'</strong> of '+num(report.rows.length)+' project deliverables · '+pct(rows.length,report.rows.length)+' · <span class="dm-scopetext" title="Original includes retained RIBA 2 and general deliverables. Additional covers the added stages.">'+num(rows.filter(r=>deliveryValue(r,'deliveryScope')==='original').length)+' original · '+num(rows.filter(r=>deliveryValue(r,'deliveryScope')==='additional').length)+' additional</span>':'';
  return path;}
 function renderStages(rows){
- const {stages,total}=stageQuantities(rows);
- const cells=(r)=>['original','additional','total'].map(k=>'<td>'+num(r[k])+'</td>').join('');
- $('stage-download').disabled=!total.total;
- $('stage-summary').innerHTML='<table aria-label="Deliverables by stage and scope"><thead><tr><th>Stage</th><th>Original</th><th>Additional</th><th>Total</th></tr></thead><tbody>'+
- stages.map(r=>'<tr><th scope="row"><button class="dm-link" data-select-stage="'+H.esc(r.stage)+'" aria-pressed="'+(sel('stage').length===1&&sel('stage')[0]===r.stage)+'">'+H.esc(r.label)+'</button></th>'+cells(r)+'</tr>').join('')+
+ const {stages,total}=stageQuantities(rows,report.sources);
+ const labels={planned:'Planned · all selected MIDP deliverables, including undated ones',available:'Available · in open or closed ARX reviews',delivered:'Delivered · recorded ARX to SAPAC submission'};
+ const cells=r=>STAGE_SCOPES.map(k=>STAGE_MEASURES.map(m=>'<td class="pad-'+m+'">'+(r[k][m]===null?'—':num(r[k][m]))+'</td>').join('')).join('');
+ const headings=STAGE_SCOPES.map(k=>'<th colspan="3" scope="colgroup">'+k[0].toUpperCase()+k.slice(1)+'</th>').join('');
+ const columns=STAGE_MEASURES.map(m=>'<th scope="col" class="pad-'+m+'" title="'+labels[m]+'" aria-label="'+labels[m]+'">'+m[0].toUpperCase()+'</th>').join('');
+ $('stage-download').disabled=!total.total.planned;
+ $('stage-summary').innerHTML='<table aria-label="Deliverables by stage and scope" aria-describedby="stage-key"><thead><tr><th rowspan="2" scope="col">Stage</th>'+headings+'</tr><tr>'+columns.repeat(3)+'</tr></thead><tbody>'+
+ stages.map(r=>'<tr><th scope="row"><button class="dm-link" data-select-stage="'+H.esc(r.stage)+'" aria-pressed="'+(sel('stage').length===1&&sel('stage')[0]===r.stage)+'"><span class="stage-full">'+H.esc(r.label)+'</span><span class="stage-short">'+H.esc(r.stage==='XX'?'Gen':r.stage)+'</span></button></th>'+cells(r)+'</tr>').join('')+
  '</tbody><tfoot><tr><th scope="row">Total</th>'+cells(total)+'</tr></tfoot></table>';
 }
 function visibleStages(){return deliveryMatrixStages(report?.rows||[]).filter(s=>!sel('stage').length||sel('stage').includes(s));}

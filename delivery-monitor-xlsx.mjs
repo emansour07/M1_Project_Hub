@@ -1,6 +1,6 @@
 // Executive Excel export of the delivery status dashboard: native, editable doughnut and bar charts that read from the cells beside them.
 // Figures are deliverable status quantities for the current selection, never engineering progress.
-import {deliveryScope,stageQuantities,DELIVERY_STATES,VENDOR_DISCIPLINES,deliveryCounts,deliveryRates,deliveryGroups,deliveryHighlights,statusLabel,deliveryStatusLabel} from './delivery-monitor-core.mjs';
+import {STAGE_SCOPES,STAGE_MEASURES,stageEvidence,deliveryScope,stageQuantities,DELIVERY_STATES,VENDOR_DISCIPLINES,deliveryCounts,deliveryRates,deliveryGroups,deliveryHighlights,statusLabel,deliveryStatusLabel} from './delivery-monitor-core.mjs';
 import {stageLabel} from './delivery-core.mjs';
 import {mainRegisterTable} from './delivery-gaps-ui.mjs';
 
@@ -39,7 +39,7 @@ function sheet(name,widths){return {name,widths,rows:[],heights:{},charts:[],pic
 function sheetXml(s,drawing){
  const rows=s.rows.map((cells,r)=>cells?'<row r="'+(r+1)+'"'+(s.heights[r]?' ht="'+s.heights[r]+'" customHeight="1"':'')+'>'+cells.map((cell,c)=>{if(!cell)return '';const [v,style]=cell,at=' r="'+letter(c)+(r+1)+'" s="'+style+'"';return v===''||v==null?'<c'+at+'/>':v?.subtotal?'<c'+at+'><f>SUBTOTAL('+(v.count?103:109)+','+v.subtotal+')</f><v>'+v.cached+'</v></c>':typeof v==='number'?'<c'+at+'><v>'+v+'</v></c>':'<c'+at+' t="inlineStr"><is><t xml:space="preserve">'+esc(v)+'</t></is></c>';}).join('')+'</row>':'').join('');
  return XML+'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView showGridLines="0" workbookViewId="0">'+(s.freeze?'<pane ySplit="'+s.freeze+'" topLeftCell="A'+(s.freeze+1)+'" activePane="bottomLeft" state="frozen"/>':'')+'</sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/>'
-  +'<cols>'+s.widths.map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join('')+'</cols><sheetData>'+rows+'</sheetData>'+(s.filter?'<autoFilter ref="'+s.filter+'"/>':'')+'<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="'+(s.fitPage?1:0)+'"/>'+(drawing?'<drawing r:id="rId1"/>':'')+'</worksheet>';
+  +'<cols>'+s.widths.map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join('')+'</cols><sheetData>'+rows+'</sheetData>'+(s.filter?'<autoFilter ref="'+s.filter+'"/>':'')+(s.merges?.length?'<mergeCells count="'+s.merges.length+'">'+s.merges.map(ref=>'<mergeCell ref="'+ref+'"/>').join('')+'</mergeCells>':'')+'<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="'+(s.fitPage?1:0)+'"/>'+(drawing?'<drawing r:id="rId1"/>':'')+'</worksheet>';
 }
 const fill=colour=>'<c:spPr><a:solidFill><a:srgbClr val="'+colour+'"/></a:solidFill><a:ln w="9525"><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></a:ln></c:spPr>';
 const font=(size,bold,colour='333333')=>'<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="'+size+'" b="'+(bold?1:0)+'"><a:solidFill><a:srgbClr val="'+colour+'"/></a:solidFill><a:latin typeface="Arial"/></a:defRPr></a:pPr><a:endParaRPr lang="en-GB"/></a:p></c:txPr>';
@@ -169,53 +169,71 @@ export function createDeliveryWorkbook({rows,report,fileName,registerRows=null,c
  return assembleSheets(sheets,fileName||'M1_Delivery_Status_'+report.asOf+'.xlsx');
 }
 
-export function createStageWorkbook(rows,date,context,fileName){
+export function createStageWorkbook(rows,date,context,fileName,sources){
  const selected=rows.filter(r=>!r.isUnmapped);
  if(!selected.length)throw Error('No matching deliverables.');
- const {stages,total}=stageQuantities(selected);
+ const {stages,total}=stageQuantities(selected,sources);
  const labels=new Map(stages.map(s=>[s.stage,s.label]));
  const groups=new Map(),list=[];
+ const qty=cell=>STAGE_MEASURES.map(k=>cell[k]??'—');
  for(const row of selected){
   const asset=row.assetLabel||row.scopeName||row.scopeId||'';
   const scope=deliveryScope(row)==='additional'?'Additional':'Original';
   const dims=[row.region||'',asset,row.discipline||'',scope];
   const id=JSON.stringify(dims);
-  if(!groups.has(id))groups.set(id,{dims,counts:new Map(),total:0});
-  const g=groups.get(id);
-  g.counts.set(row.stage,(g.counts.get(row.stage)||0)+1);g.total++;
+  if(!groups.has(id))groups.set(id,{dims,items:[]});
+  groups.get(id).items.push(row);
   list.push([...dims,labels.get(row.stage),row.name,row.description,row.category,deliveryStatusLabel(row),
-   row.plannedDate,row.sapacDate,row.maceDate,row.sourceName,row.sheet,row.row]);
+   row.plannedDate,row.sapacDate,row.maceDate,row.sourceName,row.sheet,row.row,...qty(stageEvidence(row,sources)),
+   (row.arxReviews||[]).map(w=>w.id).join(', ')]);
  }
- function tab(name,widths,headers,body,sums=[]){
-  const g=sheet(name,widths);
+ function tab(name,widths,headers,body,sums=[],bands=[]){
+  const g=sheet(name,widths),head=bands.length?3:2;
   g.set(0,0,'M1   /   '+name,S.title);g.heights[0]=30;
   g.set(1,0,[date,context].filter(Boolean).join('  ·  '),S.quiet);g.heights[1]=22;
-  headers.forEach((title,i)=>g.set(2,i,title,S.headLeft));g.heights[2]=26;
-  g.freeze=3;g.filter='A3:'+letter(headers.length-1)+(body.length+3);
-  body.forEach((values,i)=>values.forEach((v,c)=>g.set(i+3,c,v,typeof v==='number'?S.int:S.cell)));
+  if(bands.length){
+   g.merges=[];g.heights[2]=23;
+   bands.forEach((label,i)=>{
+    const start=headers.length-3*bands.length+3*i;
+    g.set(2,start,label,S.section);
+    g.merges.push(letter(start)+'3:'+letter(start+2)+'3');
+   });
+  }
+  headers.forEach((title,i)=>g.set(head,i,title,S.headLeft));g.heights[head]=26;
+  const end=body.length+head+1;
+  g.freeze=head+1;g.filter='A'+(head+1)+':'+letter(headers.length-1)+end;
+  body.forEach((values,i)=>values.forEach((v,c)=>g.set(i+head+1,c,v,typeof v==='number'?S.int:S.cell)));
   if(sums.length){
-   const end=body.length+3;
    headers.forEach((_,i)=>{
     const n=i-(headers.length-sums.length);
-    g.set(end,i,n>=0?{subtotal:letter(i)+'4:'+letter(i)+end,cached:sums[n]}:i===0?'Total':'',n>=0?S.totalInt:S.totalText);
+    const sum=typeof sums[n]==='number'?{subtotal:letter(i)+(head+2)+':'+letter(i)+end,cached:sums[n]}:'—';
+    g.set(end,i,n>=0?sum:i===0?'Total':'',n>=0?S.totalInt:S.totalText);
    });
    g.heights[end]=24;
   }
   return g;
  }
- const qty=s=>[s.original,s.additional,s.total];
- const summary=tab('Deliverables by stage',[29,20,20,18],['Stage','Original','Additional','Total'],stages.map(s=>[s.label,...qty(s)]),qty(total));
- const matrix=[...groups.values()].sort((a,b)=>a.dims.join('|').localeCompare(b.dims.join('|'),'en',{numeric:true}))
-  .map(g=>[...g.dims,...stages.map(s=>g.counts.get(s.stage)||0),g.total]);
- const dims=['Region','Asset','Discipline','Scope'];
- const breakdown=tab('Assets and disciplines',[18,65,17,16,...stages.map(()=>19),14],[...dims,...labels.values(),'Total'],matrix,[...stages.map(s=>s.total),total.total]);
- const detail=tab('Deliverables',[18,65,17,16,19,52,86,20,31,19,19,19,70,15,10],
-  [...dims,'Stage','Document number','Description','Type','Status','Planned','ARX → SAPAC','SAPAC → MACE','TIDP','Tab','Row'],list);
+ const measures=['Planned','Available','Delivered'];
+ const groupValues=r=>STAGE_SCOPES.flatMap(k=>qty(r[k]));
+ const summary=tab('Deliverables by stage',[29,...Array(9).fill(16)],['Stage',...STAGE_SCOPES.flatMap(()=>measures)],
+  stages.map(s=>[s.label,...groupValues(s)]),groupValues(total),['Original','Additional','Total']);
+ summary.set(stages.length+6,0,'Planned includes all filtered MIDP deliverables. Available counts open and closed ARX reviews. Delivered requires an ARX to SAPAC submission.',S.note);
+ summary.set(stages.length+7,0,'Each deliverable counts once per measure. A deliverable can be both available and delivered. A dash means the source is unavailable.',S.note);
+ const zero={...stageEvidence({},sources),planned:0};
+ const matrix=[...groups.values()].sort((a,b)=>a.dims.join('|').localeCompare(b.dims.join('|'),'en',{numeric:true})).map(g=>{
+  const part=stageQuantities(g.items,sources),byStage=new Map(part.stages.map(s=>[s.stage,s.total]));
+  return [...g.dims,...stages.flatMap(s=>qty(byStage.get(s.stage)||zero)),...qty(part.total.total)];
+ });
+ const dims=['Region','Asset','Discipline','Scope'],bands=[...labels.values(),'Total'];
+ const breakdown=tab('Assets and disciplines',[18,65,17,16,...Array(bands.length*3).fill(16)],
+  [...dims,...bands.flatMap(()=>measures)],matrix,[...stages.flatMap(s=>qty(s.total)),...qty(total.total)],bands);
+ const detail=tab('Deliverables',[18,65,17,16,19,52,86,20,31,19,19,19,70,15,10,16,16,16,25],
+  [...dims,'Stage','Document number','Description','Type','Status','Planned date','ARX → SAPAC','SAPAC → MACE','TIDP','Tab','Row',...measures,'ARX review IDs'],list);
  return assembleSheets([summary,breakdown,detail],fileName||'M1_Deliverables_by_Stage_'+date+'.xlsx');
 }
-export async function exportStageXlsx(rows,date,context,fileName){
+export async function exportStageXlsx(rows,date,context,fileName,sources){
  const zip=await loadZip();
- downloadWorkbook(createStageWorkbook(rows,date,context,fileName),zip);
+ downloadWorkbook(createStageWorkbook(rows,date,context,fileName,sources),zip);
 }
 export function createPackageWorkbook({packages,totals,headers},date,context,fileName){
  if(!packages.length)throw Error('No matching packages.');

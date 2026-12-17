@@ -99,15 +99,29 @@ export function deliveryScope(r){
  if(r.isUnmapped)return '';
  return r.deliveryScope||(additionalStage(r.scopeId,r.stage||deliverableStage(r))?'additional':'original');
 }
-export function stageQuantities(rows){
- const counts=new Map(),total={original:0,additional:0,total:0};
+// P, A and D are independent counts. Repeated files or reviews never multiply a TIDP row.
+export const STAGE_SCOPES=['original','additional','total'];
+export const STAGE_MEASURES=['planned','available','delivered'];
+export function stageEvidence(row,sources){
+ const available=!sources||sources.arxReviews;
+ const delivered=!sources||sources.logs?.some(log=>log.stage==='arxSapac');
+ return {planned:1,available:available?Number(!!row.arxReviews?.length):null,
+  delivered:delivered?Number(!!row.sapacDate):null};
+}
+export function stageQuantities(rows,sources){
+ const zero={...stageEvidence({},sources),planned:0};
+ const empty=()=>Object.fromEntries(STAGE_SCOPES.map(key=>[key,{...zero}]));
+ const counts=new Map(),total=empty();
  for(const row of rows){
   const scope=deliveryScope(row);
   if(!scope)continue;
   const stage=row.stage||deliverableStage(row);
-  if(!counts.has(stage))counts.set(stage,{stage,label:packageStage[stage]||STAGE_SHORT[stage]||stage,original:0,additional:0,total:0});
-  const group=counts.get(stage);
-  group[scope]++;group.total++;total[scope]++;total.total++;
+  if(!counts.has(stage))counts.set(stage,{stage,label:packageStage[stage]||STAGE_SHORT[stage]||stage,...empty()});
+  const group=counts.get(stage),evidence=stageEvidence(row,sources);
+  for(const field of STAGE_MEASURES)for(const cell of [group[scope],group.total,total[scope],total.total]){
+   if(evidence[field]===null)cell[field]=null;
+   else cell[field]+=evidence[field];
+  }
  }
  return {stages:deliveryStages([...counts.values()]).map(stage=>counts.get(stage)),total};
 }
@@ -225,7 +239,7 @@ export function buildDeliveryMonitor({midp,tracker,scope,arxSnapshot}={},asOf=to
   const codeNote=moved?(chilled?'Chilled water':e.name.split('-')[5])+' counted as '+discipline+'; listed on the '+e.discipline+' tab of the TIDP':check.note;
   return {...e,arxReviews:arxIndex.has(e.id)?[...arxIndex.get(e.id).values()]:[],...(moved?{discipline,listedTab:e.discipline}:{}),codeCheck:check.result,codeNote,actualOriginator:e.actualOriginator||'Not assigned',category:deliverableCategory(e),stage:deliverableStage(e),contractual:contractualStage(e.scopeId,deliverableStage(e)),region,assetLabel:deliveryAssetCodes(e.scopeId,asset)+' · '+(e.scopeName||asset?.name||''),...deliveryState(e,byId.get(e.id)||[],tracker?.columns||[],asOf)};
  });
- return {rows,asOf,loaded:!!midp?.source,trackerLoaded:!!tracker?.source,ambiguousTracker,sources:{midp:midp?.source?.checkedAt||null,tracker:tracker?.source?.checkedAt||null,logs:midp?.submissionLogs||[],sync:midp?.submissionSync||null}};
+ return {rows,asOf,loaded:!!midp?.source,trackerLoaded:!!tracker?.source,ambiguousTracker,sources:{arxReviews:arxSnapshot?.source==='forma'&&Array.isArray(arxSnapshot.reviews),midp:midp?.source?.checkedAt||null,tracker:tracker?.source?.checkedAt||null,logs:midp?.submissionLogs||[],sync:midp?.submissionSync||null}};
 }
 // One place for the value a deliverable is grouped and filtered by, including the fallbacks shown to users.
 export const deliveryValue=(r,k)=>k==='deliveryScope'?deliveryScope(r):k==='packageParcel'?packageParcel(r):k==='asset'?r.scopeId||'Asset not assigned':k==='discipline'?r.discipline||'Unclassified':k==='responsibility'?r.scopeResponsibility||'ARX':k==='actualOriginator'?r.actualOriginator||'Not assigned':r[k];
