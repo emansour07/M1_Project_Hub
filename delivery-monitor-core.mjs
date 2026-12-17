@@ -39,7 +39,10 @@ export function deliveryPackages(rows,combine=false){
   const area=r.region+(code?' · '+code:''),id=JSON.stringify([area,r.stage,combine?'':r.scopeId,r.discipline]);
   if(!groups.has(id))groups.set(id,{area,code,region:r.region,stage:r.stage,discipline:r.discipline,assets:new Map(),counts:[0,0,0,0,0]});
   const g=groups.get(id),type=({Drawings:0,Models:1,Reports:2})[r.category]??3;
-  g.assets.set(r.scopeId,r.assetLabel?.split(' · ')[0]||deliveryAssetCodes(r.scopeId)||r.scopeId);
+  const label=r.assetLabel?.split(' · ')[0]||deliveryAssetCodes(r.scopeId)||r.scopeId;
+  // SW1 and SWO have no contractual code and belong to separate SWRO packages.
+  const swro=r.scopeId==='Mainland-SWR'||r.scopeId==='Mainland-SIO';
+  g.assets.set(r.scopeId,swro&&r.scopeName?packageAssetCode(r.scopeId)+' · '+r.scopeName:label);
   g.counts[type]++;g.counts[4]++;totals[type]++;totals[4]++;
  }
  const compare=comparePackageText;

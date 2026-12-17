@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {deliveryPackages,filterDeliveryMonitor,COMPLETED_STATES} from '../delivery-monitor-core.mjs';
+import {buildDeliveryMonitor,deliveryPackages,filterDeliveryMonitor,COMPLETED_STATES} from '../delivery-monitor-core.mjs';
 import {createPackageWorkbook} from '../delivery-monitor-xlsx.mjs';
 
 function row(scopeId,category,state,extra={}){
@@ -12,6 +12,25 @@ const rows=[
  row('Island-A36','Models','approved',{arxReviews:[]}),row('Island-A33','Reports','returned'),
  row('Island-A33','Specifications','outstanding'),row('Island-A33','Models','progress',{stage:'42',projectStage:'42'}),
  row('Island-A33','Drawings','submitted',{isUnmapped:true})];
+test('SWRO plant and intake packages identify the asset and retain their TIDP discipline',()=>{
+ const src=[row('Mainland-SWR','Other','progress',{scopeName:'SWRO Plant',discipline:'ARCH'}),
+  row('Mainland-SIO','Reports','progress',{scopeName:'Seawater Intakes and Outfalls (SWRO)',discipline:'WUT'})];
+ const {packages}=deliveryPackages(src);
+ assert.deepEqual(packages.map(p=>p.cells.slice(4,6)),[['SW1 · SWRO Plant','Architecture (ARCH)'],['SWO · Seawater Intakes and Outfalls (SWRO)','Wet utilities (WUT)']]);
+});
+test('review 97 matches both formats of the verified SWO drawing index once without submission credit',()=>{
+ const index={id:'index',scopeId:'Mainland-SIO',name:'M1-121-SAP-SWO-22-LD000-DWG-XX-700351',discipline:'MAR',sheet:'MAR',
+  description:'INTAKE & OUTFALL PIPELINES CONCEPT DESIGN - DRAWING INDEX'};
+ const files=['pdf','dwg'].map(ext=>({name:'M1-FXX-SAP-SWO-22-MR756-DWG-XX-700351-R00.'+ext}));
+ const match=entries=>filterDeliveryMonitor(buildDeliveryMonitor({midp:{entries},arxSnapshot:{source:'forma',reviews:[{id:'97',files}]}}).rows,{inArxReviews:['yes']});
+ const result=match([index]);
+ assert.equal(result.length,1);
+ assert.equal(result[0].arxReviews[0].files.length,2);
+ assert.ok(!COMPLETED_STATES.includes(result[0].state));
+ assert.equal(match([{...index,description:'Different drawing'}]).length,0);
+ assert.equal(match([index,{...index,id:'other'}]).length,0);
+ assert.equal(match([index,{...index,id:'direct',name:files[0].name.split('-R00')[0]}])[0].id,'direct');
+});
 test('packages count MIDP entries once regardless of formats, repeated numbers or multiple reviews',()=>{
  const all=deliveryPackages(rows);
  assert.equal(all.packages.length,3);

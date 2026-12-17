@@ -95,7 +95,16 @@ function verifiedTarget(resolve,rule){
 }
 // Only previously verified drawing identities independent of saved log mappings.
 export function resolveReviewFile(resolve,name){
- const rule=renumberings.get(documentKey(name));
+ const key=documentKey(name);
+ // ATM EDR (10 Dec), SWO drawing index. Only for the old review filename.
+ if(key==='M1-FXX-SAP-SWO-22-MR756-DWG-XX-700351'){
+  const direct=resolve(name);
+  if(direct.length)return direct;
+  const index=verifiedTarget(resolve,{target:'M1-121-SAP-SWO-22-LD000-DWG-XX-700351',
+   scopeId:'Mainland-SIO',stage:'22',description:'INTAKE & OUTFALL PIPELINES CONCEPT DESIGN - DRAWING INDEX'});
+  return index?.sheet==='MAR'?[index]:[];
+ }
+ const rule=renumberings.get(key);
  const verified=rule?.allowWithoutSavedMatch&&verifiedTarget(resolve,rule);
  return verified?[verified]:resolve(name);
 }
