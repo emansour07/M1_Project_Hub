@@ -22,11 +22,24 @@ const packageAssetCode=id=>assetCodes(id).latest||id;
 // The combined General TIDP has a number of source tabs. Keep its original
 // parcel, stage, document and review evidence, but do not package by tab.
 export const generalTidp=r=>/^Project-(?:ATM-)?GEN$/.test(r.scopeId)||/_TIDP_GEN(?:\.|$)/i.test(r.sourceName||'');
+// SWRO packages use the document's discipline field. Shared sheet types
+// (CS000, LD000) and models with no discipline (BMXXX) keep the source tab.
+const swroCodes={GEXXX:'GEN',GB001:'GEN',BM010:'ARCH',BM012:'STR',BM018:'MECH',
+ BM019:'ELE',BM020:'PLU',BM022:'ELE',BM023:'ELV',BM024:'FLS',CV605:'EWK',CV606:'EWK',SW721:'SWD'};
+function swroDiscipline(r){
+ if(!['Mainland-SWR','Mainland-SIO'].includes(r.scopeId)||r.isUnmapped||generalTidp(r))return r.discipline;
+ const code=String(r.name||'').split('-')[5]?.toUpperCase()||'';
+ if(Object.hasOwn(swroCodes,code))return swroCodes[code];
+ const prefix=/^([A-Z]{2})\d{3}$/.exec(code)?.[1];
+ return DISCIPLINE_CODES[prefix]?.[0]||r.discipline;
+}
 export function packageRow(r){
- return generalTidp(r)?{...r,scopeId:'General',assetLabel:'General',discipline:'General',generalTidp:true}:r;
+ if(generalTidp(r))return {...r,scopeId:'General',assetLabel:'General',discipline:'General',generalTidp:true};
+ const discipline=swroDiscipline(r);
+ return discipline===r.discipline?r:{...r,discipline};
 }
 const comparePackageText=new Intl.Collator('en',{numeric:true}).compare;
-const packageDiscipline={ARCH:'Architecture',STR:'Structural',EWK:'Earthworks',MECH:'Mechanical',ELE:'Electrical',PLU:'Plumbing',FFI:'Fire fighting',ELV:'Extra low voltage',GEO:'Geotechnical',LAN:'Landscape',LAND:'Landscape',FLS:'Fire & life safety',BMS:'Building management',CVL:'Civil',WUT:'Wet utilities',DUT:'Dry utilities',SIGN:'Signage',GEN:'General',CHW:'Chilled water',MAR:'Marine'};
+const packageDiscipline={ARCH:'Architecture',STR:'Structural',EWK:'Earthworks',MECH:'Mechanical',ELE:'Electrical',PLU:'Plumbing',FFI:'Fire fighting',ELV:'Extra low voltage',GEO:'Geotechnical',LAN:'Landscape',LAND:'Landscape',FLS:'Fire & life safety',BMS:'Building management',CVL:'Civil',WUT:'Wet utilities',DUT:'Dry utilities',SIGN:'Signage',SWD:'Signage & wayfinding',GEN:'General',CHW:'Chilled water',MAR:'Marine'};
 const packageParcel=r=>['102','121','FXX','FYY'].includes(r.actualParcel)?r.actualParcel:r.name?.split('-')[1]||'Not provided';
 const packageStage={'22':'RIBA 2 · 22','32':'RIBA 3 · 32','42':'RIBA 4 · 42','05':'RIBA 5 · 05','XX':'General · XX'};
 // The MIDP row is the unit of count. A document can have many formats and reviews.
@@ -190,8 +203,10 @@ export function buildDeliveryMonitor({midp,tracker,scope,arxSnapshot}={},asOf=to
   const id=candidates[0].id;if(!byId.has(id))byId.set(id,[]);byId.get(id).push(t);
  }
  const rows=withDisciplineRules({entries}).entries.map(e=>{const asset=assetMap.get(e.scopeId),region=asset?.zone||(/^(Island|Mainland)-/.exec(e.scopeId||'')?.[1])||({'102':'Island','121':'Mainland',General:'General'}[e.actualParcel])||(['Project-GEN','Project-ATM-GEN'].includes(e.scopeId)?'General':'Region not confirmed');
-  const check=disciplineCodeCheck(e),moved=chilledWaterElsewhere(e);
-  return {...e,arxReviews:arxIndex.has(e.id)?[...arxIndex.get(e.id).values()]:[],...(moved?{discipline:'MECH',listedTab:e.discipline}:{}),codeCheck:check.result,codeNote:moved?'Chilled water counted as MECH; listed on the '+e.discipline+' tab of the TIDP':check.note,actualOriginator:e.actualOriginator||'Not assigned',category:deliverableCategory(e),stage:deliverableStage(e),contractual:contractualStage(e.scopeId,deliverableStage(e)),region,assetLabel:deliveryAssetCodes(e.scopeId,asset)+' · '+(e.scopeName||asset?.name||''),...deliveryState(e,byId.get(e.id)||[],tracker?.columns||[],asOf)};
+  const check=disciplineCodeCheck(e),chilled=chilledWaterElsewhere(e);
+  const discipline=chilled?'MECH':swroDiscipline(e),moved=discipline!==e.discipline;
+  const codeNote=moved?(chilled?'Chilled water':e.name.split('-')[5])+' counted as '+discipline+'; listed on the '+e.discipline+' tab of the TIDP':check.note;
+  return {...e,arxReviews:arxIndex.has(e.id)?[...arxIndex.get(e.id).values()]:[],...(moved?{discipline,listedTab:e.discipline}:{}),codeCheck:check.result,codeNote,actualOriginator:e.actualOriginator||'Not assigned',category:deliverableCategory(e),stage:deliverableStage(e),contractual:contractualStage(e.scopeId,deliverableStage(e)),region,assetLabel:deliveryAssetCodes(e.scopeId,asset)+' · '+(e.scopeName||asset?.name||''),...deliveryState(e,byId.get(e.id)||[],tracker?.columns||[],asOf)};
  });
  return {rows,asOf,loaded:!!midp?.source,trackerLoaded:!!tracker?.source,ambiguousTracker,sources:{midp:midp?.source?.checkedAt||null,tracker:tracker?.source?.checkedAt||null,logs:midp?.submissionLogs||[],sync:midp?.submissionSync||null}};
 }

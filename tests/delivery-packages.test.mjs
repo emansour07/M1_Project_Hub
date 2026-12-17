@@ -12,11 +12,26 @@ const rows=[
  row('Island-A36','Models','approved',{arxReviews:[]}),row('Island-A33','Reports','returned'),
  row('Island-A33','Specifications','outstanding'),row('Island-A33','Models','progress',{stage:'42',projectStage:'42'}),
  row('Island-A33','Drawings','submitted',{isUnmapped:true})];
-test('SWRO plant and intake packages identify the asset and retain their TIDP discipline',()=>{
- const src=[row('Mainland-SWR','Other','progress',{scopeName:'SWRO Plant',discipline:'ARCH'}),
-  row('Mainland-SIO','Reports','progress',{scopeName:'Seawater Intakes and Outfalls (SWRO)',discipline:'WUT'})];
+test('SWRO plant and intake packages identify the asset and document discipline',()=>{
+ const src=[row('Mainland-SWR','Other','progress',{name:'M1-121-SAP-SW1-22-AR000-PRS-XX-700550',stage:'22',scopeName:'SWRO Plant',discipline:'ARCH'}),
+  row('Mainland-SIO','Reports','progress',{name:'M1-121-SAP-SWO-22-WU630-RPR-XX-700350',stage:'22',scopeName:'Seawater Intakes and Outfalls (SWRO)',discipline:'WUT'})];
  const {packages}=deliveryPackages(src);
  assert.deepEqual(packages.map(p=>p.cells.slice(4,6)),[['SW1 · SWRO Plant','Architecture (ARCH)'],['SWO · Seawater Intakes and Outfalls (SWRO)','Wet utilities (WUT)']]);
+});
+test('SWRO package counts and register drill-down use document codes and preserve source tabs',()=>{
+ const entries=['GEXXX','WU630','MR756','CS000','LD000','BMXXX','BM024','CV606','GB001','AR000'].map((code,i)=>({
+  scopeId:i<6?'Mainland-SIO':'Mainland-SWR',id:String(i),sheet:'WUT',discipline:'WUT',
+  name:'M1-121-SAP-'+(i<6?'SWO':'SW1')+'-42-'+code+'-DWG-XX-70000'+i
+ }));
+ entries.push({...entries[0],id:'other',scopeId:'Mainland-EW-UTL',name:'M1-121-SAP-ESU-42-GEXXX-DCR-XX-700000'});
+ const {rows}=buildDeliveryMonitor({midp:{entries}});
+ assert.deepEqual(rows.map(r=>r.discipline),['GEN','WUT','MAR','WUT','WUT','WUT','FLS','EWK','GEN','ARCH','WUT']);
+ assert.equal(rows[0].listedTab,'WUT');
+ assert.ok(entries.every(e=>e.discipline==='WUT')&&rows.every(e=>e.sheet==='WUT'));
+ const result=deliveryPackages(rows);
+ assert.equal(result.totals[4],entries.length);
+ for(const p of result.packages)assert.equal(filterDeliveryMonitor(rows,p.filters).length,p.cells[10]);
+ assert.deepEqual(deliveryPackages(entries.map((e,i)=>({...e,stage:'42',region:rows[i].region,category:rows[i].category}))),result);
 });
 test('review 97 matches both formats of the verified SWO drawing index once without submission credit',()=>{
  const index={id:'index',scopeId:'Mainland-SIO',name:'M1-121-SAP-SWO-22-LD000-DWG-XX-700351',discipline:'MAR',sheet:'MAR',
