@@ -101,28 +101,58 @@ export async function prepare(env,a,p,preview=null,actor=null){
 function actionLock(store,j){
  if(!store.claim(KEY,j.state,'busy'))throw Error('This package is already processing.');
 }
-export async function stageFile(a,j,f){
+// The service account can move only confirmed files to their verified 4.1 type folders.
+export async function verifyTransfers(service,j,files){
+ const path=j.routes?.[0]?.actual;
+ if(path?.length!==6||path[0]!=='4.0_Review'||path[1]!=='4.1_Issued_For_Review'||path[5]!==j.plan.revision)throw Error('Unverified 4.1 destination.');
+ const member=await service.activeSender(j.actor,j.email);
+ const revision=await service.route(j.routes[0].actual,j.plan.aliases,false);
+ if(!revision.id||revision.id!==j.source||revision.actual.join('/')!==j.routes[0].actual.join('/'))throw Error('The 4.1 revision folder changed. Check the package again.');
+ const permissions=new Map(),destinations=new Map();
+ async function requireAccess(id,actions,where){
+  if(!permissions.has(id))permissions.set(id,await service.folderActions(id,member));
+  const rights=permissions.get(id);
+  if(!actions.every(action=>rights.has(action)))throw Error('ACC could not verify '+(where==='4.1'?'view, download and upload access in 4.1':'read access to the source folder')+'. Ask the project administrator to check the folder permissions.');
+ }
+ for(const f of files){
+  if(!f.source||!j.routes[0].types[f.type])throw Error('Unverified 4.1 destination.');
+  if(!destinations.has(f.type))destinations.set(f.type,await service.typeFolder(revision.id,f.type,false));
+  if(destinations.get(f.type)?.id!==f.source)throw Error('The 4.1 file-type folder changed. Preview again.');
+  if(f.sourceId){
+   if(!f.sourceVersion||!f.sourceFolder)throw Error('Unverified ACC source.');
+   await requireAccess(f.sourceFolder,['VIEW'],'source');
+  }
+  await requireAccess(f.source,['VIEW','DOWNLOAD','PUBLISH'],'4.1');
+ }
+}
+export async function stageFile(a,j,f,writer=a){
  if(!f.sourceId||!f.sourceVersion||!f.sourceFolder)throw Error('The ACC source changed. Check the package.');
  const current=await a.contents(f.sourceFolder);
  if(!current.some(item=>item.id===f.sourceId&&item.version===f.sourceVersion&&item.name===f.name))throw Error('The ACC source changed. Check the package.');
  if(f.sourceFolder===f.source)return {version:f.sourceVersion,item:f.sourceId};
- return a.copy(f.source,f.sourceVersion,f.name);
+ return writer.copy(f.source,f.sourceVersion,f.name);
 }
 async function advance(a,j,p,request,env){
  const f=j.files.find(f=>!f.version);
- if(p==='stage'&&f?.sourceId)Object.assign(f,await stageFile(a,j,f));
+ if(p==='stage'&&f?.sourceId){
+  const transfer=j.actor&&f.sourceFolder!==f.source?api(env,true):null;
+  if(transfer)await verifyTransfers(transfer,j,[f]);
+  Object.assign(f,await stageFile(a,j,f,transfer||a));
+ }
  else if(p==='part'&&f&&!f.sourceId){
   const url=new URL(request.url),part=Number(url.searchParams.get('part'));
   if(Number(url.searchParams.get('index'))!==j.files.indexOf(f)||part!==(f.next||1))throw Error('This part is out of order.');
   const bytes=await body(request,CHUNK);
   if(bytes.length!==Math.min(CHUNK,f.size-(part-1)*CHUNK))throw Error('Incomplete file part.');
-  if(!f.storage)f.storage=await a.storage(f.source,f.name);
-  f.uploadKey=await a.transfer(f.storage,part,f.uploadKey,bytes);
+  const writer=j.actor?api(env,true):a;
+  if(j.actor)await verifyTransfers(writer,j,[f]);
+  if(!f.storage)f.storage=await writer.storage(f.source,f.name);
+  f.uploadKey=await writer.transfer(f.storage,part,f.uploadKey,bytes);
   f.next=part+1;
   if(part*CHUNK>=f.size){
-   await a.complete(f.storage,f.uploadKey);
-   if(await a.findFile(f.source,f.name))throw Error('File already present in 4.1. No overwrite attempted.');
-   Object.assign(f,await a.committed(await a.commit(f.source,f.name,f.storage)));
+   await writer.complete(f.storage,f.uploadKey);
+   if(await writer.findFile(f.source,f.name))throw Error('File already present in 4.1. No overwrite attempted.');
+   Object.assign(f,await writer.committed(await writer.commit(f.source,f.name,f.storage)));
    delete f.storage;delete f.uploadKey;
   }
  }else if(p==='submit'&&!f){
@@ -207,7 +237,7 @@ export async function pilotRoute(app,request,owner){
  if(path==='/admin/review-pilot')return new Response(app.templates.reviewPilotHtml,{headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'"}});
  return packageRoute(env,request);
 }
-// Only server-derived, previewed paths are eligible. File operations never use this client.
+// Only server-derived, previewed paths are eligible for folder creation.
 export async function ensureReviewFolders(service,plan,index,expected){
  const path=expected.actual;
  const side=['4.1_Issued_For_Review','4.2_Approved_Review'][index];
@@ -308,6 +338,11 @@ export async function packageRoute(env,request,actor=null){
       }
       store.put(j);
      }
+    }
+    const transfers=j.files.filter(f=>!f.inPlace);
+    if(actor&&transfers.length){
+     location=j.routes[0].actual.join(' › ');
+     await verifyTransfers(api(env),j,transfers);
     }
     j.state='staging';store.put(j);return json({job:visible(j)});
    }catch(e){

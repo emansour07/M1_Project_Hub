@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {accountClient} from '../review-preview.mjs';
-import {packageRoute} from '../review-pilot.mjs';
+import {packageRoute,verifyTransfers} from '../review-pilot.mjs';
 import {ReviewAPS,accLink} from '../review-pilot-aps.mjs';
 import {folderInfo,reviewDetails,workflowChoice} from '../review-routing.mjs';
 const active=['ARX_ARCH_REVIEW','ATM_STR_REVIEW','ATM_STR_REPORT_REVIEW','ARX_MEP_REVIEW','MARINE_REVIEW','RFI_REVIEW'].map(name=>({name,id:name,status:'ACTIVE'}));
@@ -58,7 +58,34 @@ test('only the sender sees the verified recovery folder and an incomplete copy s
  assert.equal((await status('another')).reserved,true);
  assert.equal((await status('sender')).ready,undefined);
 });
-for(const inPlace of [false,true])test('live pilot binds confirmation and submits once · '+(inPlace?'4.1 link with MIDP warning':'copy from source'),async t=>{
+test('file transfers require verified sender rights from the member, role or company and the exact 4.1 folder',async()=>{
+ const a=new ReviewAPS({});
+ a.activeSender=async()=>({id:'member',autodeskId:'u',companyId:'company',roles:[{id:'role'}]});
+ const actual=['4.0_Review','4.1_Issued_For_Review','stage','discipline','CRA','R00'];
+ a.route=async()=>({actual,id:'R00'});
+ a.typeFolder=async()=>({id:'dest'});
+ const j={source:'R00',actor:'u',plan:{aliases:[],revision:'R00'},routes:[{actual,types:{Models:{}}}]};
+ const f={source:'dest',type:'Models',sourceId:'abc',sourceFolder:'original',sourceVersion:'v1'};
+ const rights=[
+  {subjectType:'ROLE',subjectId:'role',subjectStatus:'ACTIVE',inheritActions:['VIEW']},
+  {subjectType:'USER',autodeskId:'u',subjectStatus:'ACTIVE',actions:['DOWNLOAD']},
+  {subjectType:'COMPANY',subjectId:'company',subjectStatus:'ACTIVE',inheritActions:['PUBLISH']}
+ ];
+ a.call=async path=>path.includes('/original/')?[rights[0]]:rights;
+ await verifyTransfers(a,j,[f]);
+ await assert.rejects(verifyTransfers(a,{...j,routes:[{actual:actual.map(x=>x.replace('4.1_Issued_For_Review','4.2_Approved_Review'))}]},[f]),/Unverified/);
+ await assert.rejects(verifyTransfers(a,j,[{...f,source:'elsewhere'}]),/changed/);
+ rights[2].subjectStatus='INACTIVE';
+ await assert.rejects(verifyTransfers(a,j,[f]),/upload access/);
+ rights[2].subjectStatus='ACTIVE';rights[2].subjectId='other';
+ await assert.rejects(verifyTransfers(a,j,[f]),/upload access/);
+ rights[0].subjectId='other';
+ await assert.rejects(verifyTransfers(a,j,[f]),/source folder/);
+ a.activeSender=async()=>{throw Error('Inactive')};
+ await assert.rejects(verifyTransfers(a,j,[f]),/Inactive/);
+});
+for(const mode of ['copy','in place','local upload'])test('live pilot binds confirmation and submits once · '+mode,async t=>{
+ const inPlace=mode==='in place',local=mode==='local upload';
  let saved;
  const attempts=[];
  const sql={exec(q,...a){
@@ -75,24 +102,37 @@ for(const inPlace of [false,true])test('live pilot binds confirmation and submit
  const formats=inPlace?['.pdf','.dwg']:['.pdf'];
  const env={SQL:sql,readProject:async key=>key==='midp'?{entries:[{name:n,scopeId:'Island-A33',discipline:'ARCH',formats}]}:{current:{reviews:[{status:'CLOSED'}]}}};
  const link=accLink('urn:adsk.wipemea:fs.folder:co.test');
- const p={company:'ARX',description:'Cover',link,name:'Ignore manual name',workflow:'ARX_MEP_REVIEW'};
+ const p={company:'ARX',description:'Cover',link:local?'':link,files:local?[{name:n+'.pdf',size:3}]:[],revision:'R00',name:'Ignore manual name',workflow:'ARX_MEP_REVIEW'};
  const w={...active[3],steps:[{name:'Approver'}],copyFilesOptions:{enabled:false}};
  t.mock.method(ReviewAPS.prototype,'workflows',async()=>active);
  t.mock.method(ReviewAPS.prototype,'workflow',async id=>({...w,...active.find(item=>item.id===id)}));
  const sends=[],created=[],ready=new Set();
  let copied=false;
  t.mock.method(ReviewAPS.prototype,'route',async function(parts,aliases,create,expected){
-  assert.ok(this.scopes.includes('data:create'));
-  assert.equal(create,true);
-  assert.deepEqual(expected.missing,parts.slice(4));
+  if(create){
+   assert.ok(this.scopes.includes('data:create'));
+   assert.deepEqual(expected.missing,parts.slice(4));
+  }else assert.equal(parts[1],'4.1_Issued_For_Review');
   return {id:parts[1],actual:parts};
  });
  t.mock.method(ReviewAPS.prototype,'typeFolder',async function(dir,type,create){
-  assert.equal(create,true);assert.equal(type,'Drawings');
-  ready.add(dir);created.push(dir);
+  assert.equal(type,'Drawings');
+  if(create){ready.add(dir);created.push(dir)}
   return {id:dir+'/'+type,name:type};
  });
  t.mock.method(ReviewAPS.prototype,'managers',async()=>['k','d'].map(key=>({key,options:[{email:key+'@example.test'}]})));
+ t.mock.method(ReviewAPS.prototype,'activeSender',async id=>{assert.equal(id,'u');return {id}});
+ t.mock.method(ReviewAPS.prototype,'folderActions',async()=>new Set(['VIEW','DOWNLOAD','PUBLISH']));
+ t.mock.method(ReviewAPS.prototype,'copy',async function(dest,version){
+  assert.ok(this.scopes.includes('data:create'));assert.equal(mode,'copy');assert.equal(version,'v1');
+  assert.equal(dest,'4.1_Issued_For_Review/Drawings');copied=true;return {item:'copy',version:'v2'};
+ });
+ t.mock.method(ReviewAPS.prototype,'storage',async function(dest){assert.ok(this.scopes.includes('data:create'));assert.equal(dest,'4.1_Issued_For_Review/Drawings');return 'storage'});
+ t.mock.method(ReviewAPS.prototype,'transfer',async(s,p,k,bytes)=>{assert.equal(bytes.length,3);return 'key'});
+ t.mock.method(ReviewAPS.prototype,'complete',async()=>{});
+ t.mock.method(ReviewAPS.prototype,'findFile',async()=>null);
+ t.mock.method(ReviewAPS.prototype,'commit',async()=>{copied=true;return {data:{id:'new'},included:[{type:'versions',id:'v2'}]}});
+ t.mock.method(ReviewAPS.prototype,'createReview',async()=>assert.fail('service must never start a team review'));
  const client=()=>({
   workflows:async()=>assert.fail('member cannot list workflows'),workflow:async()=>assert.fail('member cannot read workflow definitions'),
   sourceInfo:async()=>({discipline:'ARC',revision:'R00',inReview:inPlace}),
@@ -104,7 +144,7 @@ for(const inPlace of [false,true])test('live pilot binds confirmation and submit
   },
   typeFolder:async (dir,type,create)=>{assert.ok(!create);return dir?{id:dir+'/'+type,name:type}:null},
   contents:async id=>id==='source'||(inPlace||copied)&&id.startsWith('4.1')?[{id:'abc',name:n+'.pdf',version:copied?'v2':'v1'}]:[],
-  tip:async()=>({id:'v1'}),copy:async()=>{assert.equal(inPlace,false);copied=true;return {item:'copy',version:'v2'}},
+  copy:async()=>assert.fail('project member should not need the copy endpoint'),
   createReview:async data=>{sends.push(data);return {id:'review',sequenceId:1}}
  });
  const actor={id:'u',email:'tester@example.test',client};
@@ -135,7 +175,8 @@ for(const inPlace of [false,true])test('live pilot binds confirmation and submit
  if(inPlace)assert.equal(attempts[0].actor,'previous');
  const query='?signature='+preview.signature;
  assert.equal((await submit('stage'+query,{}, {...actor,id:'other'})).status,409);
- assert.equal((await submit('stage'+query,{})).status,200);
+ if(local)assert.equal((await submit('part'+query+'&index=0&part=1',1.5)).status,200);
+ else assert.equal((await submit('stage'+query,{})).status,200);
  assert.equal((await submit('submit'+query,{})).status,200);
  assert.equal((await submit('submit'+query,{})).status,400);
  assert.equal(sends.length,1);

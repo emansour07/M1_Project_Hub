@@ -173,7 +173,9 @@ function show(p){
  const previewOnly=!p.signature;
  if(!previewOnly)line(out,'Document Control',p.recipients.filter(Boolean).join(' · '));
  if(!previewOnly&&team&&p.routes.some(r=>r.missing.length||Object.values(r.types).some(d=>!d.id)))
-  node(out,'p','M1 will create the missing folders shown below after confirmation. Files and the review use your Autodesk account.','path');
+  node(out,'p','M1 will create the missing folders shown below after confirmation.','path');
+ if(!previewOnly&&team&&p.files.some(f=>!f.inPlace))
+  node(out,'p','After checking your folder access, the M1 service account will transfer files to 4.1. You will start the review under your Autodesk account.','path');
  for(const d of p.plan.documents.filter(d=>!d.type)){
   if(Array.from($('unknown').querySelectorAll('select')).some(s=>s.dataset.number===d.number))continue;
   const field=node($('unknown'),'label','Type · '+d.number);const sel=node(field,'select','');sel.dataset.number=d.number;

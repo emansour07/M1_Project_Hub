@@ -15,7 +15,7 @@ export function isTeamPreview(url){
  return url.pathname==='/submit'||url.pathname.startsWith('/api/review-preview/')||
   (url.pathname==='/api/forma/callback'&&url.searchParams.get('state')?.startsWith('preview_'));
 }
-// Only the signed-in user's token may stage or submit a team package.
+// Folder browsing, version checks and review creation always use the signed-in user.
 export function accountClient(session){
  if(!session?.id||!session.token||session.expires<=Date.now())throw Error('Sign in again with Autodesk.');
  const client=new ReviewAPS({});

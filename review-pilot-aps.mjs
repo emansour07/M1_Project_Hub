@@ -39,6 +39,27 @@ export class ReviewAPS extends OperationsAPS {
   if(w.id!==id||w.status!=='ACTIVE'||!w.steps?.some(s=>s.type==='APPROVER')||typeof w.copyFilesOptions?.enabled!=='boolean')throw Error('ACC must confirm an active workflow, final approver and copy settings.');
   return w;
  }
+ async activeSender(actor,email){
+  const members=await new OperationsAPS(this.env,['account:read'],this.transport).members();
+  const member=members.find(m=>m.status?.toLowerCase()==='active'&&
+    (m.autodeskId?m.autodeskId===actor:email&&m.email?.trim().toLowerCase()===email));
+  if(!member)throw Error('Sign in with an active M1 project account.');
+  return {...member,autodeskId:actor};
+ }
+ async folderActions(folder,member){
+  const rows=await this.call('/bim360/docs/v1/projects/'+PROJECT+'/folders/'+q(folder)+'/permissions');
+  if(!Array.isArray(rows))throw Error('ACC folder permissions could not be verified.');
+  const roles=new Set([...(member.roleIds||[]),...(member.roles||[]).map(r=>r.id)].filter(Boolean));
+  const actions=new Set();
+  for(const r of rows){
+   if(r.subjectStatus!=='ACTIVE')continue;
+   const eligible=r.subjectType==='USER'&&(r.autodeskId?r.autodeskId===member.autodeskId:!!member.id&&r.subjectId===member.id)||
+    r.subjectType==='ROLE'&&roles.has(r.subjectId)||
+    r.subjectType==='COMPANY'&&!!member.companyId&&member.companyId===r.subjectId;
+   if(eligible)for(const action of [...r.actions||[],...r.inheritActions||[]])actions.add(action);
+  }
+  return actions;
+ }
  async managers(){
   const members=(await new OperationsAPS(this.env,['account:read'],this.transport).members()).filter(u=>/@arx\.ing$/i.test(u.email));
   return ['Kamran Shabbir','Swarnava Das'].map(key=>{
