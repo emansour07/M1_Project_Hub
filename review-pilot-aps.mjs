@@ -7,6 +7,20 @@ const tip=r=>r.relationships?.tip?.data?.id;
 export const accLink=folder=>'https://acc.autodesk.eu/docs/files/projects/'+PROJECT+'?folderUrn='+q(folder);
 export class ReviewAPS extends OperationsAPS {
  constructor(env,write=false,transport){super(env,write?['data:read','data:write','data:create']:['data:read'],transport);}
+ async call(path,method='GET',body){
+  try{return await super.call(path,method,body)}
+  catch(e){
+   if(e.status===403){
+    e.operation=path.includes('/items?copyFrom=')?'copying a linked file in ACC':
+     path.includes('/signeds3upload')?'authorizing the file transfer':
+     path.endsWith('/storage')?'preparing the upload in 4.1':
+     path.includes('/folders/')?'reading folder contents':
+     path.endsWith('/items')?'saving the uploaded file':
+     path.endsWith('/reviews')&&method==='POST'?'starting the ACC review':undefined;
+   }
+   throw e;
+  }
+ }
  async list(path,limit=50){
   const out=[];
   for(let i=0;i<15;i++){

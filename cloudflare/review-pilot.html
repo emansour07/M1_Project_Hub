@@ -31,6 +31,7 @@ dialog::backdrop{background:#14232aaa}
 <h1>Submit for review</h1>
 <div id="account" hidden><div><strong id="identity">Preview local files or sign in to submit</strong><small id="accountInfo">Use your own Autodesk account for ACC folders and live reviews.</small></div><a id="connect" href="/api/review-preview/login">Sign in with Autodesk ↗</a><button hidden id="logout">Disconnect</button></div>
 <p id="notice" role="alert"></p>
+<div class="review-title" hidden id="ready"><b>Ready in 4.1</b><p id="readyDescription"></p><button type="button" id="reuse">Check existing files in 4.1</button></div>
 <section id="job" hidden><div class="line"><h2 id="jobname"></h2><button id="check">Check ACC</button></div><div id="history"></div></section>
 <div class="grid" id="editor">
 <section><h2>01 &nbsp; Review details</h2>
@@ -127,7 +128,7 @@ function resetInput(){
  if(local&&$('files').files.length&&$('company').value&&$('description').value.trim()&&!busy&&!$('isRfi').checked)$('form').requestSubmit();
 }
 $('files').onchange=resetInput;$('link').onchange=resetInput;
-function lock(v){busy=v;for(const el of $('form').elements)el.disabled=v;$('link').disabled=v||local;syncAccount()}
+function lock(v){busy=v;$('reuse').disabled=v;for(const el of $('form').elements)el.disabled=v;$('link').disabled=v||local;syncAccount()}
 function warningItems(list,warnings){
  list.replaceChildren();
  for(const w of warnings){
@@ -250,6 +251,18 @@ async function status(){
  const data=await req('status');
  connected=!!data.connected;accountName=data.account||'';reserved=!!data.reserved;
  syncAccount();historyView(data.job);
+ $('ready').hidden=!data.ready;
+ if(data.ready){
+  const r=data.ready;
+  $('readyDescription').textContent=r.count+' files · '+r.description+' · '+r.workflow+'. Check the versions before starting the review.';
+  $('reuse').onclick=()=>{
+   if(busy)return;
+   mode(false);$('company').value=r.company;$('description').value=r.description;
+   $('link').value=r.link;$('revision').value=r.revision;
+   $('ready').hidden=true;
+   $('form').requestSubmit();
+  };
+ }
  $('mail').textContent=team&&!connected?'Checking local files sends names and sizes only.':data.mail?'Notifications follow verified approval.':'Automatic email is off. Document Control can be notified manually after approval.';
  if(reserved)warn(Error('Another team member has reserved the live pilot package.'));
  return data.job;

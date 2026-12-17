@@ -38,6 +38,26 @@ test('delegated APS client has no app token fallback, even on expiry',async()=>{
  s.expires=0;
  await assert.rejects(client.createReview({}),/expired/);
 });
+test('403 diagnostics distinguish ACC file copy from review creation and keep internal errors private',async()=>{
+ const client=accountClient({id:'sender',token:'delegated',expires:Date.now()+10000});
+ client.transport=async()=>new Response('internal response',{status:403,headers:{'x-request-id':'sample-1234'}});
+ for(const [path,action] of [['/items?copyFrom=test','copying a linked file in ACC'],['/reviews','starting the ACC review']]){
+  await assert.rejects(client.call(path,'POST',{}),e=>e.status===403&&e.operation===action&&e.reference==='sample-1234'&&!e.message.includes('internal'));
+ }
+});
+test('only the sender sees the verified recovery folder and an incomplete copy stays reserved',async()=>{
+ const folder='urn:adsk.wipemea:fs.folder:co.recovered';
+ const job={state:'attention',actor:'sender',files:[{source:folder}],name:'ARX_RIBA4_ARC_Cover',notes:'Cover',plan:{revision:'R00'},workflow:{name:'ARX_ARCH_REVIEW'},transferCheck:{phase:'verified',verified:1}};
+ const env={SQL:{exec:()=>({toArray:()=>[{state:job.state,body:JSON.stringify(job)}]})}};
+ const status=async id=>(await packageRoute(env,new Request('https://example.test/api/review-preview/status'),{id})).json();
+ const result=await status('sender');
+ assert.equal(result.job,null);
+ assert.equal(result.ready.link,accLink(folder));
+ assert.equal((await status('another')).ready,undefined);
+ job.transferCheck.phase='copying';
+ assert.equal((await status('another')).reserved,true);
+ assert.equal((await status('sender')).ready,undefined);
+});
 for(const inPlace of [false,true])test('live pilot binds confirmation and submits once · '+(inPlace?'4.1 link with MIDP warning':'copy from source'),async t=>{
  let saved;
  const attempts=[];
@@ -83,7 +103,7 @@ for(const inPlace of [false,true])test('live pilot binds confirmation and submit
    return {actual:parts,id:exists?parts[1]:null,missing:exists?[]:parts.slice(4)};
   },
   typeFolder:async (dir,type,create)=>{assert.ok(!create);return dir?{id:dir+'/'+type,name:type}:null},
-  contents:async id=>(inPlace||copied)&&id.startsWith('4.1')?[{id:'abc',name:n+'.pdf',version:inPlace?'v1':'v2'}]:[],
+  contents:async id=>id==='source'||(inPlace||copied)&&id.startsWith('4.1')?[{id:'abc',name:n+'.pdf',version:copied?'v2':'v1'}]:[],
   tip:async()=>({id:'v1'}),copy:async()=>{assert.equal(inPlace,false);copied=true;return {item:'copy',version:'v2'}},
   createReview:async data=>{sends.push(data);return {id:'review',sequenceId:1}}
  });

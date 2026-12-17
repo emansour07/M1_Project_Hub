@@ -102,7 +102,9 @@ function actionLock(store,j){
  if(!store.claim(KEY,j.state,'busy'))throw Error('This package is already processing.');
 }
 export async function stageFile(a,j,f){
- if(!f.sourceId||!f.sourceVersion||(await a.tip(f.sourceId)).id!==f.sourceVersion)throw Error('The ACC source changed. Check the package.');
+ if(!f.sourceId||!f.sourceVersion||!f.sourceFolder)throw Error('The ACC source changed. Check the package.');
+ const current=await a.contents(f.sourceFolder);
+ if(!current.some(item=>item.id===f.sourceId&&item.version===f.sourceVersion&&item.name===f.name))throw Error('The ACC source changed. Check the package.');
  if(f.sourceFolder===f.source)return {version:f.sourceVersion,item:f.sourceId};
  return a.copy(f.source,f.sourceVersion,f.name);
 }
@@ -229,10 +231,20 @@ export async function ensureReviewFolders(service,plan,index,expected){
  }
  return result;
 }
-// Only release a failed attempt when it stopped before staging any file.
+// Release a failed slot only if there is no pending upload or potentially live review.
+function verifiedCopy(j){
+ return j?.state==='attention'&&!j.reviewId&&j.transferCheck?.phase==='verified'&&
+  j.transferCheck.verified===j.files.length&&j.files.length>0&&j.files.every(f=>f.source&&f.source===j.files[0].source);
+}
 function unstarted(j){
- return j?.state==='attention'&&!j.reviewId&&!j.files.some(f=>f.version||f.storage)&&
-  (j.failure==='folders'||(!j.source&&!j.target&&j.message?.includes('(403)')));
+ if(verifiedCopy(j))return true;
+ return j?.state==='attention'&&!j.reviewId&&!j.transferCheck&&!j.files.some(f=>f.version||f.storage)&&
+  (j.failure==='folders'||j.failure==='stageDenied'||(!j.source&&!j.target&&j.message?.includes('(403)')));
+}
+function readyPackage(j,actor){
+ if(!actor||j?.actor!==actor.id||!verifiedCopy(j))return;
+ return {company:j.name.split('_')[0],description:j.notes,revision:j.plan.revision,
+  link:accLink(j.files[0].source),count:j.files.length,workflow:j.workflow.name};
 }
 function reservedJob(store){
  const job=store.get(KEY);
@@ -251,7 +263,7 @@ export async function packageRoute(env,request,actor=null){
    return json({error:'The live test package is already reserved by another user.'},409);
   }
   if(request.method==='GET'){
-   if(op==='status')return json({job:visible(prior),mail:progressMailConfigured(env),connected:!!actor,account:actor?.name});
+   if(op==='status')return json({job:visible(prior),ready:readyPackage(store.get(KEY),actor),mail:progressMailConfigured(env),connected:!!actor,account:actor?.name});
    if(op==='workflows')return json((await api(env).workflows()).filter(w=>w.status==='ACTIVE').map(w=>({id:w.id,name:w.name,rfi:isRfiWorkflow(w)})));
    if(op==='members')return json(await api(env).managers());
    return json({error:'Unknown operation.'},404);
@@ -313,8 +325,11 @@ export async function packageRoute(env,request,actor=null){
    try{await advance(client(true),j,op,request,env);}
    catch(e){
     j.state='attention';
-    const reason=op==='submit'?'Check permission to start '+j.workflow.name+' and access the review folders.':'Check the sender’s read access to the source and upload access to 4.1.';
-    j.message=e.message.includes('403')?'ACC denied access (403) while '+(op==='submit'?'starting the review':'staging the files')+'. '+reason:e.message;
+    const forbidden=e.status===403||e.message.includes('(403)');
+    if(forbidden&&op==='stage')j.failure='stageDenied';
+    const reason=op==='submit'?'Check workflow initiator access for '+j.workflow.name+' and the M1 app’s review permissions.':
+     'Check the M1 app’s access or choose the 4.1 folder link if the files are already there.';
+    j.message=forbidden?'ACC denied access (403) while '+(e.operation||({submit:'starting the review',stage:'preparing linked files',part:'uploading files'})[op])+'. '+reason+(e.reference?' Autodesk reference '+e.reference+'.':''):e.message;
     throw Error(j.message);
    }
    finally{store.put(j);}
