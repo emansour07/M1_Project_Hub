@@ -1,4 +1,6 @@
 import {excelFilename} from './excel-filename.mjs';
+import {setupDeliveryCurve} from './delivery-curve.mjs';
+let updateCurve;
 import {deliveryPalette,originatorCode,originatorDot} from './company-core.mjs';
 import {atmReviews,atmReviewWorkbook,buildMainRegister,filterMainRegister,mainRegisterTable,createMainRegisterWorkbook} from './delivery-gaps-ui.mjs';
 import {contractNameHtml} from './asset-names.mjs';
@@ -49,6 +51,7 @@ export function setupDeliveryMonitor(ctx){H=ctx;packageView=new URLSearchParams(
  </section>
  <div class="dm-scope"><nav class="dm-crumbs" id="monitor-crumbs" aria-label="Selection"></nav><span id="monitor-chips" class="dm-chips"></span><span class="dm-denom" id="monitor-denom"></span></div>
  <p id="arx-live-note" role="status" hidden></p><p id="monitor-message" role="status"></p>
+ <section id="monitor-curve" class="dm-card" aria-label="Planned vs actual submissions" hidden></section>
  <div class="dm-grid"><section class="dm-card"><div class="dm-cardhead"><h2 id="monitor-summary-title">Project status</h2><span>deliverable quantities</span></div><div class="dm-kpis" id="monitor-kpis"></div><div id="monitor-donut"></div><div id="monitor-legend" class="dm-legend"></div><p class="dm-cap" id="monitor-legend-cap"></p>
    <div class="dm-types"><div class="dm-cardhead"><h2>By type</h2><span id="monitor-types-sub"></span></div><div id="monitor-types"></div></div></section>
   <section class="dm-card"><div class="dm-cardhead"><h2>Regions</h2><span id="monitor-regions-sub"></span></div><div class="dm-regions" id="monitor-regions"></div>
@@ -64,6 +67,7 @@ export function setupDeliveryMonitor(ctx){H=ctx;packageView=new URLSearchParams(
  cover.innerHTML=`<div class="m1-cover-copy"><p class="eyebrow">ARX · ENGINEERING DELIVERY</p><h2>M1 Project Hub</h2><p>Island & Mainland · Package F</p><div class="m1-cover-nav"><button type="button" data-cover-delivery>Explore delivery ↓</button><a href="#models">Model progress ↗</a></div></div><div class="m1-cover-visual"><img src="assets/m1-island-cover.png" width="1672" height="941" alt="CGI interpretation of the M1 Island reference masterplan"><div class="m1-cover-switch" role="group" aria-label="Project cover view"><button type="button" data-cover-view="island" aria-pressed="true">Island</button><button type="button" data-cover-view="mainland" aria-pressed="false">Mainland</button></div></div>`;
  cover.addEventListener('click',e=>{const target=e.target.closest('[data-cover-view]');if(target){const region=target.dataset.coverView;cover.querySelector('img').src='assets/m1-'+region+'-cover.png';cover.querySelector('img').alt='CGI interpretation of the M1 '+(region==='island'?'Island reference masterplan':'Mainland reference perspective');cover.querySelectorAll('[data-cover-view]').forEach(b=>b.setAttribute('aria-pressed',String(b===target)));}if(e.target.closest('[data-cover-delivery]'))view.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});});overview.prepend(cover);
  setupAtmReviews(view);
+ updateCurve=setupDeliveryCurve($('monitor-curve'));
  view.addEventListener('click',onClick);
  view.addEventListener('change',e=>{const t=e.target,pick=t.closest('[data-monitor-pick]');if(t.id==='combine-assets'){combineAssets=t.checked;renderRegister();return;}if(t.id==='monitor-depth'){renderExport(selected());return;}if(t.id==='monitor-register-workflow'){registerWorkflow=t.value;page=0;renderRegister();return;}if(!pick)return;
   if(t.matches('[data-monitor-value]')){const k=pick.dataset.monitorPick,v=t.dataset.monitorValue;set(k,t.checked?[...sel(k),v]:sel(k).filter(x=>x!==v));render();}
@@ -212,6 +216,8 @@ function renderScope(rows){const {esc}=H,path=deliveryPath(filters),chip=(k,labe
 function visibleStages(){return deliveryMatrixStages(report?.rows||[]).filter(s=>!sel('stage').length||sel('stage').includes(s));}
 function render(){if(!H)return;if($('atm-reviews')?.open)renderAtmReviews();const {esc}=H,rows=selected(),counts=deliveryCounts(rows),path=renderScope(rows),k=currentSplit(),loaded=!!report?.loaded;
  renderFilters();
+ $('monitor-curve').hidden=packageView||!loaded;
+ if(loaded&&!packageView)updateCurve(rows,report);
  $('monitor-summary-title').textContent=path.length?brief(path.at(-1),sel(path.at(-1))[0])+' status':active()?'Selection status':'Project status';
  const rate=deliveryRates(counts);
  $('monitor-kpis').innerHTML=loaded?[['Completion','submitted to SAPAC or beyond',rate.completed],['Approval','approved by MACE',rate.approved]].map(([name,note,n])=>'<div title="'+esc(name+': '+num(n)+' of '+num(counts.total)+' selected deliverables '+note)+'"><span>'+name+'</span><strong>'+pct(n,counts.total)+'</strong><small>'+num(n)+' of '+num(counts.total)+' · '+note+'</small>'+(name==='Completion'&&rows.some(r=>r.maceOnly)?'<small class="dm-mace-note">Includes '+num(rows.filter(r=>r.maceOnly).length)+' with a MACE record only</small>':'')+'</div>').join(''):'';
