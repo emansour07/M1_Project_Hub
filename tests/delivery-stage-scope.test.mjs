@@ -10,8 +10,10 @@ const rows=[row('Island-G01','22'),row('Island-G01','32'),row('Island-G01','42')
 test('stage table and MIDP share the asset-specific original/additional split',()=>{
  for(const r of rows)assert.equal(deliveryScope(r),midpScope(r));
  const summary=stageQuantities([...rows,{isUnmapped:true}]);
- assert.deepEqual([summary.total.original.planned,summary.total.additional.planned,summary.total.total.planned],[4,3,7]);
- assert.deepEqual(summary.stages.map(r=>[r.stage,r.original.planned,r.additional.planned]),[['22',1,0],['32',0,2],['42',1,1],['05',1,0],['XX',1,0]]);
+ assert.deepEqual([summary.total.original.planned,summary.total.additional.planned,summary.total.total.planned],[2,5,7]);
+ assert.deepEqual(summary.stages.map(r=>[r.stage,r.original.planned,r.additional.planned]),[['22',0,1],['32',0,2],['42',1,1],['05',1,0],['XX',0,1]]);
+ assert.equal(deliveryScope(packageRow({...rows[2],sourceName:'M1_TIDP_GEN.xlsx'})),'original');
+ assert.equal(deliveryScope(row('Project-ATM-GEN','05')),'additional');
  assert.deepEqual(filterDeliveryMonitor(rows,{deliveryScope:['additional'],stage:['42'],region:['Island'],discipline:['STR']}),[rows[3]]);
  assert.deepEqual(filterDeliveryMonitor(rows,{deliveryScope:['original','additional']}),rows);
  assert.equal(deliveryScope(packageRow({...rows[3],sourceName:'M1_TIDP_GEN.xlsx'})),'additional');

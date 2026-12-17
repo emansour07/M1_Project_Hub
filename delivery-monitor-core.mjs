@@ -88,16 +88,15 @@ const CONTRACT_STAGES={'RIBA 3':['42','05'],'RIBA 4':['05']};
 export const incomingStage=scopeId=>Object.keys(INCOMING).find(k=>INCOMING[k].includes(scopeId))||null;
 // true / false for a known asset, null when the asset's incoming stage is not confirmed.
 export function contractualStage(scopeId,stage){const incoming=incomingStage(scopeId);return incoming?CONTRACT_STAGES[incoming].includes(stage):null;}
-// Blue identifies the stage before the first contractual delivery.
-// Island utilities also started at 32 because the design data was unavailable.
+// Only a green asset-stage combination counts as Original, including in GEN.
 export function additionalStage(scopeId,stage){
- if(stage==='32')return contractualStage(scopeId,'42')===true||scopeId==='Island-EW-UTL';
- return stage==='42'&&incomingStage(scopeId)==='RIBA 4';
+ return contractualStage(scopeId,stage)!==true;
 }
 // Same scope partition as the approved MIDP export. Keep the source asset on federation rows.
 export function deliveryScope(r){
  if(r.isUnmapped)return '';
- return r.deliveryScope||(additionalStage(r.scopeId,r.stage||deliverableStage(r))?'additional':'original');
+ if(r.generalTidp&&r.deliveryScope)return r.deliveryScope;
+ return additionalStage(r.scopeId,r.stage||deliverableStage(r))?'additional':'original';
 }
 // P, A and D are independent counts. Repeated files or reviews never multiply a TIDP row.
 export const STAGE_SCOPES=['original','additional','total'];
@@ -131,13 +130,16 @@ export function stageQuantities(rows,sources){
  }
  return {stages:deliveryStages([...counts.values()]).map(stage=>counts.get(stage)),total};
 }
-export function stageScope(scopeId,stage){return contractualStage(scopeId,stage)===true?'contractual':additionalStage(scopeId,stage)?'additional':null;}
+export function stageScope(scopeId,stage,populated=false){
+ if(contractualStage(scopeId,stage)===true)return 'contractual';
+ // Empty cells only show the established route. A blank is not a deliverable.
+ if(populated||(stage==='32'&&incomingStage(scopeId)==='RIBA 3')||(stage==='42'&&incomingStage(scopeId)==='RIBA 4'))return 'additional';
+ return null;
+}
 export function stageGroupScope(rows,stage,scopeId){
- // The Island utilities exception covers actual stage 32 work only.
- if(scopeId==='Island-EW-UTL'&&stage==='32'&&!rows.some(r=>r.stage==='32'))return null;
- if(scopeId)return stageScope(scopeId,stage);
- const relevant=rows.some(r=>r.stage===stage)?rows.filter(r=>r.stage===stage):rows;
- const scopes=[...new Set(relevant.map(r=>stage==='32'&&r.scopeId==='Island-EW-UTL'&&r.stage!=='32'?null:stageScope(r.scopeId,stage)))];
+ if(scopeId)return stageScope(scopeId,stage,rows.some(r=>r.stage===stage));
+ const listed=rows.filter(r=>r.stage===stage);
+ const scopes=[...new Set((listed.length?listed:rows).map(r=>stageScope(r.scopeId,stage,listed.length>0)))];
  return scopes.length===1?scopes[0]:null;
 }
 export function deliveryMatrixStages(rows){

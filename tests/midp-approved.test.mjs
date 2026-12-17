@@ -44,17 +44,19 @@ test('overview exports exact filtered source rows and rejects stale selections',
  assert.throws(()=>selectedMidpRows(snapshot,{...selection,rowIds:[]}),/valid/);
  assert.throws(()=>selectedMidpRows(snapshot,{...selection,rowIds:'all'}),/valid/);
 });
-test('scope split partitions rows, retains repeats and General, and classifies existing non-contractual stage 32',()=>{
+test('only green stages are original, including when exporting General, repeats and RIBA 2',()=>{
  const entries=[...rows,rows[0],{scopeId:'Mainland-DI1',projectStage:'42'},{scopeId:'Island-EW-UTL',projectStage:'32'},{scopeId:'Project-GEN',projectStage:'32'},{scopeId:'Project-ATM-GEN',projectStage:'42'}];
  const original=scopeExportRows(entries,'original'),additional=scopeExportRows(entries,'additional');
- assert.equal(original.length+additional.length,entries.length);assert.equal(additional.length,4);
+ assert.equal(original.length+additional.length,entries.length);assert.equal(additional.length,7);
+ assert.deepEqual(original,[rows[1],rows[2]]);
  assert.equal(midpScope({scopeId:'Island-G01',projectStage:'05'}),'original');
  assert.equal(additionalStage('Island-EW-UTL','32'),true);assert.equal(contractualStage('Island-EW-UTL','32'),false);
  assert.equal(midpScope({scopeId:'Island-EW-UTL',projectStage:'32'}),'additional');
  assert(!deliveryMatrixStages([{scopeId:'Island-EW-UTL',stage:'42'}]).includes('32'));
  assert.throws(()=>scopeExportRows(rows,'all'),'invalid mode');
  for(const [incoming,assets] of Object.entries(scopePolicy))for(const asset of assets){
-  assert.equal(additionalStage(asset,'42'),incoming==='RIBA 4');assert.equal(additionalStage(asset,'32'),incoming==='RIBA 3'||asset==='Island-EW-UTL');
+  assert.equal(additionalStage(asset,'42'),incoming==='RIBA 4');assert.equal(additionalStage(asset,'32'),true);
+  for(const stage of ['22','32','42','05','XX'])assert.equal(midpScope({scopeId:asset,projectStage:stage})==='original',contractualStage(asset,stage)===true);
  }
 });
 test('approved export keeps the matching template, logos, matrices, dates and exact selected quantities',()=>{

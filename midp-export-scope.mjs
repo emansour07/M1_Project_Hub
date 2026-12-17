@@ -12,8 +12,7 @@ export function selectedMidpRows(snapshot,selection={}){
  return rows;
 }
 export function midpScope(row){
- // General documents and retained stage 22 remain original. Asset federations
- // listed in GEN follow their actual asset and stage, like other deliverables.
+ // Use the actual asset and stage even for federations in the General TIDP.
  return additionalStage(row.scopeId,deliverableStage(row))?'additional':'original';
 }
 export function scopeExportRows(rows,mode='combined'){

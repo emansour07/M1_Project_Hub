@@ -9,8 +9,8 @@ class TidpTests(TestCase):
     def test_export_scope_partition(self):
         from .midp_approved import scope_rows,filename
         rows=[{'scopeId':a,'projectStage':s} for a,s in [('Island-G01','32'),('Island-G01','42'),('Island-G01','05'),('Island-EW-UTL','32'),('Island-EW-UTL','42'),('Project-GEN','XX'),('Island-G01','22')]]
-        self.assertEqual(len(scope_rows(rows,'additional')),3)
-        self.assertEqual(len(scope_rows(rows,'original')),4)
+        self.assertEqual(len(scope_rows(rows,'additional')),5)
+        self.assertEqual(scope_rows(rows,'original'),rows[1:3])
         self.assertEqual(scope_rows(rows),rows)
         self.assertTrue(filename('additional').endswith('_Additional_Scope.xlsx'))
         with self.assertRaises(ValueError):scope_rows(rows,'wrong')

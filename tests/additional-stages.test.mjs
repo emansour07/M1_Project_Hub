@@ -22,5 +22,10 @@ test('additional stage column does not invent deliverables or alter mixed scope'
  assert.equal(stageGroupScope([{scopeId:'Mainland-EW-UTL',stage:'42'}],'32','Mainland-EW-UTL'),null);
  assert.equal(stageGroupScope(rows,'50'),null);assert.equal(stageGroupScope(rows,'05'),'contractual');
  assert.equal(stageGroupScope(rows,'42'),null);assert.equal(stageGroupScope(rows,'42','Island-G01'),'contractual');
+ for(const [scopeId,stage] of [['Project-GEN','XX'],['Project-ATM-GEN','05'],['Island-G01','22'],['Mainland-EW-ROD','32']]){
+  assert.equal(stageGroupScope([{scopeId,stage}],stage,scopeId),'additional');
+  assert.equal(stageGroupScope([{scopeId,stage}],stage),'additional');
+ }
+ assert.equal(stageGroupScope([{scopeId:'Island-G01',stage:'05'},{scopeId:'Project-ATM-GEN',stage:'05'}],'05'),null);
  assert.deepEqual(deliveryMatrixStages([]),[]);
 });
