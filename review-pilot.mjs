@@ -373,8 +373,11 @@ export async function packageRoute(env,request,actor=null){
     const forbidden=e.status===403||e.message.includes('(403)');
     if(forbidden&&op==='stage')j.failure='stageDenied';
     if(op==='submit'&&e.status===403&&e.operation==='starting the ACC review'&&!j.reviewId)j.failure='reviewDenied';
-    const reason=op==='submit'?'Check workflow initiator access for '+j.workflow.name+' and the M1 app’s review permissions.':
-     'Check the M1 app’s access or choose the 4.1 folder link if the files are already there.';
+    const tip={initiator:'Ask a project admin to add you as an initiator on '+j.workflow.name+'.',
+     app:'Ask the ACC administrator to check the M1 application’s integration and review permissions.',
+     files:'Check the review participants’ access to the 4.1 files and approved destination.'};
+    const reason=tip[e.reviewAccess]||(op==='submit'?'Check workflow initiator access for '+j.workflow.name+' and the M1 app’s review permissions.':
+     'Check the M1 app’s access or choose the 4.1 folder link if the files are already there.');
     j.message=forbidden?'ACC denied access (403) while '+(e.operation||({submit:'starting the review',stage:'preparing linked files',part:'uploading files'})[op])+'. '+reason+(e.reference?' Autodesk reference '+e.reference+'.':''):e.message;
     throw Error(j.message);
    }

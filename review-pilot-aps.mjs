@@ -43,7 +43,7 @@ export class ReviewAPS extends OperationsAPS {
   const members=await new OperationsAPS(this.env,['account:read'],this.transport).members();
   const member=members.find(m=>m.status?.toLowerCase()==='active'&&
     (m.autodeskId?m.autodeskId===actor:email&&m.email?.trim().toLowerCase()===email));
-  if(!member)throw Error('Sign in with an active M1 project account.');
+  if(!member)throw Object.assign(Error('Sign in with an active M1 project account.'),{code:'M1_INACTIVE'});
   return {...member,autodeskId:actor};
  }
  async folderActions(folder,member){

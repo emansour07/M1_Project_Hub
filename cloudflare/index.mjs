@@ -22,6 +22,7 @@ import operationsHtml from './operations.html';
 import reviewPilotHtml from './review-pilot.html';
 import {pilotRoute,pilotTick} from '../review-pilot.mjs';
 import {TeamPreview,isTeamPreview} from '../review-preview.mjs';
+import {pruneReviewSessions} from '../review-sessions.mjs';
 const templates={submissionsHtml,progressFormHtml,progressRequestsHtml,assuranceImportHtml,receivedImportHtml,companyEditorHtml,operationsHtml,adminHtml,trackerEditorHtml,contentEditorHtml,remindersHtml,requirementsHtml};
 export class M1State extends DurableObject {
  constructor(ctx,env){super(ctx,env);this.storage=ctx.storage;this.application=new M1Application(ctx.storage,env,{...templates,reviewPilotHtml});}
@@ -29,7 +30,7 @@ export class M1State extends DurableObject {
  async tick(){await ensureModelAlarm(this.storage,this.application.env.FORMA_SYNC_ENABLED==='true');return this.application.tick();}
  async assuranceTick(){if(this.application.env.FORMA_SYNC_ENABLED==='true')return syncIssues(this.application.env);}
  async progressMailTick(){return progressMailTick(this.application.env);}
- async checkPilot(){return pilotTick(this.application.env);}
+ async checkPilot(){pruneReviewSessions(this.application.env.SQL);return pilotTick(this.application.env);}
  async teamPreview(request){
   if(!this.preview){
    const env=this.application.env;

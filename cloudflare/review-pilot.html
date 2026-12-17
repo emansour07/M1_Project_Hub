@@ -93,7 +93,7 @@ function clear(){
 function syncAccount(){
  $('connect').hidden=connected||!team;$('logout').hidden=!connected;
  $('identity').textContent=connected?'Signed in as '+accountName:'Preview local files or sign in to submit';
- $('accountInfo').textContent=connected?'Nothing is sent to ACC until you confirm the review.':'Use your own Autodesk account for ACC folders and live reviews.';
+ $('accountInfo').textContent=connected?'Signed in for up to 12 hours. Disconnect when you finish on a shared computer.':'Use your own Autodesk account for ACC folders and live reviews.';
  $('preview').disabled=busy||team&&!local&&!connected;
  $('logout').disabled=busy;
  $('connect').hidden=connected||!team||busy;

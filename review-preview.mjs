@@ -3,7 +3,7 @@ import {OperationsAPS} from './operations-aps.mjs';
 import {isRfiWorkflow,sourceFolder} from './review-pilot-core.mjs';
 import {prepare,packageRoute} from './review-pilot.mjs';
 import {body} from './operations.mjs';
-import {digest} from './editor-auth.mjs';
+import {ReviewSessions,exchange,credentials} from './review-sessions.mjs';
 
 const auth='https://developer.api.autodesk.com/authentication/v2';
 const cookie=(name,value,seconds)=>'__Host-m1-preview-'+name+'='+value+'; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age='+seconds;
@@ -27,8 +27,7 @@ export function accountClient(session){
  return client;
 }
 export class TeamPreview{
- sessions=new Map();
- constructor(env,html){this.env=env;this.html=html;}
+ constructor(env,html){this.env=env;this.html=html;this.sessions=new ReviewSessions(env);}
  async login(url){
   if(!this.env.M1_LOGIN_CLIENT_ID||!this.env.M1_LOGIN_CLIENT_SECRET)return back('?acc=unavailable');
   const verifier=nonce(),state='preview_'+nonce();
@@ -42,16 +41,15 @@ export class TeamPreview{
  async callback(req,url){
   const [state,verifier]=read(req,'login').split('.'),code=url.searchParams.get('code');
   if(!code||code.length>4000||state!==url.searchParams.get('state')||!/^preview_[a-f0-9]{64}$/.test(state)||!/^[a-f0-9]{64}$/.test(verifier))return back('?acc=failed');
-  const r=await fetch(auth+'/token',{method:'POST',redirect:'manual',signal:AbortSignal.timeout(20000),headers:{Authorization:'Basic '+btoa(this.env.M1_LOGIN_CLIENT_ID+':'+this.env.M1_LOGIN_CLIENT_SECRET),'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'authorization_code',code,redirect_uri:url.origin+'/api/forma/callback',code_verifier:verifier})});
+  const r=await exchange(this.env,{grant_type:'authorization_code',code,redirect_uri:url.origin+'/api/forma/callback',code_verifier:verifier});
   if(!r.ok)return back('?acc=failed');
-  const token=await r.json(),ttl=Math.min(3500,(Number(token.expires_in)||0)-60);
-  if(!token.access_token||ttl<=0)return back('?acc=failed');
-  const session=nonce(),key=await digest(session),response=back('?acc=connected');
+  const token=await r.json(),access=credentials(token);
+  const session=nonce(),response=back('?acc=connected');
   const identity=await fetch('https://api.userprofile.autodesk.com/userinfo',{headers:{Authorization:'Bearer '+token.access_token},redirect:'manual',signal:AbortSignal.timeout(15000)});
   if(!identity.ok)return back('?acc=failed');
   const user=await identity.json();
   if(!user.sub||!user.email||user.email_verified!==true)return back('?acc=failed');
-  const account={id:user.sub,email:user.email.toLowerCase(),name:user.name||user.email,token:token.access_token,expires:Date.now()+ttl*1000};
+  const account={id:user.sub,email:user.email.toLowerCase(),name:user.name||user.email,...access};
   // Reading workflow configuration is a separate privilege from M1 membership.
   try{
    const members=await new OperationsAPS(this.env,['account:read']).members();
@@ -59,8 +57,8 @@ export class TeamPreview{
     (m.autodeskId?m.autodeskId===account.id:m.email?.trim().toLowerCase()===account.email));
    if(!member)return back('?acc=denied');
   }catch{return back('?acc=directory')}
-  this.sessions.delete(await digest(read(req,'session')));
-  this.sessions.set(key,account);
+  await this.sessions.end(read(req,'session'));
+  const ttl=await this.sessions.create(session,account);
   response.headers.append('Set-Cookie',cookie('session',session,ttl));
   response.headers.append('Set-Cookie',cookie('login','',0));
   return response;
@@ -75,9 +73,13 @@ export class TeamPreview{
  }
  async run(req){
   const url=new URL(req.url),path=url.pathname;
-  for(const [id,s] of this.sessions)if(s.expires<=Date.now())this.sessions.delete(id);
   if(!isTeamPreview(url))return json({error:'Unknown operation.'},404);
-  const session=this.sessions.get(await digest(read(req,'session')));
+  if(req.method!=='GET'&&(req.method!=='POST'||req.headers.get('Origin')!==url.origin))return json({error:'Request refused.'},403);
+  let session;
+  if(path.startsWith('/api/review-preview/')&&!['login','logout'].includes(path.split('/').pop())){
+   try{session=await this.sessions.get(read(req,'session'))}
+   catch{return json({error:'Could not renew your Autodesk session. Please retry in a moment.'},503)}
+  }
   const actor=session?.id?{id:session.id,name:session.name,email:session.email,client:()=>accountClient(session)}:null;
   const op=path.slice('/api/review-preview/'.length);
   if(actor&&path.startsWith('/api/review-preview/')&&(
@@ -93,9 +95,9 @@ export class TeamPreview{
     try{return json(await this.workflows())}catch{return json({error:'ACC workflows are temporarily unavailable.'},503)}
    }
   }
-  if(req.method!=='POST'||req.headers.get('Origin')!==url.origin)return json({error:'Request refused.'},403);
+  if(req.method!=='POST')return json({error:'Request refused.'},403);
   if(path==='/api/review-preview/logout'){
-   this.sessions.delete(await digest(read(req,'session')));
+   await this.sessions.end(read(req,'session'));
    const r=json({connected:false});r.headers.append('Set-Cookie',cookie('session','',0));return r;
   }
   if(path!=='/api/review-preview/preview')return json({error:'Sign in with Autodesk before submitting.'},403);

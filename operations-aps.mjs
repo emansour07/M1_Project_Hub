@@ -8,6 +8,14 @@ export class OperationsAPS{
  async call(path,method='GET',body){if(!path.startsWith('/')||path.startsWith('//')||++this.calls>38)throw Error('This operation exceeds the connection limit. Use ACC for this folder.');const r=await this.transport(API+path,{method,redirect:'manual',signal:AbortSignal.timeout(25000),headers:{Authorization:'Bearer '+await this.token(),Region:'EMEA','Content-Type':path.startsWith('/data/')?'application/vnd.api+json':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});if(!r.ok){
   const error=Error('Autodesk did not confirm the operation ('+r.status+').');
   error.status=r.status;
+  if(r.status===403&&method==='POST'&&path.endsWith('/reviews')){
+   // Keep vendor payloads private. Only expose known remediation categories.
+   const data=await r.json().catch(()=>null);
+   const reason=[data?.code,data?.title,data?.detail,data?.message,data?.errorCode,data?.developerMessage].filter(x=>typeof x==='string').join(' ');
+   if(/initiator|initiate (this |a )?review/i.test(reason))error.reviewAccess='initiator';
+   else if(/insufficient.scope|oauth|client.id|integration|application access|app not enabled/i.test(reason))error.reviewAccess='app';
+   else if(/folder permission|file permission|access to (the )?(folder|file)/i.test(reason))error.reviewAccess='files';
+  }
   const ref=r.headers?.get?.('x-request-id')||r.headers?.get?.('x-ads-request-id');
   if(ref&&/^[a-z0-9-]{6,80}$/i.test(ref))error.reference=ref;
   throw error;

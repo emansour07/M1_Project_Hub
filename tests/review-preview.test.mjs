@@ -1,4 +1,12 @@
 import test from 'node:test';
+import {DatabaseSync} from 'node:sqlite';
+import {ReviewSessions,pruneReviewSessions,sessionSeconds} from '../review-sessions.mjs';
+function sessionEnv(){
+ const db=new DatabaseSync(':memory:');
+ return {M1_LOGIN_CLIENT_ID:'test',M1_LOGIN_CLIENT_SECRET:'test',SQL:{exec(q,...args){
+  const rows=db.prepare(q).all(...args);return {toArray:()=>rows}
+ }}};
+}
 import assert from 'node:assert/strict';
 import {TeamPreview,isTeamPreview} from '../review-preview.mjs';
 import {prepare} from '../review-pilot.mjs';
@@ -46,7 +54,7 @@ test('team sign-in requests delegated file and review access and rejects callbac
  assert.equal(callback.headers.get('location'),'/submit?acc=failed');
 });
 test('ordinary M1 members can sign in without workflow read access and see only public workflow fields',async t=>{
- const api=new TeamPreview({M1_LOGIN_CLIENT_ID:'test',M1_LOGIN_CLIENT_SECRET:'test',SQL:{exec:()=>({toArray:()=>[]})}},'');
+ const api=new TeamPreview(sessionEnv(),'');
  const user={sub:'user-1',email:'Member@example.test',email_verified:true};
  t.mock.method(globalThis,'fetch',async url=>{
   if(url.endsWith('/token'))return Response.json({access_token:'user-token',expires_in:3600});
@@ -76,4 +84,62 @@ test('ordinary M1 members can sign in without workflow read access and see only 
   assert.equal((await (await api.run(new Request(base+prefix+'status',{headers}))).json()).connected,true);
   assert.deepEqual(await (await api.run(new Request(base+prefix+'workflows',{headers}))).json(),[{id:'1',name:'ARX_STR_REVIEW',rfi:false}]);
  }
+});
+test('submission sign-in survives restart and renews once across tabs, with a hard 12 hour limit',async t=>{
+ const env=sessionEnv();
+ let now=Date.now(),renewals=0;
+ t.mock.method(Date,'now',()=>now);
+ t.mock.method(OperationsAPS.prototype,'members',async()=>[{status:'active',autodeskId:'alice'}]);
+ t.mock.method(globalThis,'fetch',async(url,opts)=>{
+  if(url.endsWith('/userinfo'))return Response.json({sub:'alice',email:'alice@example.test',email_verified:true});
+  assert.ok(url.endsWith('/token'));
+  if(opts.body.get('grant_type')==='refresh_token'){
+   assert.equal(opts.body.get('refresh_token'),'refresh-'+renewals);
+   renewals++;
+  }
+  return Response.json({expires_in:3600,access_token:'access-'+renewals,refresh_token:'refresh-'+renewals});
+ });
+ const api=new TeamPreview(env,'');
+ const start=await api.run(new Request(base+prefix+'login'));
+ const state=new URL(start.headers.get('location')).searchParams.get('state');
+ const callback=await api.run(new Request(base+'/api/forma/callback?state='+state+'&code=test',{headers:{Cookie:start.headers.get('set-cookie').split(';')[0]}}));
+ const session=callback.headers.get('set-cookie'),Cookie=session.split(';')[0];
+ assert.match(session,/HttpOnly; SameSite=Lax; Max-Age=43200/);
+ const handle=Cookie.split('=')[1],db=JSON.stringify(env.SQL.exec('SELECT * FROM review_sessions').toArray());
+ assert.ok(!db.includes(handle)&&!db.includes('alice')&&!db.includes('refresh-0')&&!db.includes('access-0'));
+ const resumed=new TeamPreview(env,'');
+ const status=async()=> (await resumed.run(new Request(base+prefix+'status',{headers:{Cookie}}))).json();
+ now+=3600000;
+ const result=await Promise.all([status(),status()]);
+ assert.ok(result.every(r=>r.connected));assert.equal(renewals,1);
+ now+=3600000;
+ assert.equal((await resumed.sessions.get(handle)).token,'access-2');
+ now+=10*3600000;
+ assert.equal((await status()).connected,false);
+ pruneReviewSessions(env.SQL);
+ assert.equal(env.SQL.exec('SELECT * FROM review_sessions').toArray().length,0);
+});
+test('disconnect during renewal cannot recreate a session and revoked access fails closed',async t=>{
+ const env=sessionEnv(),s=new ReviewSessions(env),handle='a'.repeat(64);
+ const account={id:'alice',email:'alice@example.test',expires:Date.now()+10000,token:'short',refresh:'rotate'};
+ let roster=[{status:'active',autodeskId:'alice'}];
+ t.mock.method(OperationsAPS.prototype,'members',async()=>roster);
+ let mode='logout';
+ t.mock.method(globalThis,'fetch',async()=>{
+  if(mode==='reject')return new Response(null,{status:400});
+  if(mode==='retry')return new Response(null,{status:503});
+  assert.equal(mode,'logout');
+  await s.end(handle);
+  return Response.json({access_token:'next',refresh_token:'rotate2',expires_in:3600});
+ });
+ assert.equal(await s.create(handle,account),sessionSeconds);
+ assert.equal(await s.get(handle),null);
+ assert.equal(await s.get(handle),null);
+ await s.create(handle,account);
+ mode='retry';await assert.rejects(s.get(handle),/unavailable/);
+ mode='reject';assert.equal(await s.get(handle),null);
+ assert.equal(env.SQL.exec('SELECT * FROM review_sessions').toArray().length,0);
+ await s.create(handle,account);
+ roster=[];mode='removed';
+ assert.equal(await s.get(handle),null);
 });

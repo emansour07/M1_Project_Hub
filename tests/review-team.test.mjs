@@ -45,6 +45,13 @@ test('403 diagnostics distinguish ACC file copy from review creation and keep in
   await assert.rejects(client.call(path,'POST',{}),e=>e.status===403&&e.operation===action&&e.reference==='sample-1234'&&!e.message.includes('internal'));
  }
 });
+test('review errors distinguish initiator, application and file access without returning provider details',async()=>{
+ const client=accountClient({id:'sender',token:'delegated',expires:Date.now()+10000});
+ for(const [reason,category] of [['not an initiator','initiator'],['insufficient_scope','app'],['folder permissions','files'],['access denied',undefined]]){
+  client.transport=async()=>Response.json({detail:reason+' private info'},{status:403});
+  await assert.rejects(client.createReview({}),e=>e.status===403&&e.reviewAccess===category&&!JSON.stringify(e).includes('private info'));
+ }
+});
 test('only the sender sees the verified recovery folder and an incomplete copy stays reserved',async()=>{
  const folder='urn:adsk.wipemea:fs.folder:co.recovered';
  const job={state:'attention',actor:'sender',files:[{source:folder}],name:'ARX_RIBA4_ARC_Cover',notes:'Cover',plan:{revision:'R00'},workflow:{name:'ARX_ARCH_REVIEW'},transferCheck:{phase:'verified',verified:1}};
