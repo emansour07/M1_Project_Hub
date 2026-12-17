@@ -108,6 +108,12 @@ export function stageEvidence(row,sources){
  return {planned:1,available:available?Number(!!row.arxReviews?.length):null,
   delivered:delivered?Number(!!row.sapacDate):null};
 }
+export function stageCellRows(rows,{stage,scope,measure},sources){
+ return rows.filter(row=>{
+  const key=deliveryScope(row);
+  return key&&(scope==='total'||scope===key)&&(!stage||stage===(row.stage||deliverableStage(row)))&&stageEvidence(row,sources)[measure]===1;
+ });
+}
 export function stageQuantities(rows,sources){
  const zero={...stageEvidence({},sources),planned:0};
  const empty=()=>Object.fromEntries(STAGE_SCOPES.map(key=>[key,{...zero}]));

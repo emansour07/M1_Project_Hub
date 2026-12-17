@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {deliveryScope,filterDeliveryMonitor,stageQuantities,packageRow} from '../delivery-monitor-core.mjs';
+import {deliveryScope,filterDeliveryMonitor,stageQuantities,packageRow,stageCellRows,STAGE_MEASURES,STAGE_SCOPES} from '../delivery-monitor-core.mjs';
 import {midpScope} from '../midp-export-scope.mjs';
 import {createStageWorkbook} from '../delivery-monitor-xlsx.mjs';
 import {excelFilename} from '../excel-filename.mjs';
@@ -51,6 +51,26 @@ test('P, A and D count once per selected deliverable even with multiple reviews 
  assert.match(xml,/mergeCell ref="B3:D3"/);
  assert.match(xml,/SUBTOTAL\(109,J5:J5\)<\/f><v>2<\/v>/);
  assert.match(book.files['xl/worksheets/sheet3.xml'],/10, 21/);
+});
+test('each stage, scope and footer quantity opens the same MIDP rows, including repeated numbers and undated entries',()=>{
+ const source=[
+  {...rows[2],arxReviews:[{id:1},{id:2}],sapacDate:'2026-12-11',state:'returned'},
+  {...rows[2],arxReviews:[{id:3}]},
+  {...rows[3],maceOnly:true,maceDate:'2026-12-10'},
+  {...rows[4],sapacDate:'2026-12-12'},rows[6],
+  {...rows[2],isUnmapped:true,sapacDate:'2026-12-11'}
+ ];
+ for(const filters of [{},{deliveryScope:['additional']},{stage:['42']},{inArxReviews:['yes']}]){
+  const selected=filterDeliveryMonitor(source,filters);
+  const {stages,total}=stageQuantities(selected);
+  for(const group of [...stages,total])for(const scope of STAGE_SCOPES)for(const measure of STAGE_MEASURES){
+   const drill=stageCellRows(selected,{stage:group.stage,scope,measure});
+   assert.equal(drill.length,group[scope][measure]);
+  }
+ }
+ assert.deepEqual(stageCellRows(source,{stage:'42',scope:'original',measure:'available'}),source.slice(0,2));
+ assert.deepEqual(stageCellRows(source,{scope:'total',measure:'delivered'}),[source[0],source[3]]);
+ assert.deepEqual(stageCellRows(source,{scope:'total',measure:'delivered'},{}),[]);
 });
 test('unavailable sources are distinct from verified zero ARX and SAPAC counts',()=>{
  assert.deepEqual(stageQuantities(rows,{arxReviews:false,logs:[]}).total.total,{planned:7,available:null,delivered:null});

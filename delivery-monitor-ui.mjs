@@ -5,6 +5,7 @@ import {deliveryPalette,originatorCode,originatorDot} from './company-core.mjs';
 import {atmReviews,atmReviewWorkbook,buildMainRegister,filterMainRegister,mainRegisterTable,createMainRegisterWorkbook} from './delivery-gaps-ui.mjs';
 import {contractNameHtml} from './asset-names.mjs';
 import {STAGE_SCOPES,STAGE_MEASURES,stageQuantities,deliveryPackages,packageRow,COMPLETED_STATES,DELIVERY_STATES as STATES,HIERARCHY,STAGE_SHORT,deliveryStages,contractualStage,stageGroupScope,deliveryMatrixStages,buildDeliveryMonitor,filterDeliveryMonitor,deliveryCounts,deliveryRates,deliveryGroups,deliveryValue,deliveryPath,deliverySplit,progressExportPlan,statusLabel} from './delivery-monitor-core.mjs';
+import {stageCellRows} from './delivery-monitor-core.mjs';
 import {stageLabel} from './delivery-core.mjs';
 import {exportDeliveryPpt} from './delivery-monitor-ppt.mjs';
 import {EXPORT_SECTIONS,EXPORT_SPLITS,exportDeliveryXlsx,exportStageXlsx,exportPackageXlsx} from './delivery-monitor-xlsx.mjs';
@@ -14,6 +15,11 @@ let H,source={},report,filters={},split=null,scale='share',sort='az',page=0,open
 let packageRows=[],packageRegister=[],packageView=false,combineAssets=false,packageData=null;
 const completedSelected=()=>sel('state').length===COMPLETED_STATES.length&&COMPLETED_STATES.every(k=>sel('state').includes(k));
 let registerRows=[],registerMode='all',registerWorkflow='',midpExportBusy=false;
+let registerCell=null;
+const measures={planned:'Planned',available:'Available in ARX reviews',delivered:'Delivered to SAPAC'};
+function cellLabel({stage,scope,measure}){
+ return [stage?STAGE_SHORT[stage]||stage:'Selected stages',scope==='total'?'Selected scope':text('deliveryScope',scope),measures[measure]].join(' · ');
+}
 const PAGE=25,$=id=>document.getElementById(id);
 const FIELDS={category:['Type','types'],region:['Region','regions'],packageParcel:['Parcel','parcels'],packageGeneral:['Source','sources'],asset:['Asset','assets'],discipline:['Discipline','disciplines'],stage:['RIBA stage','RIBA stages'],deliveryScope:['Scope','scopes'],responsibility:['ARX / ATM','parties'],actualOriginator:['Company','companies'],state:['Status','statuses'],inArxReviews:['ARX reviews','ARX review filters'],internalOnly:['Submission','submission filters'],codeWrong:['Number code','number code filters']};
 const PICKS=['category','region','packageParcel','asset','discipline','stage','deliveryScope','responsibility','actualOriginator','state'],SPLITS=['asset','discipline','stage','category','actualOriginator'];
@@ -34,7 +40,14 @@ const period=()=>(filters.start||'…')+' → '+(filters.end||'…');
 const active=()=>Object.values(filters).some(v=>Array.isArray(v)?v.length:!!v);
 function set(k,values){if(values?.length)filters[k]=values;else delete filters[k];page=0;}
 function selected(){return report?filterDeliveryMonitor(packageView?packageRows:report.rows,filters):[];}
-function selectedRegister(){return filterMainRegister(packageView?packageRegister:registerRows,filters,registerMode,registerWorkflow);}
+function registerBase(){
+ // The card counts only MIDP matches to the page search. The normal register also searches log metadata.
+ if(registerCell)return stageCellRows(filterDeliveryMonitor(registerRows,filters),registerCell,report.sources);
+ return filterMainRegister(packageView?packageRegister:registerRows,filters);
+}
+function selectedRegister(base=registerBase(),mode=registerMode){
+ return base.filter(r=>(mode==='all'||r.matchStatus===mode)&&(!registerWorkflow||r.workflows.some(w=>w.key===registerWorkflow)));
+}
 function without(key){if(!report)return [];return filterDeliveryMonitor(packageView?packageRows:report.rows,key==='dates'?{...filters,start:'',end:''}:{...filters,[key]:[]});}
 function currentSplit(){return deliverySplit(filters,stageColumns,split);}
 function exportStart(){const depth=$('monitor-depth').value;return depth==='view'?Math.max(0,HIERARCHY.indexOf(currentSplit())):Math.min(deliveryPath(filters).length,stageColumns?2:3);}
@@ -58,6 +71,7 @@ export function setupDeliveryMonitor(ctx){H=ctx;packageView=new URLSearchParams(
   <section id="monitor-stages" class="dm-card">
    <div class="dm-cardhead"><h2>Deliverables by stage</h2><button id="stage-download" type="button" aria-label="Export deliverables by stage to Excel">Excel ↓</button></div>
    <div id="stage-summary"></div>
+   <small class="stage-hint">Select a quantity to open the register and export to Excel.</small>
    <div class="stage-key" id="stage-key"><span><b>P</b> Planned · all selected</span><span><b>A</b> Available in ARX reviews</span><span><b>D</b> Delivered to SAPAC</span></div>
    <div id="stage-error" role="alert"></div>
   </section>
@@ -68,7 +82,8 @@ export function setupDeliveryMonitor(ctx){H=ctx;packageView=new URLSearchParams(
    <div class="dm-cardhead"><h2 id="monitor-level-title">Assets</h2><div class="dm-seg" id="monitor-split" role="group" aria-label="Split by">${SPLITS.map(k=>'<button data-monitor-split="'+k+'">'+FIELDS[k][0]+'</button>').join('')}</div><button class="dm-link" id="monitor-expand"></button><div class="dm-seg" id="monitor-view" role="group" aria-label="RIBA stage layout"><button data-monitor-view="stage">Stage columns</button><button data-monitor-view="total">Total</button></div><div class="dm-seg dm-push" role="group" aria-label="Sort"><button data-monitor-sort="az">A–Z</button><button data-monitor-sort="qty">Largest</button></div></div>
    <div id="monitor-companies" class="originator-key"></div><div id="monitor-bars"></div><div class="dm-key">${DELIVERY_STATES.map(s=>'<span><i style="background:'+s.color+'"></i>'+SHORT[s.key]+'</span>').join('')}<span><i class="dm-scopekey"></i>Contractual stage</span><span><i class="dm-additionalkey"></i>Additional stage</span><span class="dm-hint">▸ opens the levels below · click a name to open it · click a colour to list those deliverables</span></div></section></div>
  <section class="dm-card dm-register"><div class="dm-cardhead"><h2 id="register-heading">Register</h2><label id="package-combine" hidden><input type="checkbox" id="combine-assets"> Combine assets</label><span id="monitor-register-sub"></span><input id="monitor-q" type="search" placeholder="Search document, title or workflow" aria-label="Search register"><button id="monitor-register-excel">Export register · Excel</button></div>
-  <div class="submission-register-tools"><div role="group" aria-label="Register matching"><button data-register-mode="all">All</button><button data-register-mode="mapped">Mapped</button><button data-register-mode="unmapped">Unmapped</button><button data-register-mode="notLogged">Not in submission log</button></div><select id="monitor-register-workflow" aria-label="Review workflow"><option value="">All review workflows</option></select></div><p class="dm-cap" id="monitor-register-note"></p><p id="monitor-register-error" role="status"></p>
+ <button type="button" id="register-cell" hidden></button>
+ <div class="submission-register-tools"><div role="group" aria-label="Register matching"><button data-register-mode="all">All</button><button data-register-mode="mapped">Mapped</button><button data-register-mode="unmapped">Unmapped</button><button data-register-mode="notLogged">Not in submission log</button></div><select id="monitor-register-workflow" aria-label="Review workflow"><option value="">All review workflows</option></select></div><p class="dm-cap" id="monitor-register-note"></p><p id="monitor-register-error" role="status"></p>
   <div id="package-table" class="table-wrap" hidden></div>
   <div class="table-wrap" id="document-table"><table><thead><tr><th>Deliverable</th><th>Type</th><th>Asset</th><th>Disc.</th><th>Stage</th><th>Status</th><th>MIDP match</th><th>Review workflow · quantities</th><th>Planned</th><th>Internal submission</th><th>To SAPAC</th><th>To MACE</th><th>Evidence / matching reason</th><th>Source</th></tr></thead><tbody id="monitor-rows"></tbody></table></div>
   <div class="dm-pager"><span id="monitor-page"></span><button id="monitor-prev" aria-label="Previous page">←</button><button id="monitor-next" aria-label="Next page">→</button></div></section>
@@ -101,6 +116,16 @@ export function updateDeliveryMonitor(data){source={...source,...data};report=bu
  regionCodes=new Map([...parcels].filter(([,codes])=>codes.size===1&&/^\d+$/.test([...codes][0])).map(([zone,codes])=>[zone,[...codes][0]]));render();}
 
 function onClick(e){const t=e.target,by=name=>t.closest('[data-monitor-'+name+']'),pick=by('pick');
+ const cell=t.closest('[data-stage-measure]');
+ if(cell||t.id==='register-cell'){
+  registerCell=cell?{stage:cell.dataset.stageCode,scope:cell.dataset.stageScope,measure:cell.dataset.stageMeasure}:null;
+  registerMode='all';registerWorkflow='';page=0;openPick=null;
+  renderRegister();
+  const heading=$('register-heading');heading.tabIndex=-1;heading.focus({preventScroll:true});
+  heading.closest('.dm-register').scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+  return;
+ }
+ if(t.closest('#monitor-reset,[data-delivery-view],[data-monitor-state],[data-monitor-region],[data-monitor-drill],[data-select-stage]'))registerCell=null;
  const switcher=t.closest('[data-delivery-view]');
  if(switcher){
   const next=switcher.dataset.deliveryView==='packages';
@@ -188,6 +213,11 @@ function downloadName(kind,{include=null,scope,register=false}={}){
   if(include.register&&registerMode!=='all')sections.push('Register-'+registerMode);
  }
  const packages=kind==='Packages';
+ if(registerCell&&(register||include?.register)){
+  if(registerCell.scope!=='total')sections.push(registerCell.scope+'-scope');
+  if(registerCell.stage)sections.push('Stage-'+registerCell.stage);
+  sections.push(measures[registerCell.measure]);
+ }
  const workflow=(register||include?.register)&&registerWorkflow?registerWorkflow.replace(/^id:/,''):'';
  return excelFilename(kind,{date:report.asOf,filters,completed:completedSelected(),scope,sections,
   mode:register?registerMode:'all',workflow,combine:packages&&combineAssets,count:packages?packageData.packages.length:null});
@@ -232,7 +262,12 @@ function renderScope(rows){const {esc}=H,path=deliveryPath(filters),chip=(k,labe
 function renderStages(rows){
  const {stages,total}=stageQuantities(rows,report.sources);
  const labels={planned:'Planned · all selected MIDP deliverables, including undated ones',available:'Available · in open or closed ARX reviews',delivered:'Delivered · recorded ARX to SAPAC submission'};
- const cells=r=>STAGE_SCOPES.map(k=>STAGE_MEASURES.map(m=>'<td class="pad-'+m+'">'+(r[k][m]===null?'—':num(r[k][m]))+'</td>').join('')).join('');
+ const cells=r=>STAGE_SCOPES.map(scope=>STAGE_MEASURES.map(measure=>{
+  const n=r[scope][measure],stage=r.stage||'';
+  if(n===null)return '<td class="pad-'+measure+'">—</td>';
+  const label=H.esc('Open register · '+cellLabel({stage,scope,measure})+' · '+num(n));
+  return '<td class="pad-'+measure+'"><button type="button" data-stage-code="'+H.esc(stage)+'" data-stage-scope="'+scope+'" data-stage-measure="'+measure+'" aria-controls="document-table" title="'+label+'" aria-label="'+label+'">'+num(n)+'</button></td>';
+ }).join('')).join('');
  const headings=STAGE_SCOPES.map(k=>'<th colspan="3" scope="colgroup">'+k[0].toUpperCase()+k.slice(1)+'</th>').join('');
  const columns=STAGE_MEASURES.map(m=>'<th scope="col" class="pad-'+m+'" title="'+labels[m]+'" aria-label="'+labels[m]+'">'+m[0].toUpperCase()+'</th>').join('');
  $('stage-download').disabled=!total.total.planned;
@@ -322,11 +357,14 @@ function renderPackages(rows,pending){
  '</tbody><tfoot><tr><th colspan="6">'+num(packages.length)+(packages.length===1?' package':' packages')+' · Total</th>'+totals.map(n=>'<td>'+num(n)+'</td>').join('')+'</tr></tfoot></table>':
  '<p class="dm-cap">'+(pending?'Unmapped submissions have no confirmed MIDP package. Switch to Overview to see them in the register.':'No MIDP packages match these filters.')+'</p>';
 }
-function renderRegister(){const {esc}=H,rows=selectedRegister(),pages=Math.max(1,Math.ceil(rows.length/PAGE));page=Math.max(0,Math.min(page,pages-1));
- const register=packageView?packageRegister:registerRows,base=filterMainRegister(register,filters),choices=[...new Map(base.flatMap(r=>r.workflows.map(w=>[w.key,w]))).values()].sort((a,b)=>cmp(a.reference,b.reference));
+function renderRegister(){const {esc}=H,base=registerBase(),rows=selectedRegister(base),pages=Math.max(1,Math.ceil(rows.length/PAGE));page=Math.max(0,Math.min(page,pages-1));
+ const choices=[...new Map(base.flatMap(r=>r.workflows.map(w=>[w.key,w]))).values()].sort((a,b)=>cmp(a.reference,b.reference));
+ $('register-cell').hidden=!registerCell;
+ $('register-cell').textContent=registerCell?cellLabel(registerCell)+'   ×':'';
+ $('register-cell').title='Clear stage selection and show the full filtered register';
  $('monitor-register-workflow').innerHTML='<option value="">All review workflows</option>'+choices.map(w=>'<option value="'+esc(w.key)+'">'+esc((w.reference?'#'+w.reference+' · ':'')+(w.name||'Workflow not provided'))+'</option>').join('');
  if(registerWorkflow&&!choices.some(w=>w.key===registerWorkflow)){registerWorkflow='';page=0;return renderRegister();}$('monitor-register-workflow').value=registerWorkflow;
- for(const b of document.querySelectorAll('[data-register-mode]')){const mode=b.dataset.registerMode,n=filterMainRegister(register,filters,mode,registerWorkflow).length;b.setAttribute('aria-pressed',String(registerMode===mode));b.textContent=({all:'All',mapped:'Mapped',unmapped:'Unmapped',notLogged:packageView?'No ARX–SAPAC match':'Not in submission log'}[mode])+' · '+num(n);}
+ for(const b of document.querySelectorAll('[data-register-mode]')){const mode=b.dataset.registerMode,n=selectedRegister(base,mode).length;b.setAttribute('aria-pressed',String(registerMode===mode));b.textContent=({all:'All',mapped:'Mapped',unmapped:'Unmapped',notLogged:packageView?'No ARX–SAPAC match':'Not in submission log'}[mode])+' · '+num(n);}
  const pending=rows.filter(r=>r.isUnmapped).length;
  const view=$('delivery-monitor');
  view.classList.toggle('show-packages',packageView);

@@ -577,6 +577,11 @@ main .kpi-strip>.kpi>span{font-weight:650;color:var(--muted);text-transform:uppe
 }
 #delivery-monitor #stage-summary button{font-size:12.5px;color:var(--blue);text-decoration:none;padding:0;background:transparent;font-weight:600}
 #delivery-monitor #stage-summary button:is(:hover,[aria-pressed=true]){text-decoration:underline}
+#delivery-monitor #stage-summary button[data-stage-measure]{border:0;font:inherit;color:inherit;width:100%;text-align:right;min-height:28px;margin:-7px 0;border-radius:4px;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px;text-decoration-color:color-mix(in srgb,currentColor 34%,transparent)}
+#delivery-monitor #stage-summary button[data-stage-measure]:is(:hover,:focus-visible){background:#d9eee9;text-decoration:underline}
+#monitor-stages .stage-hint{display:block;margin-top:9px;font-size:11px;color:var(--muted)}
+#delivery-monitor #register-cell{background:#e8f5f1;border:1px solid #9bcfc5;color:#12594f;font-weight:600;padding:6px 10px;margin:6px 0;white-space:normal}
+#delivery-monitor .dm-register{scroll-margin-top:90px}
 #stage-error{color:var(--red)}
 .stage-short{display:none}
 @media(max-width:540px){
