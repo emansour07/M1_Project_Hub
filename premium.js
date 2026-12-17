@@ -61,12 +61,13 @@
    if(!motion()||el.dataset.pmCounted)return;const text=el.textContent.trim(),m=NUM.exec(text);if(!m)return;
    const key=(el.closest('[title],.kpi,.dm-kpis>div,.pm-glance>div')?.querySelector('span')?.textContent||'')+'|'+(el.closest('section,[id]')?.id||'');
    const target=parseFloat(m[2].replace(/,/g,'')),decimals=(m[2].split('.')[1]||'').length,commas=m[2].includes(',')||target>=1000;
-   el.dataset.pmCounted='1';const from=lastValue.has(key)?lastValue.get(key):0;lastValue.set(key,target);
-   if(from===target||!isFinite(target))return;
+   el.dataset.pmCounted='1';const seen=lastValue.has(key);lastValue.set(key,target);
+   // Count up once, from zero, the first time a figure appears; later updates show at once.
+   const from=0;if(seen||!isFinite(target)||target<=0)return;
    const fmt=v=>m[1]+(commas?v.toLocaleString('en-US',{minimumFractionDigits:decimals,maximumFractionDigits:decimals}):v.toFixed(decimals))+m[3];
    const ease=p=>1-Math.pow(1-p,4),t0=performance.now(),dur=Math.min(1400,600+Math.log10(Math.abs(target-from)+1)*220);
    // Stops at once if app.js writes a new value into the same element.
-   const step=now=>{if(el.textContent!==el.dataset.pmTick)return;const p=Math.min(1,(now-t0)/dur);el.textContent=p<1?fmt(from+(target-from)*ease(p)):text;el.dataset.pmTick=el.textContent;if(p<1)requestAnimationFrame(step);};
+   const step=now=>{if(el.textContent!==el.dataset.pmTick)return;const p=Math.min(1,(now-t0)/dur);el.textContent=p<1?fmt(Math.max(0,Math.min(target,target*ease(p)))):text;el.dataset.pmTick=el.textContent;if(p<1)requestAnimationFrame(step);};
    el.textContent=fmt(from);el.dataset.pmTick=el.textContent;requestAnimationFrame(step);
   }
   const COUNT='.pm-fig strong,.kpi strong,.dm-kpis strong,.pm-glance strong,.dc-series strong';
@@ -171,6 +172,7 @@
   const items=[...legend.querySelectorAll('button[data-monitor-state]')].map(b=>({state:b.dataset.monitorState,label:b.querySelector('span')?.textContent||'',value:b.querySelector('strong')?.textContent||'',pct:b.querySelector('small')?.textContent||'',pressed:b.getAttribute('aria-pressed')==='true'}));
   if(!items.length)return;
   const total=document.querySelector('#monitor-donut .dm-ring>div strong')?.textContent||'';
+  if(!/\d/.test(total)){document.querySelector('#overview>.pm-figures')?.remove();return;}
   let band=document.querySelector('#overview>.pm-figures');const sig=JSON.stringify([items,total]);if(band&&band.dataset.sig===sig)return;
   const esc=s=>String(s).replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[ch]);
   const fresh=!band;if(fresh){band=document.createElement('section');band.className='pm-figures';band.setAttribute('aria-label','Status at a glance');cover.after(band);}
