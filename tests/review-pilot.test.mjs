@@ -7,6 +7,14 @@ const name='M1-102-SAP-USA-42-ST200-DWG-XX-000001';
 const entries=[{name,scopeId:'Island-A33',discipline:'STR',formats:['.pdf','.dwg']}];
 const files=['pdf','dwg'].map((ext,i)=>({name:name+'-R00.'+ext,version:'v'+i}));
 const job={name:'Test',workflow:{id:'abc',copyFilesOptions:{enabled:true,allowOverride:true}},target:'4.2',source:'4.1',recipients:['k','d'],files};
+test('a drawing code discrepancy stays blocked, with a suggestion only when unique',()=>{
+ const wrong=[{name:name.replace('ST200','ST203')+'-R00.pdf'}];
+ const [c]=fileChecks(entries,wrong);
+ assert.equal(c.issue,'Not in the MIDP');
+ assert.ok(c.detail.includes(name));
+ assert.equal(fileChecks([...entries,{...entries[0],name:name.replace('ST200','ST202')}],wrong)[0].detail,'');
+ assert.equal(fileChecks(entries,[{name:wrong[0].name.replace('USA','USB')}])[0].detail,'');
+});
 test('only active ACC RFI workflows exempt arbitrary attachments',async()=>{
  assert.equal(isRfiWorkflow({name:'RFI_REVIEW',status:'ACTIVE'}),true);
  assert.equal(isRfiWorkflow({name:'RFI_REVIEW',status:'INACTIVE'}),false);
