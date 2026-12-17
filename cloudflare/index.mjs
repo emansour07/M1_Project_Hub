@@ -21,6 +21,7 @@ import companyEditorHtml from '../company/hub/templates/hub/company_editor.html'
 import operationsHtml from './operations.html';
 import reviewPilotHtml from './review-pilot.html';
 import {pilotRoute,pilotTick} from '../review-pilot.mjs';
+import {TeamPreview,isTeamPreview} from '../review-preview.mjs';
 const templates={submissionsHtml,progressFormHtml,progressRequestsHtml,assuranceImportHtml,receivedImportHtml,companyEditorHtml,operationsHtml,adminHtml,trackerEditorHtml,contentEditorHtml,remindersHtml,requirementsHtml};
 export class M1State extends DurableObject {
  constructor(ctx,env){super(ctx,env);this.storage=ctx.storage;this.application=new M1Application(ctx.storage,env,{...templates,reviewPilotHtml});}
@@ -29,6 +30,19 @@ export class M1State extends DurableObject {
  async assuranceTick(){if(this.application.env.FORMA_SYNC_ENABLED==='true')return syncIssues(this.application.env);}
  async progressMailTick(){return progressMailTick(this.application.env);}
  async checkPilot(){return pilotTick(this.application.env);}
+ async teamPreview(request){
+  if(!this.preview){
+   const env=this.application.env;
+   const origin=new URL(request.url).origin;
+   env.readProject=async key=>{
+    const r=await state(env).fetch(origin+'/api/'+key);
+    if(!r.ok)throw Error('Refresh the M1 '+key+' and try again.');
+    return r.json();
+   };
+   this.preview=new TeamPreview(env,reviewPilotHtml);
+  }
+  return this.preview.run(request);
+ }
  async ownerPilot(request){
   const env=this.application.env;
   // Read the existing project snapshots through the same project instance.
@@ -51,6 +65,7 @@ const pilot=env=>env.PROJECT_STATE.get(env.PROJECT_STATE.idFromName('m1-review-p
 export default {
  async fetch(request,env){
   const url=new URL(request.url);
+  if(isTeamPreview(url))return env.PROJECT_STATE.get(env.PROJECT_STATE.idFromName('m1-public-review-preview')).teamPreview(request);
   if(url.pathname==='/admin/review-pilot'||url.pathname.startsWith('/api/review-pilot/')){
    // The existing owner guard checks the signed session against the main project's current owner credential.
    const guard=await state(env).fetch(new Request(url.origin+'/admin/received',{headers:{Cookie:request.headers.get('cookie')||''},redirect:'manual'}));

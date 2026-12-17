@@ -1,0 +1,43 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {TeamPreview,isTeamPreview} from '../review-preview.mjs';
+import {prepare} from '../review-pilot.mjs';
+import {accLink} from '../review-pilot-aps.mjs';
+const base='https://test.local',prefix='/api/review-preview/';
+const post=(op,data,Origin=base)=>new Request(base+prefix+op,{method:'POST',headers:{Origin},body:JSON.stringify(data)});
+const link=accLink('urn:adsk.wipemea:fs.folder:co.test');
+test('team form needs no owner session, cannot write or read private records',async()=>{
+ const api=new TeamPreview({},'Form');
+ assert.equal(await (await api.run(new Request(base+'/submit'))).text(),'Form');
+ assert.deepEqual(await (await api.run(new Request(base+prefix+'status'))).json(),{connected:false});
+ for(const action of ['stage','part','begin','submit','check','members','preview/../submit'])assert.equal((await api.run(post(action,{}))).status,403);
+ assert.equal((await api.run(post('preview',{link}))).status,401);
+ assert.equal((await api.run(post('preview',{},'https://bad.example'))).status,403);
+ assert.equal(isTeamPreview(new URL(base+'/api/review-pilot/submit')),false);
+ assert.equal(isTeamPreview(new URL(base+'/api/forma/callback?state=editor_01')),false);
+});
+test('a public link preview uses the tester account, never the service reader',async()=>{
+ const name='M1-102-SAP-USA-42-ST200-DWG-XX-000001';
+ const env={readProject:async key=>key==='midp'?{entries:[{name,scopeId:'Island-A33',discipline:'STR',formats:['.pdf']}]}:{current:{reviews:[{status:'CLOSED'}]}}};
+ const service={workflow:async()=>({status:'ACTIVE',name:'ARX_STR_REVIEW',steps:[],copyFilesOptions:{enabled:false},privateField:'secret'}),inputs:async()=>assert.fail('no service reader')};
+ const preview={reader:{inputs:async()=>[{name:name+'-R00.pdf',sourceVersion:'secret?version=1',sourceId:'secret'}]}};
+ const plan=await prepare(env,service,{link},preview);
+ assert.equal(plan.plan.documents.length,1);
+ assert.equal(plan.routes[0].types.Drawings.name,'Drawings');
+ assert.equal(plan.routes[1].actual[1],'4.2_Approved_Review');
+ assert.equal(plan.signature,undefined);
+ assert.equal(plan.recipients,undefined);
+ assert.ok(!JSON.stringify(plan).includes('secret'));
+ const local=await prepare(env,service,{files:[{name:name+'-R00.pdf',size:123}]},{reader:null});
+ assert.deepEqual(local.plan.issues,[]);
+ assert.equal(local.checks[0].issue,'');
+});
+test('folder sign-in requests read only and rejects callback without its own verifier',async()=>{
+ const api=new TeamPreview({M1_LOGIN_CLIENT_ID:'test',M1_LOGIN_CLIENT_SECRET:'test'},'');
+ const response=await api.run(new Request(base+prefix+'login'));
+ const url=new URL(response.headers.get('location'));
+ assert.equal(url.searchParams.get('scope'),'data:read');
+ assert.equal(url.searchParams.get('code_challenge_method'),'S256');
+ const callback=await api.run(new Request(base+'/api/forma/callback?state='+url.searchParams.get('state')+'&code=test'));
+ assert.equal(callback.headers.get('location'),'/submit?acc=failed');
+});

@@ -597,9 +597,12 @@ main .kpi-strip>.kpi>span{font-weight:650;color:var(--muted);text-transform:uppe
 @media(max-width:600px){#monitor-curve,#monitor-stages{padding:12px}#stage-summary :is(td,th){padding:8px 4px;font-size:12px}#delivery-monitor #stage-summary button{font-size:12px}}
 
 /* Engineering delivery · submission workspace */
-#section-nav a[href="#submit"]{display:inline-flex;align-items:center;gap:7px;background:#f7d797;color:#573710;font-weight:700;border:1px solid #eac17c}
-#section-nav a[href="#submit"]::before{content:"↑";font-size:16px;line-height:1}
-#section-nav a[href="#submit"]:is(:hover,[aria-current=page]){background:#a74719;color:white;border-color:#a74719}
+.topbar nav button[data-workspace="submit"]{display:inline-flex;align-items:center;gap:7px;background:#ffdc99;color:#432e0f;font-weight:700;border:1px solid #eac17c;min-height:42px;padding:10px 14px}
+.topbar nav button[data-workspace="submit"]::before{content:"↑";font-size:16px;line-height:1}
+.topbar nav button[data-workspace="submit"]:is(:hover,[aria-pressed=true]){background:#ffebc7;border-color:#fff;box-shadow:inset 0 -3px #cf8025}
+.workspace-nav:has(#section-nav a:only-child[href="#submit"]){display:none}
+#submit-live{margin-top:16px}
+#submit-live a{color:#d4ebe4;font-size:13px;text-decoration:underline;text-underline-offset:3px}
 .submit-banner{display:grid;grid-template-columns:1.25fr 1fr;align-items:center;gap:32px;padding:clamp(22px,3vw,46px);background:linear-gradient(112deg,#0c403e,#146a5e 75%,#217968);border-radius:18px;box-shadow:0 8px 28px #21423d14;color:white;margin-bottom:18px}
 .submit-banner small{font-size:11px;letter-spacing:2px;color:#b2e2d4;font-weight:700}
 .submit-banner h1{font-size:clamp(26px,3.4vw,46px);margin:14px 0 10px;color:white;line-height:1.08;letter-spacing:-.04em}

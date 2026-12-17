@@ -24,11 +24,11 @@ async function verifyOpen(env,files){
  checkOverlap(files,data.current.reviews);
  return data.current.reportAt;
 }
-async function prepare(env,a,p){
+export async function prepare(env,a,p,preview=null){
  const folder=p.link?sourceFolder(p.link):null;
  const workflow=await a.workflow(p.workflow);
  const rfi=isRfiWorkflow(workflow);
- const files=folder?await a.inputs(folder,rfi):p.files?.map(({name,size})=>{
+ const files=folder?await (preview?preview.reader:a).inputs(folder,rfi):p.files?.map(({name,size})=>{
   if(typeof name!=='string'||!Number.isSafeInteger(size)||size<=0||size>MAX_FILE)throw Error('Use files up to 512 MB each.');
   return {name,size};
  });
@@ -40,6 +40,17 @@ async function prepare(env,a,p){
  let plan,checkedAt;
  try{
   plan=rfi?rfiPlan(files,p):packagePlan(snapshot.entries,files,p.revision,p.types);
+  if(preview){
+   try{checkedAt=rfi?null:await verifyOpen(env,files);}catch(e){plan.issues.push(e.message)}
+   const types=[...new Set(files.map(f=>f.type).filter(Boolean))];
+   if(workflow.copyFilesOptions.enabled&&types.length>1)plan.issues.push('For mixed file types, choose a workflow with automatic copying off.');
+   return {
+    name:clean(p.name||'',255)||plan.suggested,checks,checkedAt,plan,
+    workflow:{name:workflow.name,steps:workflow.steps.map(s=>({name:s.name})),copyFilesOptions:{enabled:workflow.copyFilesOptions.enabled}},
+    files:files.map(f=>({name:f.name,size:f.size,type:f.type,sourceVersion:f.sourceVersion?.split('version=').pop()})),
+    routes:plan.paths.map(actual=>({actual,types:Object.fromEntries(types.map(name=>[name,{name}]))}))
+   };
+  }
   checkedAt=rfi?null:await verifyOpen(env,files);
  const routes=[];
  for(const path of plan.paths)routes.push(await a.route(path,plan.aliases));

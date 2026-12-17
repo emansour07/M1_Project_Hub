@@ -3,7 +3,8 @@ import {fileChecks} from './review-file-checks.mjs';
 import {installReviewGuide} from './review-guide.mjs';
 let H,sources={};const $=id=>document.getElementById(id);
 export const workspaceGroups=[
- {id:'delivery',title:'Engineering delivery',kind:'Live registers',pages:[['overview','Delivery overview'],['models','Model production'],['midp','Deliverables & MIDP'],['submit','Submit for review'],['reviews','Review workflows'],['received','Original design availability']]},
+ {id:'delivery',title:'Engineering delivery',kind:'Live registers',pages:[['overview','Delivery overview'],['models','Model production'],['midp','Deliverables & MIDP'],['reviews','Review workflows'],['received','Original design availability']]},
+ {id:'submit',title:'Submit for review',kind:'Package checks',pages:[['submit','Submit for review']]},
  {id:'quality',title:'Coordination & assurance',kind:'Live checks & records',pages:[['assurance','Issues, RFIs & QA/QC'],['checker','Delivery checks'],['requirements','Engineering requirements']]},
  {id:'team',title:'Team workspace',kind:'Actions & procedures',pages:[['duties','Sharing & submissions']]},
  {id:'reference',title:'Project reference',kind:'Knowledge & project context',pages:[['knowledge','Assets, codes & people']]}
@@ -28,8 +29,9 @@ function installSubmissionPage(overview){
   <div><small>M1 &nbsp; / &nbsp; ENGINEERING DELIVERY</small>
    <h1>Submit for review</h1>
    <p>Select an ACC workflow, name the review and add local files or an M1 folder link.</p>
-   <a id="submit-open" target="_blank" rel="noopener">Open submission form &nbsp; ↗</a>
-   <span id="submit-access">Owner pilot · One package</span>
+   <a id="submit-open" target="_blank" rel="noopener">Test a package &nbsp; ↗</a>
+   <span id="submit-access">Public preview · No files sent</span>
+   <div id="submit-live"><a target="_blank" rel="noopener">Live ACC submission · Owner access ↗</a></div>
   </div>
   <div class="submit-route">
    <div><b>4.1</b><div><strong>Issued for review</strong><p>Stage › Discipline › Asset › Revision</p></div></div>
@@ -44,8 +46,10 @@ function installSubmissionPage(overview){
   <label for="submit-files">Choose files<input type="file" multiple id="submit-files"></label>
   <div id="submit-result" aria-live="polite"></div>
  </section>`;
- if(H.config.apiOrigin&&!H.config.companyServer)$('submit-open').href=H.config.apiOrigin+'/admin/review-pilot';
- else{$('submit-open').hidden=true;$('submit-access').textContent='File checks only';}
+ if(H.config.apiOrigin&&!H.config.companyServer){
+  $('submit-open').href=H.config.apiOrigin+'/submit';
+  $('submit-live').firstElementChild.href=H.config.apiOrigin+'/admin/review-pilot';
+ }else{$('submit-open').hidden=$('submit-live').hidden=true;$('submit-access').textContent='File checks only';}
  $('submit-files').onchange=renderFileCheck;
 }
 function renderFileCheck(){

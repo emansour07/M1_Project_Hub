@@ -9,6 +9,7 @@ h1{font-size:30px;letter-spacing:-1px;margin:4px 0 18px}h2{margin:0 0 15px;font-
 </style></head><body><main>
 <header><small>M1 &nbsp; / &nbsp; ENGINEERING DELIVERY</small><span class="pill">Owner pilot · One package</span></header>
 <h1>Submit for review</h1>
+<p id="testHint" hidden>Check your package and preview both destinations. This test sends file names and sizes for checking. It won’t upload files, start a review or email anyone.</p>
 <p id="notice" role="alert"></p>
 <section id="job" hidden><div class="line"><h2 id="jobname"></h2><button id="check">Check ACC</button></div><div id="history"></div></section>
 <div class="grid" id="editor">
@@ -22,6 +23,8 @@ h1{font-size:30px;letter-spacing:-1px;margin:4px 0 18px}h2{margin:0 0 15px;font-
 <div class="switch"><button type="button" id="local" aria-pressed="true">Local files</button><button type="button" id="acc" aria-pressed="false">ACC folder</button></div>
 <div id="drop" class="drop">Drop files here or browse<input aria-label="Browse files" type="file" multiple id="files"></div>
 <input id="link" hidden type="url" aria-label="ACC folder link" placeholder="Paste the M1 ACC folder link">
+<p id="connect" hidden><a href="/api/review-preview/login">Sign in with Autodesk to read this folder ↗</a></p>
+<p id="disconnect" hidden>Connected with your Autodesk account. <button type="button" id="logout">Disconnect</button></p>
 <p class="hint" id="sourceHint">Select up to 100 files for one asset, discipline, stage and revision.</p>
 <div id="unknown"></div>
 <details open id="controllers"><summary>Document Control · Kamran Shabbir and Swarnava Das</summary><label for="dc0">Kamran Shabbir</label><select id="dc0"></select>
@@ -39,13 +42,29 @@ const $=id=>document.getElementById(id);
 const node=(parent,tag,value,cls='')=>{const e=document.createElement(tag);e.className=cls;e.textContent=value;parent.append(e);return e};
 const line=(parent,title,body)=>{const div=node(parent,'div','','item');node(div,'b',title);node(div,'span',body);return div};
 let local=true,plan,busy=false;
+const previewOnly=location.pathname==='/submit';
+let connected=false;
+if(previewOnly){
+ document.title='M1 · Test a submission';
+ document.querySelector('.pill').textContent='Team test · Preview only';
+ $('testHint').hidden=false;$('controllers').hidden=true;
+ $('confirm').remove();$('job').remove();
+}
 async function req(path,data){
- const r=await fetch('/api/review-pilot/'+path,data===undefined?{}:{method:'POST',headers:{'Content-Type':data instanceof Blob?'application/octet-stream':'application/json'},body:data instanceof Blob?data:JSON.stringify(data)});
- const value=await r.json();if(!r.ok)throw Error(value.error||'Refresh and check your owner session.');return value;
+ const r=await fetch((previewOnly?'/api/review-preview/':'/api/review-pilot/')+path,data===undefined?{}:{method:'POST',headers:{'Content-Type':data instanceof Blob?'application/octet-stream':'application/json'},body:data instanceof Blob?data:JSON.stringify(data)});
+ if(previewOnly&&r.status===401){connected=false;syncAccount()}
+ const value=await r.json();if(!r.ok)throw Error(value.error||'Refresh the form and try again.');return value;
 }
 function warn(e){$('notice').textContent+=e.message+'\n'}
-function clear(){plan=null;$('agree').checked=false;$('confirm').hidden=$('send').disabled=true;$('summary').textContent='Preview the package to see file checks and destinations.'}
-function mode(v){local=v;$('drop').hidden=!v;$('link').hidden=v;$('link').disabled=v;$('link').required=!v;$('local').setAttribute('aria-pressed',v);$('acc').setAttribute('aria-pressed',!v);clear()}
+function clear(){plan=null;if(!previewOnly){$('agree').checked=false;$('confirm').hidden=$('send').disabled=true}$('summary').textContent='Preview the package to see file checks and destinations.'}
+function syncAccount(){
+ $('connect').hidden=!previewOnly||local||connected;
+ $('disconnect').hidden=!previewOnly||!connected;
+ $('preview').disabled=busy||previewOnly&&!local&&!connected;
+}
+function mode(v){local=v;$('drop').hidden=!v;$('link').hidden=v;$('link').disabled=v||busy;$('link').required=!v;$('local').setAttribute('aria-pressed',v);$('acc').setAttribute('aria-pressed',!v);clear();syncAccount()}
+$('logout').onclick=async()=>{try{await req('logout',{});connected=false;clear();syncAccount()}catch(e){warn(e)}};
+$('connect').querySelector('a').onclick=()=>{try{sessionStorage.setItem('previewDraft',JSON.stringify({link:$('link').value,workflow:$('workflow').value,name:$('name').value}))}catch{}};
 $('local').onclick=()=>mode(true);$('acc').onclick=()=>mode(false);$('link').disabled=true;
 $('form').oninput=clear;
 $('drop').ondragover=e=>e.preventDefault();
@@ -60,7 +79,7 @@ function resetInput(){
  }
 }
 $('files').onchange=resetInput;$('link').onchange=resetInput;
-function lock(v){busy=v;for(const el of $('form').elements)el.disabled=v;$('link').disabled=v||local}
+function lock(v){busy=v;for(const el of $('form').elements)el.disabled=v;$('link').disabled=v||local;syncAccount()}
 function show(p){
  const out=$('summary');out.replaceChildren();
  if(p.checks?.length){
@@ -70,7 +89,7 @@ function show(p){
   for(const c of [...p.checks].sort((a,b)=>Number(!!b.issue)-Number(!!a.issue))){const el=line(panel,c.name,[c.issue||'Matched',c.detail].filter(Boolean).join(' · '));if(c.issue)el.classList.add('problem')}
  }
  if(p.blocked){node(out,'p',p.reason,'problem');if(p.reason.startsWith('Enter the package revision')){$('rev').hidden=false;$('revision').focus()}return}
- line(out,'Document Control',p.recipients.filter(Boolean).join(' · '));
+ if(!previewOnly)line(out,'Document Control',p.recipients.filter(Boolean).join(' · '));
  for(const d of p.plan.documents.filter(d=>!d.type)){
   if(Array.from($('unknown').querySelectorAll('select')).some(s=>s.dataset.number===d.number))continue;
   const field=node($('unknown'),'label','Type · '+d.number);const sel=node(field,'select','');sel.dataset.number=d.number;
@@ -81,21 +100,22 @@ function show(p){
  line(out,p.workflow.name,p.workflow.steps.map(s=>s.name).join(' → '));
  for(const [i,r] of p.routes.entries()){
   const card=node(out,'div','','path');
-  node(card,'strong',i?'4.2 · Approved':'4.1 · For review');node(card,'p',r.actual.join(' › '));node(card,'b',r.missing.length?'Create '+r.missing.join(' › '):'Existing folder');
-  for(const [type,dest] of Object.entries(r.types))node(card,'div','↳ '+dest.name+' · '+p.files.filter(f=>f.type===type).length+' files · '+(dest.id?'Existing':'Create'));
+  node(card,'strong',i?'4.2 · Approved':'4.1 · For review');node(card,'p',r.actual.join(' › '));node(card,'b',previewOnly?'Planned destination':r.missing.length?'Create '+r.missing.join(' › '):'Existing folder');
+  for(const [type,dest] of Object.entries(r.types))node(card,'div','↳ '+dest.name+' · '+p.files.filter(f=>f.type===type).length+' files'+(previewOnly?'':' · '+(dest.id?'Existing':'Create')));
  }
- node(out,'p',p.workflow.copyFilesOptions.enabled?'ACC copies approved versions under the workflow’s '+p.workflow.copyFilesOptions.condition+' rule.':'The dashboard will copy the reviewed versions after full approval.','hint');
+ if(!previewOnly)node(out,'p',p.workflow.copyFilesOptions.enabled?'ACC copies approved versions under the workflow’s '+p.workflow.copyFilesOptions.condition+' rule.':'The dashboard will copy the reviewed versions after full approval.','hint');
  if(p.checkedAt)line(out,'ARX reviews checked',new Date(p.checkedAt).toLocaleString());
  const list=node(out,'div','','scroll');for(const f of p.files)line(list,f.name,(f.type||'Type pending')+' · '+(f.sourceVersion?'ACC version '+f.sourceVersion.split('version=').pop():f.size.toLocaleString()+' bytes'));
  for(const issue of p.plan.issues)node(out,'p',issue,'problem');
- $('confirm').hidden=!!p.plan.issues.length;
+ if(previewOnly)node(out,'p',p.plan.issues.length?'Resolve the flagged items before submitting.':'Preview complete. No files were sent. Live submission rechecks both ACC destinations.','path');
+ else $('confirm').hidden=!!p.plan.issues.length;
 }
 $('form').onsubmit=async e=>{
  e.preventDefault();if(busy)return;
  $('notice').textContent='';clear();lock(true);$('progress').textContent=$('rfi').hidden?'Checking the MIDP and ACC folders…':'Checking RFI attachments and ACC folders…';
  try{plan=await req('preview',inputs());show(plan)}catch(e){warn(e)}finally{lock(false);$('progress').textContent=''}
 };
-$('agree').onchange=()=>$('send').disabled=!$('agree').checked||busy;
+if(!previewOnly)$('agree').onchange=()=>$('send').disabled=!$('agree').checked||busy;
 function historyView(j){
  if(!j)return;
  $('editor').hidden=true;$('job').hidden=false;$('jobname').textContent=j.name;
@@ -110,7 +130,7 @@ function historyView(j){
  }
  for(const f of j.files)line(out,f.name,f.staged?'Staged in 4.1':'Pending');
 }
-$('send').onclick=async()=>{
+if(!previewOnly)$('send').onclick=async()=>{
  if(busy||!plan||!$('agree').checked)return;
  $('notice').textContent='';lock(true);$('confirm').hidden=true;$('bar').hidden=false;
  const key='?signature='+plan.signature;
@@ -133,10 +153,27 @@ async function status(){
  $('mail').textContent=data.mail?'Email configured. Notifications follow verified approval.':'Email is not connected. Notifications will stay pending until the mailbox is enabled.';
  return data.job;
 }
-$('check').onclick=async()=>{try{historyView((await req('check',{})).job)}catch(e){warn(e)}};
-status().then(j=>{
+if(!previewOnly)$('check').onclick=async()=>{try{historyView((await req('check',{})).job)}catch(e){warn(e)}};
+async function initPreview(){
+ const data=await req('status');connected=data.connected;
+ const result=new URLSearchParams(location.search).get('acc');
+ if(result){
+  mode(false);
+  if(!connected)warn(Error('Autodesk sign-in was not completed. Try again or use local files.'));
+  history.replaceState(null,'','/submit');
+ }
+ syncAccount();
+}
+(previewOnly?initPreview():status()).then(j=>{
  if(j)return;
- req('workflows').then(ws=>{$('workflow').replaceChildren(new Option('Choose an active workflow',''),...ws.map(w=>{const o=new Option(w.name,w.id);o.dataset.rfi=String(w.rfi);return o}))}).catch(e=>{$('workflow').replaceChildren(new Option('Unable to load workflows',''));warn(e)});
+ req('workflows').then(ws=>{
+  $('workflow').replaceChildren(new Option('Choose an active workflow',''),...ws.map(w=>{const o=new Option(w.name,w.id);o.dataset.rfi=String(w.rfi);return o}));
+  if(previewOnly)try{
+   const d=JSON.parse(sessionStorage.getItem('previewDraft'));sessionStorage.removeItem('previewDraft');
+   if(d&&!local){$('link').value=d.link;$('name').value=d.name;if(ws.some(w=>w.id===d.workflow)){$('workflow').value=d.workflow;$('workflow').onchange()}}
+  }catch{}
+ }).catch(e=>{$('workflow').replaceChildren(new Option('Unable to load workflows',''));warn(e)});
+ if(previewOnly)return;
  req('members').then(ms=>{
   ms.forEach((m,i)=>{const el=$('dc'+i);el.replaceChildren(new Option('Choose a verified member',''),...m.options.map(u=>new Option(u.name+' · '+u.email,u.email)));if(m.options.length===1)el.selectedIndex=1;if(!m.options.length)warn(Error('No confirmed member found for '+m.key))});
   if(ms.length===2&&ms.every(m=>m.options.length===1))$('controllers').open=false;
