@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {deliveryScope,filterDeliveryMonitor,stageQuantities,packageRow} from '../delivery-monitor-core.mjs';
+import {midpScope} from '../midp-export-scope.mjs';
+import {createStageWorkbook} from '../delivery-monitor-xlsx.mjs';
+import {excelFilename} from '../excel-filename.mjs';
+
+const row=(scopeId,stage)=>({stage,scopeId,projectStage:stage,region:scopeId.split('-')[0],discipline:'STR',name:'M1-102-SAP-USA-'+stage+'-ST201-DWG-XX-000001'});
+const rows=[row('Island-G01','22'),row('Island-G01','32'),row('Island-G01','42'),row('Island-A33','42'),row('Island-A33','05'),row('Island-EW-UTL','32'),row('Project-GEN','XX')];
+test('stage table and MIDP share the asset-specific original/additional split',()=>{
+ for(const r of rows)assert.equal(deliveryScope(r),midpScope(r));
+ const summary=stageQuantities([...rows,{isUnmapped:true}]);
+ assert.deepEqual(summary.total,{original:4,additional:3,total:7});
+ assert.deepEqual(summary.stages.map(r=>[r.stage,r.original,r.additional]),[['22',1,0],['32',0,2],['42',1,1],['05',1,0],['XX',1,0]]);
+ assert.deepEqual(filterDeliveryMonitor(rows,{deliveryScope:['additional'],stage:['42'],region:['Island'],discipline:['STR']}),[rows[3]]);
+ assert.deepEqual(filterDeliveryMonitor(rows,{deliveryScope:['original','additional']}),rows);
+ assert.equal(deliveryScope(packageRow({...rows[3],sourceName:'M1_TIDP_GEN.xlsx'})),'additional');
+ assert.equal(filterDeliveryMonitor([{isUnmapped:true}],{deliveryScope:['original']}).length,0);
+});
+test('stage download retains repeated TIDP numbers and includes filtered totals, source rows and scope in the filename',()=>{
+ const source=[{...rows[3],row:23,sheet:'STR'},{...rows[3],row:24,sheet:'STR'}];
+ const name=excelFilename('Deliverables_by_Stage',{date:'2026-12-17',filters:{deliveryScope:['additional'],stage:['42']}});
+ assert.match(name,/Additional-Scope_RIBA4-42/);
+ const book=createStageWorkbook(source,'2026-12-17','Island',name);
+ assert.equal(book.fileName,name);
+ const sheet=i=>book.files['xl/worksheets/sheet'+i+'.xml'];
+ assert.match(sheet(1),/SUBTOTAL\(109,D4:D4\)<\/f><v>2<\/v>/);
+ assert.match(sheet(2),/SUBTOTAL\(109,F4:F4\)<\/f><v>2<\/v>/);
+ assert.equal(sheet(3).split(source[0].name).length-1,2);
+ assert.match(sheet(3),/r="O5"[^>]*><v>24<\/v>/);
+ assert.throws(()=>createStageWorkbook([]),/No matching/);
+});

@@ -39,6 +39,7 @@ export function excelFilename(kind,{date,filters:f={},mode='all',workflow='',com
  const base=midp?'M1-FXX-SAP-XXX-XX-GB001-MDP-XX-000001'+({original:'_Original_Scope',additional:'_Additional_Scope'}[scope]||''):'M1_'+kind;
  const tags=[
   combine?'Combined-Assets':'',
+  !midp&&list(f.deliveryScope).length===1?(list(f.deliveryScope)[0]==='original'?'Original-Scope':'Additional-Scope'):'',
   completed?'Completed':multi(f.state,'Statuses',s=>states[s]||s),
   list(f.inArxReviews).length?'In-ARX-Reviews':'',
   list(f.internalOnly).length?'Internal-Only':'',

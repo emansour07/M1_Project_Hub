@@ -1,6 +1,6 @@
 // Executive Excel export of the delivery status dashboard: native, editable doughnut and bar charts that read from the cells beside them.
 // Figures are deliverable status quantities for the current selection, never engineering progress.
-import {DELIVERY_STATES,VENDOR_DISCIPLINES,deliveryCounts,deliveryRates,deliveryGroups,deliveryHighlights,statusLabel,deliveryStatusLabel} from './delivery-monitor-core.mjs';
+import {deliveryScope,stageQuantities,DELIVERY_STATES,VENDOR_DISCIPLINES,deliveryCounts,deliveryRates,deliveryGroups,deliveryHighlights,statusLabel,deliveryStatusLabel} from './delivery-monitor-core.mjs';
 import {stageLabel} from './delivery-core.mjs';
 import {mainRegisterTable} from './delivery-gaps-ui.mjs';
 
@@ -169,6 +169,54 @@ export function createDeliveryWorkbook({rows,report,fileName,registerRows=null,c
  return assembleSheets(sheets,fileName||'M1_Delivery_Status_'+report.asOf+'.xlsx');
 }
 
+export function createStageWorkbook(rows,date,context,fileName){
+ const selected=rows.filter(r=>!r.isUnmapped);
+ if(!selected.length)throw Error('No matching deliverables.');
+ const {stages,total}=stageQuantities(selected);
+ const labels=new Map(stages.map(s=>[s.stage,s.label]));
+ const groups=new Map(),list=[];
+ for(const row of selected){
+  const asset=row.assetLabel||row.scopeName||row.scopeId||'';
+  const scope=deliveryScope(row)==='additional'?'Additional':'Original';
+  const dims=[row.region||'',asset,row.discipline||'',scope];
+  const id=JSON.stringify(dims);
+  if(!groups.has(id))groups.set(id,{dims,counts:new Map(),total:0});
+  const g=groups.get(id);
+  g.counts.set(row.stage,(g.counts.get(row.stage)||0)+1);g.total++;
+  list.push([...dims,labels.get(row.stage),row.name,row.description,row.category,deliveryStatusLabel(row),
+   row.plannedDate,row.sapacDate,row.maceDate,row.sourceName,row.sheet,row.row]);
+ }
+ function tab(name,widths,headers,body,sums=[]){
+  const g=sheet(name,widths);
+  g.set(0,0,'M1   /   '+name,S.title);g.heights[0]=30;
+  g.set(1,0,[date,context].filter(Boolean).join('  ·  '),S.quiet);g.heights[1]=22;
+  headers.forEach((title,i)=>g.set(2,i,title,S.headLeft));g.heights[2]=26;
+  g.freeze=3;g.filter='A3:'+letter(headers.length-1)+(body.length+3);
+  body.forEach((values,i)=>values.forEach((v,c)=>g.set(i+3,c,v,typeof v==='number'?S.int:S.cell)));
+  if(sums.length){
+   const end=body.length+3;
+   headers.forEach((_,i)=>{
+    const n=i-(headers.length-sums.length);
+    g.set(end,i,n>=0?{subtotal:letter(i)+'4:'+letter(i)+end,cached:sums[n]}:i===0?'Total':'',n>=0?S.totalInt:S.totalText);
+   });
+   g.heights[end]=24;
+  }
+  return g;
+ }
+ const qty=s=>[s.original,s.additional,s.total];
+ const summary=tab('Deliverables by stage',[29,20,20,18],['Stage','Original','Additional','Total'],stages.map(s=>[s.label,...qty(s)]),qty(total));
+ const matrix=[...groups.values()].sort((a,b)=>a.dims.join('|').localeCompare(b.dims.join('|'),'en',{numeric:true}))
+  .map(g=>[...g.dims,...stages.map(s=>g.counts.get(s.stage)||0),g.total]);
+ const dims=['Region','Asset','Discipline','Scope'];
+ const breakdown=tab('Assets and disciplines',[18,65,17,16,...stages.map(()=>19),14],[...dims,...labels.values(),'Total'],matrix,[...stages.map(s=>s.total),total.total]);
+ const detail=tab('Deliverables',[18,65,17,16,19,52,86,20,31,19,19,19,70,15,10],
+  [...dims,'Stage','Document number','Description','Type','Status','Planned','ARX → SAPAC','SAPAC → MACE','TIDP','Tab','Row'],list);
+ return assembleSheets([summary,breakdown,detail],fileName||'M1_Deliverables_by_Stage_'+date+'.xlsx');
+}
+export async function exportStageXlsx(rows,date,context,fileName){
+ const zip=await loadZip();
+ downloadWorkbook(createStageWorkbook(rows,date,context,fileName),zip);
+}
 export function createPackageWorkbook({packages,totals,headers},date,context,fileName){
  if(!packages.length)throw Error('No matching packages.');
  const g=sheet('Packages',[9,34,20,19,35,34,15,14,14,12,13]);

@@ -1,3 +1,4 @@
+import {deliveryScope} from './delivery-monitor-core.mjs';
 import {excelFilename} from './excel-filename.mjs';
 import {setupDeliveryMonitor,updateDeliveryMonitor} from './delivery-monitor-ui.mjs';
 import {contractNameHtml,assetCodes} from './asset-names.mjs';
@@ -30,7 +31,7 @@ document.addEventListener('m1-companies',e=>{companySettings=e.detail.settings;u
 let reviewDates,modelDates;
 let assetMapping=null,scopeData=null,midpData={entries:[],source:null},midpPage=0;
 let snapshot=null,modelData={baseline:{assets:[],disciplines:[],requirements:[]},scan:null},matrix=buildMatrix(modelData.baseline,null),guide='assets',busy=false;
-const palette=['#228466','#c9861c','#b3261e','#397fbe','#9b7cac','#8c927b'];
+const palette=['#1d6b61','#d27a2e','#a63446','#c2a062','#2f8a5f','#a19d95'];
 const date=t=>t?new Date(t).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}):'—';
 const stamp=t=>t?new Date(t).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'';
 const empty=(title,body)=>`<div class="empty"><span class="empty-mark">↗</span><strong>${esc(title)}</strong><p>${esc(body)}</p></div>`;
@@ -122,15 +123,19 @@ function showModel(key){const f=modelData.scan?.files.find(f=>f.modelKey===key);
 function midpPlannedCard(title,value,state){const active=readMidpSelection('plannedStatus').includes(state);return '<button type="button" class="kpi '+(state==='without'?'gold':'')+'" data-midp-planned="'+state+'" '+(!value&&!active?'disabled':'')+' aria-pressed="'+active+'"><span>'+esc(title)+'</span><strong>'+value+'</strong><small>'+(active?'Filter active · click to clear':'Click to filter register')+'</small></button>';}
 $('midp-kpis').onclick=e=>{const card=e.target.closest('[data-midp-planned]');if(!card)return;const chosen=readMidpSelection('plannedStatus'),value=card.dataset.midpPlanned;setMidpSelection('plannedStatus',chosen.includes(value)?[]:[value]);midpPage=0;renderMidp();$('midp-rows').closest('.register').scrollIntoView({behavior:'smooth',block:'start'});};
 function midpFilters(){return {...Object.fromEntries(MIDP_FILTER_KEYS.map(k=>[k,readMidpSelection(k)])),start:$('midp-start').value,end:$('midp-end').value,q:$('midp-search').value};}
-document.addEventListener('m1-midp-filter',e=>{for(const id of ['start','end','search'])$('midp-'+id).value='';for(const key of MIDP_FILTER_KEYS)setMidpSelection(key,[]);renderMidp();for(const [key,value] of Object.entries(e.detail)){if(MIDP_FILTER_KEYS.includes(key))setMidpSelection(key,value);else $('midp-'+key).value=value;}midpPage=0;renderMidp();location.hash='#midp';});
-function midpRangeRows(){return filterDeliverables(midpData.entries||[],midpFilters());}
+document.addEventListener('m1-midp-filter',e=>{$('midp-export-scope').value='combined';for(const id of ['start','end','search'])$('midp-'+id).value='';for(const key of MIDP_FILTER_KEYS)setMidpSelection(key,[]);renderMidp();for(const [key,value] of Object.entries(e.detail)){if(MIDP_FILTER_KEYS.includes(key))setMidpSelection(key,value);else $('midp-'+key).value=value;}midpPage=0;renderMidp();location.hash='#midp';});
+function midpScopeEntries(){
+ const mode=$('midp-export-scope')?.value||'combined',rows=midpData.entries||[];
+ return mode==='combined'?rows:rows.filter(r=>deliveryScope(r)===mode);
+}
+function midpRangeRows(rows=midpScopeEntries()){return filterDeliverables(rows,midpFilters());}
 function renderMidp(){
- const all=midpData.entries||[],selected=midpFilters(),facets=deliverableFacets(all,selected);
+ const all=midpScopeEntries(),selected=midpFilters(),facets=deliverableFacets(all,selected);
  for(const [key,values] of Object.entries(facets)){
   const label=value=>key==='stage'?stageLabel(value):key==='asset'?(all.find(r=>r.scopeId===value)?.scopeName?assetCodes(value).label+' · '+all.find(r=>r.scopeId===value).scopeName:assetCodes(value).label):key==='parcel'?({'102':'102 — Island','121':'121 — Mainland','Unconfirmed':'Parcel unconfirmed'})[value]||value:key==='plannedStatus'?({with:'With planned dates',without:'No valid planned date'})[value]:value==='<blank>'?'Not filled':value;
   paintMidpFilter(key,values,selected[key],label,v=>originatorDot(key==='asset'?originatorPalette.assets.get(v):key==='actualOriginator'?originatorPalette.companies.get(v):null));
  }
- const dated=all.filter(r=>r.plannedDate).length,dateContext=filterDeliverables(all,{...selected,plannedStatus:''}),contextDated=dateContext.filter(r=>r.plannedDate).length,a=$('midp-start').value,b=$('midp-end').value,range=midpRangeRows(),rows=range,pages=Math.max(1,Math.ceil(rows.length/50));midpPage=Math.min(midpPage,pages-1);
+ const dated=all.filter(r=>r.plannedDate).length,dateContext=filterDeliverables(all,{...selected,plannedStatus:''}),contextDated=dateContext.filter(r=>r.plannedDate).length,a=$('midp-start').value,b=$('midp-end').value,range=midpRangeRows(all),rows=range,pages=Math.max(1,Math.ceil(rows.length/50));midpPage=Math.min(midpPage,pages-1);
  $('midp-kpis').innerHTML=kpi('In-scope deliverables',all.length,'One per TIDP row')+midpPlannedCard('With planned dates',contextDated,'with')+midpPlannedCard('No valid planned date',dateContext.length-contextDated,'without')+kpi('Matching deliverables',range.length,a||b?'Selected filters · inclusive date range':'Selected filters');
  renderMidpSummary(all,selected,range);
  renderSubmissionPanel(midpData,range);
@@ -141,7 +146,8 @@ function renderMidp(){
  $('midp-page').textContent='Page '+(midpPage+1)+' of '+pages+' · '+rows.length+' deliverables';$('midp-prev').disabled=midpPage===0;$('midp-next').disabled=midpPage===pages-1;
 }
 for(const id of ['midp-start','midp-end','midp-search',...MIDP_FILTER_KEYS.map(k=>'midp-'+k)])$(id).addEventListener('input',()=>{midpPage=0;renderMidp();});
-$('midp-clear').onclick=()=>{for(const id of ['start','end','search'])$('midp-'+id).value='';for(const key of MIDP_FILTER_KEYS)setMidpSelection(key,[]);midpPage=0;renderMidp();};$('midp-prev').onclick=()=>{midpPage--;renderMidp();};$('midp-next').onclick=()=>{midpPage++;renderMidp();};
+$('midp-export-scope').onchange=()=>{midpPage=0;renderMidp();};
+$('midp-clear').onclick=()=>{$('midp-export-scope').value='combined';for(const id of ['start','end','search'])$('midp-'+id).value='';for(const key of MIDP_FILTER_KEYS)setMidpSelection(key,[]);midpPage=0;renderMidp();};$('midp-prev').onclick=()=>{midpPage--;renderMidp();};$('midp-next').onclick=()=>{midpPage++;renderMidp();};
 setupSubmissionPanel(config,{csv});
 $('midp-source').href='https://acc.autodesk.eu/docs/files/projects/e80ed581-2f73-4b70-a8d1-f100b9b95f4d?folderUrn=urn%3Aadsk.wipemea%3Afs.folder%3Aco.3hNWncQDQZqVV9YPTm7Pyg';
 $('midp-export').onclick=async()=>{const button=$('midp-export');button.disabled=true;button.textContent='Preparing Excel…';try{const filters=midpFilters(),exportScope=$('midp-export-scope').value,fileName=excelFilename('MIDP',{scope:exportScope,filters,date:DateRules.dateKey(Date.now())}),res=await fetch(config.apiOrigin+'/api/midp/export?'+new URLSearchParams(Object.fromEntries(Object.entries({...filters,exportScope}).map(([k,v])=>[k,Array.isArray(v)?JSON.stringify(k==='discipline'?v.map(tidpDisciplineName):v):v]))),{cache:'no-store'});if(!res.ok){const error=await res.json();throw Error(error.error||'Export unavailable.');}const url=URL.createObjectURL(await res.blob()),link=document.createElement('a');link.href=url;link.download=fileName;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){$('midp-note').textContent=e.message;}finally{renderMidp();}};

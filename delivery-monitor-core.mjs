@@ -34,7 +34,7 @@ function swroDiscipline(r){
  return DISCIPLINE_CODES[prefix]?.[0]||r.discipline;
 }
 export function packageRow(r){
- if(generalTidp(r))return {...r,scopeId:'General',assetLabel:'General',discipline:'General',generalTidp:true};
+ if(generalTidp(r))return {...r,deliveryScope:deliveryScope(r),scopeId:'General',assetLabel:'General',discipline:'General',generalTidp:true};
  const discipline=swroDiscipline(r);
  return discipline===r.discipline?r:{...r,discipline};
 }
@@ -93,6 +93,23 @@ export function contractualStage(scopeId,stage){const incoming=incomingStage(sco
 export function additionalStage(scopeId,stage){
  if(stage==='32')return contractualStage(scopeId,'42')===true||scopeId==='Island-EW-UTL';
  return stage==='42'&&incomingStage(scopeId)==='RIBA 4';
+}
+// Same scope partition as the approved MIDP export. Keep the source asset on federation rows.
+export function deliveryScope(r){
+ if(r.isUnmapped)return '';
+ return r.deliveryScope||(additionalStage(r.scopeId,r.stage||deliverableStage(r))?'additional':'original');
+}
+export function stageQuantities(rows){
+ const counts=new Map(),total={original:0,additional:0,total:0};
+ for(const row of rows){
+  const scope=deliveryScope(row);
+  if(!scope)continue;
+  const stage=row.stage||deliverableStage(row);
+  if(!counts.has(stage))counts.set(stage,{stage,label:packageStage[stage]||STAGE_SHORT[stage]||stage,original:0,additional:0,total:0});
+  const group=counts.get(stage);
+  group[scope]++;group.total++;total[scope]++;total.total++;
+ }
+ return {stages:deliveryStages([...counts.values()]).map(stage=>counts.get(stage)),total};
 }
 export function stageScope(scopeId,stage){return contractualStage(scopeId,stage)===true?'contractual':additionalStage(scopeId,stage)?'additional':null;}
 export function stageGroupScope(rows,stage,scopeId){
@@ -211,13 +228,13 @@ export function buildDeliveryMonitor({midp,tracker,scope,arxSnapshot}={},asOf=to
  return {rows,asOf,loaded:!!midp?.source,trackerLoaded:!!tracker?.source,ambiguousTracker,sources:{midp:midp?.source?.checkedAt||null,tracker:tracker?.source?.checkedAt||null,logs:midp?.submissionLogs||[],sync:midp?.submissionSync||null}};
 }
 // One place for the value a deliverable is grouped and filtered by, including the fallbacks shown to users.
-export const deliveryValue=(r,k)=>k==='packageParcel'?packageParcel(r):k==='asset'?r.scopeId||'Asset not assigned':k==='discipline'?r.discipline||'Unclassified':k==='responsibility'?r.scopeResponsibility||'ARX':k==='actualOriginator'?r.actualOriginator||'Not assigned':r[k];
+export const deliveryValue=(r,k)=>k==='deliveryScope'?deliveryScope(r):k==='packageParcel'?packageParcel(r):k==='asset'?r.scopeId||'Asset not assigned':k==='discipline'?r.discipline||'Unclassified':k==='responsibility'?r.scopeResponsibility||'ARX':k==='actualOriginator'?r.actualOriginator||'Not assigned':r[k];
 // The hierarchy position is the run of single selections from the top: region, then asset, discipline, stage.
 export function deliverySplit(filters={},stageColumns=true,split=null){return split||(stageColumns?['asset','discipline']:HIERARCHY.slice(1)).find(k=>filters[k]?.length!==1)||(stageColumns?'discipline':'stage');}
 export function deliveryPath(filters={}){const path=[];for(const k of HIERARCHY){if(filters[k]?.length!==1)break;path.push(k);}return path;}
 export function filterDeliveryMonitor(rows,filters={}){
  const matches=(key,value)=>!filters[key]?.length||filters[key].includes(value),{asset,...rest}=filters;
- return filterDeliverables(rows,rest).filter(r=>matches('asset',deliveryValue(r,'asset'))&&matches('region',r.region)&&matches('packageParcel',packageParcel(r))&&(!filters.packageGeneral?.length||r.generalTidp||generalTidp(r))&&matches('state',r.state)&&(!filters.inArxReviews?.length||!!r.arxReviews?.length)&&(!filters.internalOnly?.length||r.internalOnly===true)&&(!filters.codeWrong?.length||r.codeCheck==='wrong'));
+ return filterDeliverables(rows,rest).filter(r=>matches('asset',deliveryValue(r,'asset'))&&matches('region',r.region)&&(!filters.deliveryScope?.length||matches('deliveryScope',deliveryScope(r)))&&matches('packageParcel',packageParcel(r))&&(!filters.packageGeneral?.length||r.generalTidp||generalTidp(r))&&matches('state',r.state)&&(!filters.inArxReviews?.length||!!r.arxReviews?.length)&&(!filters.internalOnly?.length||r.internalOnly===true)&&(!filters.codeWrong?.length||r.codeCheck==='wrong'));
 }
 export function deliveryCounts(rows){const out=Object.fromEntries(DELIVERY_STATES.map(s=>[s.key,0]));for(const r of rows)out[r.state]++;return {...out,total:rows.length,models:rows.filter(r=>r.category==='Models').length,drawings:rows.filter(r=>r.category==='Drawings').length,categories:rows.reduce((counts,r)=>{const category=r.category||'Unclassified';counts[category]=(counts[category]||0)+1;return counts;},{})};}
 // Completion = submitted by ARX to SAPAC or beyond (with SAPAC, with MACE, approved by MACE). A return is not complete:

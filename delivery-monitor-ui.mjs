@@ -4,10 +4,10 @@ let updateCurve;
 import {deliveryPalette,originatorCode,originatorDot} from './company-core.mjs';
 import {atmReviews,atmReviewWorkbook,buildMainRegister,filterMainRegister,mainRegisterTable,createMainRegisterWorkbook} from './delivery-gaps-ui.mjs';
 import {contractNameHtml} from './asset-names.mjs';
-import {deliveryPackages,packageRow,COMPLETED_STATES,DELIVERY_STATES,HIERARCHY,STAGE_SHORT,deliveryStages,contractualStage,stageGroupScope,deliveryMatrixStages,buildDeliveryMonitor,filterDeliveryMonitor,deliveryCounts,deliveryRates,deliveryGroups,deliveryValue,deliveryPath,deliverySplit,progressExportPlan,statusLabel} from './delivery-monitor-core.mjs';
+import {stageQuantities,deliveryPackages,packageRow,COMPLETED_STATES,DELIVERY_STATES as STATES,HIERARCHY,STAGE_SHORT,deliveryStages,contractualStage,stageGroupScope,deliveryMatrixStages,buildDeliveryMonitor,filterDeliveryMonitor,deliveryCounts,deliveryRates,deliveryGroups,deliveryValue,deliveryPath,deliverySplit,progressExportPlan,statusLabel} from './delivery-monitor-core.mjs';
 import {stageLabel} from './delivery-core.mjs';
 import {exportDeliveryPpt} from './delivery-monitor-ppt.mjs';
-import {EXPORT_SECTIONS,EXPORT_SPLITS,exportDeliveryXlsx,exportPackageXlsx} from './delivery-monitor-xlsx.mjs';
+import {EXPORT_SECTIONS,EXPORT_SPLITS,exportDeliveryXlsx,exportStageXlsx,exportPackageXlsx} from './delivery-monitor-xlsx.mjs';
 // Delivery status: Whole project → Island/Mainland → Asset → Discipline → RIBA stage.
 // The view only selects and counts deliverables; every status comes from delivery-monitor-core.mjs.
 let H,source={},report,filters={},split=null,scale='share',sort='az',page=0,openPick=null,pickSearch='',assets=new Map(),regionCodes=new Map(),expanded=new Set(),expandAll=false,stageColumns=true;
@@ -15,16 +15,18 @@ let packageRows=[],packageRegister=[],packageView=false,combineAssets=false,pack
 const completedSelected=()=>sel('state').length===COMPLETED_STATES.length&&COMPLETED_STATES.every(k=>sel('state').includes(k));
 let registerRows=[],registerMode='all',registerWorkflow='',midpExportBusy=false;
 const PAGE=25,$=id=>document.getElementById(id);
-const FIELDS={category:['Type','types'],region:['Region','regions'],packageParcel:['Parcel','parcels'],packageGeneral:['Source','sources'],asset:['Asset','assets'],discipline:['Discipline','disciplines'],stage:['RIBA stage','RIBA stages'],responsibility:['ARX / ATM','parties'],actualOriginator:['Company','companies'],state:['Status','statuses'],inArxReviews:['ARX reviews','ARX review filters'],internalOnly:['Submission','submission filters'],codeWrong:['Number code','number code filters']};
-const PICKS=['category','region','packageParcel','asset','discipline','stage','responsibility','actualOriginator','state'],SPLITS=['asset','discipline','stage','category','actualOriginator'];
+const FIELDS={category:['Type','types'],region:['Region','regions'],packageParcel:['Parcel','parcels'],packageGeneral:['Source','sources'],asset:['Asset','assets'],discipline:['Discipline','disciplines'],stage:['RIBA stage','RIBA stages'],deliveryScope:['Scope','scopes'],responsibility:['ARX / ATM','parties'],actualOriginator:['Company','companies'],state:['Status','statuses'],inArxReviews:['ARX reviews','ARX review filters'],internalOnly:['Submission','submission filters'],codeWrong:['Number code','number code filters']};
+const PICKS=['category','region','packageParcel','asset','discipline','stage','deliveryScope','responsibility','actualOriginator','state'],SPLITS=['asset','discipline','stage','category','actualOriginator'];
 const SHORT={outstanding:'Outstanding',progress:'In progress',submitted:'Submitted to SAPAC',mace:'Submitted to MACE',approved:'Approved by MACE',returned:'Returned'};
+const statusColours={"outstanding":"#a19d95","progress":"#c49a3a","submitted":"#1d6b61","mace":"#a63446","approved":"#2f8a5f","returned":"#d27a2e"};
+const DELIVERY_STATES=STATES.map(s=>({...s,color:statusColours[s.key]}));
 const STATE=Object.fromEntries(DELIVERY_STATES.map(s=>[s.key,s]));
 const num=v=>v.toLocaleString('en-GB'),pct=(a,b)=>b?(a&&a/b<.001?'<0.1':(100*a/b).toFixed(1))+'%':'–';
 const stamp=v=>v?new Date(v).toLocaleString('en-GB',{timeZone:'Asia/Dubai',dateStyle:'medium',timeStyle:'short'}):'not loaded';
 const cmp=(a,b)=>String(a).localeCompare(String(b),undefined,{numeric:true});
 const sel=k=>filters[k]||[];
 // A region carries its parcel code from the scope register (Island 102, Mainland 121); placeholder codes are not shown.
-const text=(k,v)=>k==='packageGeneral'?'General TIDP':k==='inArxReviews'?'In ARX reviews':k==='internalOnly'?'Internal only — not sent to SAPAC':k==='codeWrong'?'Wrong discipline code in number':k==='region'?v+(regionCodes.has(v)?' ('+regionCodes.get(v)+')':''):k==='asset'?assets.get(v)?.label||v:k==='stage'?STAGE_SHORT[v]||v:k==='state'?SHORT[v]||statusLabel(v):v;
+const text=(k,v)=>k==='deliveryScope'?(v==='original'?'Original':'Additional'):k==='packageGeneral'?'General TIDP':k==='inArxReviews'?'In ARX reviews':k==='internalOnly'?'Internal only — not sent to SAPAC':k==='codeWrong'?'Wrong discipline code in number':k==='region'?v+(regionCodes.has(v)?' ('+regionCodes.get(v)+')':''):k==='asset'?assets.get(v)?.label||v:k==='stage'?STAGE_SHORT[v]||v:k==='state'?SHORT[v]||statusLabel(v):v;
 const full=(k,v)=>k==='stage'?stageLabel(v):k==='state'?statusLabel(v):text(k,v);
 const brief=(k,v)=>k==='asset'?text(k,v).split(' · ')[0]:text(k,v);
 const dated=()=>!!(filters.start||filters.end),invalidDates=()=>!!(filters.start&&filters.end&&filters.start>filters.end);
@@ -51,7 +53,13 @@ export function setupDeliveryMonitor(ctx){H=ctx;packageView=new URLSearchParams(
  </section>
  <div class="dm-scope"><nav class="dm-crumbs" id="monitor-crumbs" aria-label="Selection"></nav><span id="monitor-chips" class="dm-chips"></span><span class="dm-denom" id="monitor-denom"></span></div>
  <p id="arx-live-note" role="status" hidden></p><p id="monitor-message" role="status"></p>
- <section id="monitor-curve" class="dm-card" aria-label="Planned vs actual submissions" hidden></section>
+ <div id="monitor-outlook" hidden>
+  <section id="monitor-curve" class="dm-card" aria-label="Planned vs actual submissions"></section>
+  <section id="monitor-stages" class="dm-card">
+   <div class="dm-cardhead"><h2>Deliverables by stage</h2><button id="stage-download" type="button" aria-label="Export deliverables by stage to Excel">Excel ↓</button></div>
+   <div id="stage-summary"></div><div id="stage-error" role="alert"></div>
+  </section>
+ </div>
  <div class="dm-grid"><section class="dm-card"><div class="dm-cardhead"><h2 id="monitor-summary-title">Project status</h2><span>deliverable quantities</span></div><div class="dm-kpis" id="monitor-kpis"></div><div id="monitor-donut"></div><div id="monitor-legend" class="dm-legend"></div><p class="dm-cap" id="monitor-legend-cap"></p>
    <div class="dm-types"><div class="dm-cardhead"><h2>By type</h2><span id="monitor-types-sub"></span></div><div id="monitor-types"></div></div></section>
   <section class="dm-card"><div class="dm-cardhead"><h2>Regions</h2><span id="monitor-regions-sub"></span></div><div class="dm-regions" id="monitor-regions"></div>
@@ -143,7 +151,13 @@ function onClick(e){const t=e.target,by=name=>t.closest('[data-monitor-'+name+']
  if(state){const v=state.dataset.monitorState;set('state',sel('state').includes(v)?[]:[v]);render();return;}
  if(t.id==='monitor-prev'){page--;renderRegister(selected());return;}
  if(t.id==='monitor-next'){page++;renderRegister(selected());return;}
- if(t.id==='monitor-midp'){$('monitor-midp-context').textContent=contextText(selected());$('monitor-midp-note').textContent='';$('monitor-midp-dialog').showModal();return;}
+ const stagePick=t.closest('[data-select-stage]');
+ if(stagePick){set('stage',stagePick.getAttribute('aria-pressed')==='true'?[]:[stagePick.dataset.selectStage]);openPick=null;render();return;}
+ if(t.id==='stage-download'){
+  const rows=selected();t.disabled=true;$('stage-error').textContent='';
+  exportStageXlsx(rows,report.asOf,contextText(rows),downloadName('Deliverables_by_Stage')).catch(e=>{$('stage-error').textContent='Excel export failed. '+e.message;}).finally(()=>{t.disabled=!selected().length;});return;
+ }
+ if(t.id==='monitor-midp'){const picker=$('monitor-midp-scope');picker.disabled=sel('deliveryScope').length===1;picker.value=picker.disabled?sel('deliveryScope')[0]:'combined';$('monitor-midp-context').textContent=contextText(selected());$('monitor-midp-note').textContent='';$('monitor-midp-dialog').showModal();return;}
  if(t.id==='monitor-midp-go'){e.preventDefault();exportMidpSelection();return;}
  if(t.id==='monitor-xlsx'){$('monitor-export-scope').textContent=contextText(selected());$('monitor-export-note').textContent='';$('monitor-export').showModal();return;}
  if(t.id==='monitor-export-go'){e.preventDefault();exportXlsx();return;}
@@ -211,12 +225,21 @@ function renderScope(rows){const {esc}=H,path=deliveryPath(filters),chip=(k,labe
  $('monitor-crumbs').innerHTML='<button data-monitor-crumb="-1"'+(path.length?'':' class="here" aria-current="true"')+'>Whole project</button>'+path.map((k,i)=>'<s>›</s><button data-monitor-crumb="'+i+'"'+(i===path.length-1?' class="here" aria-current="true"':'')+' title="'+esc(full(k,sel(k)[0]))+'">'+esc(brief(k,sel(k)[0]))+'</button>').join('');
  $('monitor-chips').innerHTML=Object.keys(FIELDS).filter(k=>!path.includes(k)&&sel(k).length).map(k=>chip(k,FIELDS[k][0],k==='state'&&completedSelected()?'Completed':sel(k).length>2?sel(k).length+' '+FIELDS[k][1]:sel(k).map(v=>brief(k,v)).join(', '),k==='state'&&sel(k).length===1?STATE[sel(k)[0]]?.color:''))
   .join('')+(dated()?chip('dates','Planned',period()):'')+(filters.q?chip('q','Search',filters.q):'');
- $('monitor-denom').innerHTML=report?.loaded?'<strong>'+num(rows.length)+'</strong> of '+num(report.rows.length)+' project deliverables · '+pct(rows.length,report.rows.length)+' · <span class="dm-scopetext" title="Stages after the incoming stage, as highlighted in the MIDP summary">'+num(rows.filter(r=>r.contractual===true).length)+' in contractual scope</span>':'';
+ $('monitor-denom').innerHTML=report?.loaded?'<strong>'+num(rows.length)+'</strong> of '+num(report.rows.length)+' project deliverables · '+pct(rows.length,report.rows.length)+' · <span class="dm-scopetext" title="Original includes retained RIBA 2 and general deliverables. Additional covers the added stages.">'+num(rows.filter(r=>deliveryValue(r,'deliveryScope')==='original').length)+' original · '+num(rows.filter(r=>deliveryValue(r,'deliveryScope')==='additional').length)+' additional</span>':'';
  return path;}
+function renderStages(rows){
+ const {stages,total}=stageQuantities(rows);
+ const cells=(r)=>['original','additional','total'].map(k=>'<td>'+num(r[k])+'</td>').join('');
+ $('stage-download').disabled=!total.total;
+ $('stage-summary').innerHTML='<table aria-label="Deliverables by stage and scope"><thead><tr><th>Stage</th><th>Original</th><th>Additional</th><th>Total</th></tr></thead><tbody>'+
+ stages.map(r=>'<tr><th scope="row"><button class="dm-link" data-select-stage="'+H.esc(r.stage)+'" aria-pressed="'+(sel('stage').length===1&&sel('stage')[0]===r.stage)+'">'+H.esc(r.label)+'</button></th>'+cells(r)+'</tr>').join('')+
+ '</tbody><tfoot><tr><th scope="row">Total</th>'+cells(total)+'</tr></tfoot></table>';
+}
 function visibleStages(){return deliveryMatrixStages(report?.rows||[]).filter(s=>!sel('stage').length||sel('stage').includes(s));}
 function render(){if(!H)return;if($('atm-reviews')?.open)renderAtmReviews();const {esc}=H,rows=selected(),counts=deliveryCounts(rows),path=renderScope(rows),k=currentSplit(),loaded=!!report?.loaded;
  renderFilters();
- $('monitor-curve').hidden=packageView||!loaded;
+ $('monitor-outlook').hidden=packageView||!loaded;
+ if(loaded&&!packageView)renderStages(rows);
  if(loaded&&!packageView)updateCurve(rows,report);
  $('monitor-summary-title').textContent=path.length?brief(path.at(-1),sel(path.at(-1))[0])+' status':active()?'Selection status':'Project status';
  const rate=deliveryRates(counts);
