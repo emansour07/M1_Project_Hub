@@ -59,16 +59,32 @@ for(const inPlace of [false,true])test('live pilot binds confirmation and submit
  const w={...active[3],steps:[{name:'Approver'}],copyFilesOptions:{enabled:false}};
  t.mock.method(ReviewAPS.prototype,'workflows',async()=>active);
  t.mock.method(ReviewAPS.prototype,'workflow',async id=>({...w,...active.find(item=>item.id===id)}));
- const sends=[],created=[];
+ const sends=[],created=[],ready=new Set();
+ let copied=false;
+ t.mock.method(ReviewAPS.prototype,'route',async function(parts,aliases,create,expected){
+  assert.ok(this.scopes.includes('data:create'));
+  assert.equal(create,true);
+  assert.deepEqual(expected.missing,parts.slice(4));
+  return {id:parts[1],actual:parts};
+ });
+ t.mock.method(ReviewAPS.prototype,'typeFolder',async function(dir,type,create){
+  assert.equal(create,true);assert.equal(type,'Drawings');
+  ready.add(dir);created.push(dir);
+  return {id:dir+'/'+type,name:type};
+ });
  t.mock.method(ReviewAPS.prototype,'managers',async()=>['k','d'].map(key=>({key,options:[{email:key+'@example.test'}]})));
  const client=()=>({
   workflows:async()=>assert.fail('member cannot list workflows'),workflow:async()=>assert.fail('member cannot read workflow definitions'),
   sourceInfo:async()=>({discipline:'ARC',revision:'R00',inReview:inPlace}),
   inputs:async()=>[{name:n+'.pdf',sourceId:'abc',sourceVersion:'v1',sourceFolder:inPlace?'4.1_Issued_For_Review/Drawings':'source'}],
-  route:async parts=>({actual:parts,id:parts[1],missing:[]}),
-  typeFolder:async (dir,type,create)=>{if(create)created.push(dir);return {id:dir+'/'+type,name:type}},
-  contents:async id=>(inPlace||created.length)&&id.startsWith('4.1')?[{id:'abc',name:n+'.pdf',version:inPlace?'v1':'v2'}]:[],
-  tip:async()=>({id:'v1'}),copy:async()=>{assert.equal(inPlace,false);return {item:'copy',version:'v2'}},
+  route:async (parts,aliases,create)=>{
+   assert.ok(!create,'sender must not create folders');
+   const exists=inPlace||ready.has(parts[1]);
+   return {actual:parts,id:exists?parts[1]:null,missing:exists?[]:parts.slice(4)};
+  },
+  typeFolder:async (dir,type,create)=>{assert.ok(!create);return dir?{id:dir+'/'+type,name:type}:null},
+  contents:async id=>(inPlace||copied)&&id.startsWith('4.1')?[{id:'abc',name:n+'.pdf',version:inPlace?'v1':'v2'}]:[],
+  tip:async()=>({id:'v1'}),copy:async()=>{assert.equal(inPlace,false);copied=true;return {item:'copy',version:'v2'}},
   createReview:async data=>{sends.push(data);return {id:'review',sequenceId:1}}
  });
  const actor={id:'u',email:'tester@example.test',client};
@@ -95,6 +111,7 @@ for(const inPlace of [false,true])test('live pilot binds confirmation and submit
  assert.equal((await submit('begin',{...confirm,description:'Changed'})).status,400);
  assert.equal((await submit('begin',confirm,{...actor,id:'another'})).status,400);
  assert.equal((await submit('begin',confirm)).status,200);
+ assert.deepEqual(created,inPlace?[]:['4.1_Issued_For_Review','4.2_Approved_Review']);
  if(inPlace)assert.equal(attempts[0].actor,'previous');
  const query='?signature='+preview.signature;
  assert.equal((await submit('stage'+query,{}, {...actor,id:'other'})).status,409);

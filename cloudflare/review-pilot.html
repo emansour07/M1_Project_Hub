@@ -171,6 +171,8 @@ function show(p){
  if(p.blocked){node(out,'p',p.reason,'problem');if(p.reason.startsWith('Enter the package revision')){$('rev').hidden=false;$('revision').focus()}return}
  const previewOnly=!p.signature;
  if(!previewOnly)line(out,'Document Control',p.recipients.filter(Boolean).join(' · '));
+ if(!previewOnly&&team&&p.routes.some(r=>r.missing.length||Object.values(r.types).some(d=>!d.id)))
+  node(out,'p','M1 will create the missing folders shown below after confirmation. Files and the review use your Autodesk account.','path');
  for(const d of p.plan.documents.filter(d=>!d.type)){
   if(Array.from($('unknown').querySelectorAll('select')).some(s=>s.dataset.number===d.number))continue;
   const field=node($('unknown'),'label','Type · '+d.number);const sel=node(field,'select','');sel.dataset.number=d.number;

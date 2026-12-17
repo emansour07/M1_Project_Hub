@@ -27,7 +27,7 @@ async function verifyOpen(env,files){
 }
 export async function prepare(env,a,p,preview=null,actor=null){
  const folder=p.link?sourceFolder(p.link):null;
- // Only read workflow definitions centrally. All package and folder access stays delegated.
+ // Preview the sender's folder access. Only workflow definitions and the DC directory are read centrally.
  const catalog=actor?api(env):a;
  const active=await catalog.workflows();
  const rfi=p.rfi===true;
@@ -205,6 +205,30 @@ export async function pilotRoute(app,request,owner){
  if(path==='/admin/review-pilot')return new Response(app.templates.reviewPilotHtml,{headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'"}});
  return packageRoute(env,request);
 }
+// Only server-derived, previewed paths are eligible. File operations never use this client.
+export async function ensureReviewFolders(service,plan,index,expected){
+ const path=expected.actual;
+ const side=['4.1_Issued_For_Review','4.2_Approved_Review'][index];
+ if(!side||path.length!==6||path[0]!=='4.0_Review'||path[1]!==side||
+    path.some((name,i)=>!name||!eq(name,plan.paths[index][i])&&!(i===4&&plan.aliases.some(a=>eq(a,name)||name.toUpperCase().startsWith(a.toUpperCase()+'_'))))||
+    !/^R\d{2}$/.test(path[5])||path[5]!==plan.revision||
+    expected.missing.length>4||expected.missing.some((name,i)=>path[path.length-expected.missing.length+i]!==name))
+  throw Error('Unverified M1 review folder. Check the package again.');
+ const types=Object.entries(expected.types);
+ for(const [type,entry] of types){
+  if(!(plan.rfi?type==='Attachments':plan.documents.some(d=>d.type===type))||
+     (!entry.id&&entry.name!==type))throw Error('Unverified file-type folder.');
+ }
+ const r=await service.route(path,plan.aliases,expected.missing.length>0,expected);
+ if(!r.id||r.actual.join('/')!==path.join('/')||expected.id&&expected.id!==r.id)throw Error('The ACC revision folder changed. Check the package again.');
+ const result={id:r.id,types:{}};
+ for(const [type,entry] of types){
+  const dest=await service.typeFolder(r.id,type,!entry.id);
+  if(!dest?.id||entry.id&&dest.id!==entry.id||!eq(dest.name,entry.name))throw Error('The '+type+' folder changed. Check the package again.');
+  result.types[type]=dest.id;
+ }
+ return result;
+}
 // Only release a failed attempt when it stopped before staging any file.
 function unstarted(j){
  return j?.state==='attention'&&!j.reviewId&&!j.files.some(f=>f.version||f.storage)&&
@@ -253,16 +277,19 @@ export async function packageRoute(env,request,actor=null){
    store.put(j);
    let location='4.1';
    try{
-    const a=client(true);
+    const a=client(false);
     for(const [i,side] of ['source','target'].entries()){
-     location=j.routes[i].actual.join(' › ');
-     const r=await a.route(j.routes[i].actual,j.plan.aliases,true);
-     if(!r.id||r.actual.join('/')!==j.routes[i].actual.join('/')||j.routes[i].id&&j.routes[i].id!==r.id)throw Error('The reviewed ACC folder changed.');
+     const reviewed=j.routes[i];
+     location=reviewed.actual.join(' › ');
+     const missing=reviewed.missing.length||Object.values(reviewed.types).some(d=>!d.id);
+     const prepared=missing?await ensureReviewFolders(api(env,true),j.plan,i,reviewed):null;
+     const r=await a.route(reviewed.actual,j.plan.aliases,false);
+     if(!r.id||r.actual.join('/')!==reviewed.actual.join('/')||r.id!==(prepared?.id||reviewed.id))throw Error('The sender cannot verify this ACC folder. Check access and preview again.');
      j[side]=r.id;store.put(j);
      for(const [type,expected] of Object.entries(j.routes[i].types)){
       location=j.routes[i].actual.concat(type).join(' › ');
-      const dest=await a.typeFolder(r.id,type,true);
-      if(expected.id&&dest.id!==expected.id||!eq(dest.name,expected.name))throw Error('The '+type+' destination changed.');
+      const dest=await a.typeFolder(r.id,type,false);
+      if(!dest?.id||dest.id!==(prepared?.types[type]||expected.id)||!eq(dest.name,expected.name))throw Error('The sender cannot verify the '+type+' destination. Check access and preview again.');
       for(const f of j.files)if(f.type===type){
        if(side==='source'&&f.inPlace&&f.sourceFolder!==dest.id)throw Error('The 4.1 source folder changed. Check the link again.');
        f[side]=dest.id;

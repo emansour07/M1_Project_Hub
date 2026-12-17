@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {sourceFolder,packagePlan,reviewPayload,approvalResult,isRfiWorkflow,fileChecks,rfiPlan} from '../review-pilot-core.mjs';
 import {ReviewAPS,accLink} from '../review-pilot-aps.mjs';
-import {checkDecision,stageFile,checkOverlap,pilotRoute} from '../review-pilot.mjs';
+import {checkDecision,stageFile,checkOverlap,pilotRoute,ensureReviewFolders} from '../review-pilot.mjs';
 const name='M1-102-SAP-USA-42-ST200-DWG-XX-000001';
 const entries=[{name,scopeId:'Island-A33',discipline:'STR',formats:['.pdf','.dwg']}];
 const files=['pdf','dwg'].map((ext,i)=>({name:name+'-R00.'+ext,version:'v'+i}));
@@ -128,6 +128,41 @@ test('preview never creates folders, live creates missing children only',async()
  assert.equal((await a.route(plan.paths[0],plan.aliases)).missing.length,4);
  assert.equal(n,0);assert.equal((await a.route(plan.paths[0],plan.aliases,true)).id,'new4');
  await assert.rejects(a.route(plan.paths[1],plan.aliases,true),/root/);
+});
+test('service only creates missing, reviewed descendants and never recreates a missing ancestor',async()=>{
+ const plan=packagePlan(entries,files,'R00'),a=new ReviewAPS({});
+ a.root='root';
+ const tree=new Map(),posts=[];
+ a.contents=async id=>tree.get(id)||[];
+ a.call=async (path,verb,payload)=>{
+  assert.equal(path,a.base+'/folders');assert.equal(verb,'POST');
+  const name=payload.data.attributes.name,parent=payload.data.relationships.parent.data.id;
+  const data={id:'new'+posts.length,type:'folders',name};
+  posts.push(name);
+  tree.set(parent,[...tree.get(parent)||[],data]);
+  return {data};
+ };
+ const parts=plan.paths[0];
+ let id=a.root;
+ for(const [index,name] of parts.slice(0,4).entries()){
+  const child={name,id:'existing'+index,type:'folders'};
+  tree.set(id,[child]);id=child.id;
+ }
+ const reviewed=await a.route(parts,plan.aliases);
+ reviewed.types={Drawings:{name:'Drawings'}};
+ await assert.rejects(ensureReviewFolders(a,plan,1,reviewed),/Unverified/);
+ await assert.rejects(ensureReviewFolders(a,plan,0,{...reviewed,types:{Other:{name:'Other'}}}),/Unverified/);
+ const parent=tree.get('existing2');
+ tree.delete('existing2');
+ await assert.rejects(ensureReviewFolders(a,plan,0,reviewed),/no longer visible/);
+ tree.set('existing2',[{...parent[0],id:'different'}]);
+ await assert.rejects(ensureReviewFolders(a,plan,0,reviewed),/changed/);
+ tree.set('existing2',parent);
+ assert.deepEqual(posts,[]);
+ const made=await ensureReviewFolders(a,plan,0,reviewed);
+ assert.equal(made.types.Drawings,'new2');
+ assert.deepEqual(await ensureReviewFolders(a,plan,0,reviewed),made);
+ assert.deepEqual(posts,['USA','R00','Drawings']);
 });
 test('owner session and same-origin POST are mandatory',async()=>{
  const url='https://example.com/api/review-pilot/begin';

@@ -87,24 +87,29 @@ export class ReviewAPS extends OperationsAPS {
   if(!d.data?.id)throw Error('ACC did not confirm the '+type+' folder.');
   return {name:type,id:d.data.id};
  }
- async route(parts,aliases,create=false){
+ async route(parts,aliases,create=false,expected=null){
   let id=await this.projectFiles();
-  const actual=[],missing=[];
+  const actual=[],missing=[],ids=[];
   for(const [i,name] of parts.entries()){
    if(!id){missing.push(name);actual.push(name);continue;}
    const list=await this.contents(id);
    let matches=list.filter(f=>eq(f.name,name));
    if(!matches.length&&i===4)matches=list.filter(f=>aliases.some(a=>eq(f.name,a)||f.name.toUpperCase().startsWith(a.toUpperCase()+'_')));
    if(matches.length>1||matches[0]&&matches[0].type!=='folders')throw Error('Ambiguous ACC destination: '+name);
-   if(matches.length){id=matches[0].id;actual.push(matches[0].name);continue;}
+   if(matches.length){
+    id=matches[0].id;
+    if(expected&&(matches[0].name!==name||expected.ids?.[i]&&expected.ids[i]!==id))throw Error('The ACC folder changed. Check the package again.');
+    ids.push(id);actual.push(matches[0].name);continue;
+   }
    if(i<2)throw Error('The required review root is missing: '+name);
+   if(expected&&(expected.ids?.[i]||i<parts.length-expected.missing.length||expected.missing[i-parts.length+expected.missing.length]!==name))throw Error('A previously verified folder is no longer visible. Check the package again.');
    actual.push(name);missing.push(name);
    if(!create){id=null;continue;}
    const d=await this.call(this.base+'/folders','POST',{jsonapi:{version:'1.0'},data:{type:'folders',attributes:{name,extension:{type:'folders:autodesk.bim360:Folder',version:'1.0'}},relationships:{parent:{data:{type:'folders',id}}}}});
    if(!d.data?.id)throw Error('ACC did not confirm folder creation.');
-   id=d.data.id;
+   id=d.data.id;ids.push(id);
   }
-  return {id,actual,missing};
+  return {id,actual,missing,ids};
  }
  async copy(folder,version,name){
   if(await this.findFile(folder,name))throw Error('A file already exists in the destination. Check ACC before proceeding.');
