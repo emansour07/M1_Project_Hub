@@ -796,3 +796,47 @@ label.search input{padding-left:36px!important;background:var(--card) url("data:
 .midp-discipline-bars button:hover,.received-bars button:hover{background:color-mix(in srgb,var(--blue) 6%,transparent)!important}
 .midp-discipline-bars button[aria-pressed=true]{background:color-mix(in srgb,var(--blue) 10%,var(--card))!important;border-color:color-mix(in srgb,var(--blue) 40%,transparent)!important}
 @media (prefers-reduced-motion:reduce){.midp-discipline-bars b,.received-bars b{animation:none}}
+
+/* ── Project reference: At a glance ─────────────────────────────── */
+.ref-glance .glance-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;margin-top:6px}
+.glance-card{--tone:var(--blue);position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;padding:18px 20px 16px;border-radius:18px;border:1px solid color-mix(in srgb,var(--tone) 22%,var(--line));background:radial-gradient(130% 90% at 0% 0%,color-mix(in srgb,var(--tone) 13%,transparent),transparent 62%),var(--card);color:var(--ink);box-shadow:var(--depth);cursor:pointer;overflow:hidden;transition:transform .35s var(--ease),box-shadow .35s var(--ease),border-color .3s;animation:glanceIn .6s var(--ease) both;animation-delay:calc(var(--i)*55ms)}
+.glance-card::before{content:"";position:absolute;inset:0 0 auto;height:3px;background:linear-gradient(90deg,var(--tone),color-mix(in srgb,var(--tone) 35%,transparent))}
+.glance-card:hover,.glance-card:focus-visible{transform:translateY(-3px);box-shadow:var(--depth-hover);border-color:color-mix(in srgb,var(--tone) 45%,var(--line))}
+.glance-card small{font-size:10.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:color-mix(in srgb,var(--tone) 75%,var(--muted))}
+.glance-card strong{font-size:15px;font-weight:650;color:var(--ink)}
+.glance-card .glance-fig{font:600 40px/1.05 var(--display);letter-spacing:-.02em;margin-top:8px;color:color-mix(in srgb,var(--tone) 70%,var(--ink))}
+.glance-card .glance-cap{font-size:12.5px;line-height:1.4;color:var(--muted);min-height:2.8em}
+.glance-card i{position:absolute;right:18px;top:16px;font-style:normal;color:var(--tone);opacity:.55;transition:transform .3s var(--ease),opacity .3s}
+.glance-card:hover i{transform:translateX(4px);opacity:1}
+.glance-map{--tone:var(--st-sub)}.glance-layers{--tone:var(--st-prog-2)}.glance-users{--tone:var(--violet)}
+.glance-matrix{--tone:#2f7fd0}.glance-share{--tone:var(--st-ok-2)}.glance-tag{--tone:var(--st-mace)}.glance-link{--tone:var(--st-ret-2)}
+:root[data-theme=dark] .glance-card{background:radial-gradient(130% 90% at 0% 0%,color-mix(in srgb,var(--tone) 18%,transparent),transparent 62%),var(--card)}
+:root[data-theme=dark] .glance-card .glance-fig{color:color-mix(in srgb,var(--tone) 55%,#fff)}
+@keyframes glanceIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.glance-card{animation:none}}
+
+/* ── Team workspace: tabs with a second line, staged submission, help cards ── */
+.knowledge-tabs.team-tabs button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:10px 18px;text-align:left}
+.knowledge-tabs.team-tabs button small{font-size:11px;font-weight:500;opacity:.72}
+.submit-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:4px 0 20px}
+.submit-steps a{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow);color:var(--ink);text-decoration:none;font-weight:600;font-size:13px;transition:transform .3s var(--ease),border-color .3s}
+.submit-steps a:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--blue) 45%,var(--line))}
+.submit-steps b,.submit-stage-num{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;font:700 13px/1 var(--display);color:#fff;background:linear-gradient(180deg,var(--blue),var(--blue-strong));box-shadow:0 6px 14px -8px var(--blue)}
+.submit-stage{scroll-margin-top:90px;margin:0 0 22px;padding:22px 24px;border-radius:var(--radius);background:var(--card);border:1px solid var(--line);box-shadow:var(--depth)}
+.submit-stage-head{display:flex;align-items:center;gap:14px;margin:0 0 16px;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.submit-stage-num{width:38px;height:38px;font-size:16px}
+.submit-stage-head h2{margin:0;font-size:19px}
+.submit-stage-head p{margin:2px 0 0;font-size:13px;color:var(--muted)}
+.submit-stage>:not(header) .panel,.submit-stage .panel{box-shadow:none;border:0;padding:0;background:transparent}
+.team-tab-intro{margin:2px 0 18px}
+.team-tab-intro h2{margin:2px 0 4px}
+.team-help-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.team-help-card{padding:20px 22px;border-radius:var(--radius);background:var(--card);border:1px solid var(--line);box-shadow:var(--depth)}
+.team-help-card.wide{grid-column:1/-1}
+.team-help-card .panel,.team-help-card>section{box-shadow:none;border:0;padding:0;margin:0;background:transparent}
+@media (max-width:820px){.submit-steps{grid-template-columns:repeat(2,minmax(0,1fr))}.team-help-grid{grid-template-columns:1fr}.knowledge-tabs.team-tabs button small{display:none}}
+.team-compact .team-shortcuts .guide-folder-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.team-compact .team-shortcuts .guide-folder-grid article{border:1px solid var(--line);border-radius:16px;padding:16px}
+.team-compact .team-shortcuts .guide-folder-grid svg{float:none;margin:0 0 8px}
+@media (max-width:1100px){.team-compact .team-shortcuts .guide-folder-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:600px){.team-compact .team-shortcuts .guide-folder-grid{grid-template-columns:1fr}}
