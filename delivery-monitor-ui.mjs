@@ -191,12 +191,20 @@ function onClick(e){const t=e.target,by=name=>t.closest('[data-monitor-'+name+']
  if(t.id==='monitor-csv')exportCsv();
  if(t.id==='monitor-ppt')exportPpt();
 }
+// Both screens have already applied their filters and scope. Export exactly
+// those TIDP row IDs without a second scope split during server rollouts.
+export async function fetchMidpRows(config,generation,rows){
+ if(!rows.length)throw Error('No deliverables match this scope and the selected filters.');
+ const headers={'Content-Type':'application/json'};
+ if(config.companyServer)headers['X-CSRFToken']=document.cookie.split('; ').find(v=>v.startsWith('csrftoken='))?.slice(10)||'';
+ return fetch(config.apiOrigin+'/api/midp/export',{method:'POST',headers,body:JSON.stringify({exportScope:'combined',generation,rowIds:rows.map(r=>r.id)}),cache:'no-store'});
+}
 async function exportMidpSelection(){
  const button=$('monitor-midp-go'),rows=selected(),mode=$('monitor-midp-scope').value,fileName=downloadName('MIDP',{scope:mode});
  midpExportBusy=true;button.disabled=true;button.textContent='Preparing Excel…';$('monitor-midp-note').textContent='';
  try{
-  const headers={'Content-Type':'application/json'};if(H.config.companyServer)headers['X-CSRFToken']=document.cookie.split('; ').find(v=>v.startsWith('csrftoken='))?.slice(10)||'';
-  const response=await fetch(H.config.apiOrigin+'/api/midp/export',{method:'POST',headers,body:JSON.stringify({exportScope:mode,generation:source.midp.generation,rowIds:rows.map(r=>r.id)}),cache:'no-store'});
+  const chosen=mode==='combined'?rows:rows.filter(r=>deliveryValue(r,'deliveryScope')===mode);
+  const response=await fetchMidpRows(H.config,source.midp.generation,chosen);
   if(!response.ok){const error=await response.json();throw Error(error.error||'MIDP export unavailable.');}
   const url=URL.createObjectURL(await response.blob()),link=document.createElement('a');link.href=url;link.download=fileName;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);$('monitor-midp-note').textContent='MIDP downloaded.';
  }catch(error){$('monitor-midp-note').textContent=error.message;}finally{midpExportBusy=false;button.disabled=false;button.textContent='Export MIDP · Excel ↓';renderExport(selected());}
