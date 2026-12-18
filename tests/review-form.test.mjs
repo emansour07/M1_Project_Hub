@@ -224,3 +224,12 @@ test('an expired sign-in during staging asks to sign in and leaves the package a
  assert.match((await r.json()).error,/Sign in again/);
  assert.equal(store.get('review-pilot-v1').state,'staging');
 });
+
+test('form keeps drawing cheap: no blurred page layers, live backdrop blur or endless decoration',()=>{
+ const css=html.slice(html.indexOf('<style>'),html.indexOf('</style>'));
+ assert.doesNotMatch(css,/filter:\s*blur\(/);
+ assert.doesNotMatch(css,/backdrop-filter/);
+ assert.doesNotMatch(css,/transition:\s*all/);
+ const endless=css.match(/animation:[^;}]*infinite/g)||[];
+ assert.deepEqual(endless.map(a=>a.split(' ')[0]),['animation:spin']);
+});
