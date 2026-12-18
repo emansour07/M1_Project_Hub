@@ -125,15 +125,15 @@ button.primary:not(:disabled):hover{transform:translateY(-1px)}
 .empty{display:grid;justify-items:center;text-align:center;gap:6px;padding:26px 10px;color:var(--muted)}
 .empty svg{width:42px;height:42px;color:var(--faint)}
 .empty strong{color:var(--ink-2)}
-.review-title{border-radius:16px;padding:14px 16px;margin-bottom:16px;background:radial-gradient(120% 120% at 0 0,color-mix(in srgb,var(--aqua) 18%,transparent),transparent 60%),var(--card-3);border:1px solid color-mix(in srgb,var(--aqua) 28%,var(--line))}
+.review-title{border-radius:16px;padding:12px 14px;margin-bottom:12px;background:radial-gradient(120% 120% at 0 0,color-mix(in srgb,var(--aqua) 18%,transparent),transparent 60%),var(--card-3);border:1px solid color-mix(in srgb,var(--aqua) 28%,var(--line))}
 .review-title small{display:block;font-size:10.5px;font-weight:700;letter-spacing:.2em;color:var(--gold)}
 .review-title b{display:block;font-size:17px;margin-top:4px;color:var(--ink)}
-.figures{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0 0 14px}
-.fig{--k1:#19b39e;--k2:#0d7f72;border-radius:16px;padding:12px 14px;border:1px solid color-mix(in srgb,var(--k1) 24%,var(--line));background:radial-gradient(140% 90% at 0 0,color-mix(in srgb,var(--k1) 15%,transparent),transparent 60%),var(--card);position:relative;overflow:hidden;animation:rise .5s var(--ease) both}
+.figures{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 12px}
+.fig{--k1:#19b39e;--k2:#0d7f72;border-radius:14px;padding:9px 12px;border:1px solid color-mix(in srgb,var(--k1) 24%,var(--line));background:radial-gradient(140% 90% at 0 0,color-mix(in srgb,var(--k1) 15%,transparent),transparent 60%),var(--card);position:relative;overflow:hidden;animation:rise .5s var(--ease) both}
 .fig:nth-child(2){animation-delay:.06s}.fig:nth-child(3){animation-delay:.12s}
 .fig::after{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:linear-gradient(90deg,var(--k1),var(--k2))}
 .fig.gold{--k1:#f0b847;--k2:#d98b1f}.fig.red{--k1:#e0517a;--k2:#a8264d}.fig.green{--k1:#37c98a;--k2:#1d8a5c}
-.fig strong{display:block;font:700 30px/1.05 var(--ui);letter-spacing:-.03em;background:linear-gradient(180deg,var(--k1),var(--k2));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.fig strong{display:block;font:700 25px/1.05 var(--ui);letter-spacing:-.03em;background:linear-gradient(180deg,var(--k1),var(--k2));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
 .fig span{font-size:12px;color:var(--muted);font-weight:600}
 .meta{color:var(--ink-2);font-weight:600}
 .route{position:relative;margin:10px 0;padding:12px 14px 12px 18px;border-radius:14px;background:var(--card-3);border:1px solid var(--line-2)}
@@ -147,10 +147,26 @@ button.primary:not(:disabled):hover{transform:translateY(-1px)}
 .item:last-child{border-bottom:0}
 .item b{color:var(--ink)}
 .item span{display:block;color:var(--muted)}
+.review-title p.meta{margin:4px 0 0;font-size:12.5px;color:var(--muted);font-weight:600}
+#choose{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:4px 12px;padding:10px 12px;margin-bottom:12px}
+#choose label{margin:0;font-size:12px}#choose select{min-height:38px;padding:7px 10px}#choose .hint{grid-column:1/-1}
+.dests{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 12px}
+.dests .route{margin:0;padding:10px 12px 10px 16px;min-width:0}
+.route-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.route-top strong{font-size:13.5px}
+.route .route-top b{margin:0}
+.route .route-top b.new{background:color-mix(in srgb,#f0b847 18%,transparent);color:#b77810}
+:root[data-theme=dark] .route .route-top b.new{color:#f2c46a}
+.dests .route p{margin:4px 0 0;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.facts{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0 0 12px;font-size:13px}
+.facts dt{color:var(--muted);font-weight:600}.facts dd{margin:0;color:var(--ink-2)}
+.scroll.files{max-height:240px}
+.files .ok>b::after,.files .ok strong::after{content:" ✓";color:#1d8a5c}
 .scroll{max-height:310px;overflow-y:auto;margin:8px 0 12px;padding:0 12px;border:1px solid var(--line-2);border-radius:14px;background:var(--card)}
 .count{display:block;font-size:15px;font-weight:700;margin-top:14px}
 .problem{color:var(--red)!important;font-weight:600;white-space:pre-line;overflow-wrap:anywhere}
 .item.problem span{color:var(--red)}
+.item small{display:block;color:var(--red);font-weight:600}
 #notice{display:flex;gap:12px;align-items:flex-start;margin:0 0 16px;padding:14px 16px;border-radius:16px;border:1px solid color-mix(in srgb,var(--red) 40%,var(--line));background:var(--red-soft);color:var(--red);font-weight:600;white-space:pre-line;overflow-wrap:anywhere}
 #notice::before{content:"!";flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;color:#fff;background:var(--red);font-weight:800}
 #notice:empty{display:none}
@@ -210,7 +226,10 @@ dialog .line button{flex:1}
  .steps{gap:6px}
  .steps li{flex-direction:column;gap:4px;padding:8px 4px;font-size:11px;text-align:center}
  .fields{grid-template-columns:1fr}
- .figures{gap:8px}.fig{padding:10px}.fig strong{font-size:24px}
+ .figures{gap:6px}.fig{padding:8px 10px}.fig strong{font-size:22px}
+ .dests{grid-template-columns:1fr}
+ #choose{grid-template-columns:1fr}
+ .facts{grid-template-columns:1fr;gap:0}.facts dd{margin-bottom:6px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head><body><main>
@@ -271,10 +290,10 @@ dialog .line button{flex:1}
 <div id="choose" hidden class="review-title">
 <label for="workflow">ACC approval workflow</label>
 <select id="workflow" form="form" aria-describedby="workflowHint"></select>
-<p id="workflowHint" class="hint" style="margin-bottom:0"></p>
+<p id="workflowHint" class="hint" style="margin:6px 0 0" hidden></p>
 </div>
 <div id="summary"></div>
-<div id="confirm" hidden><label class="check"><input id="agree" type="checkbox"> I checked the files, recipients, workflow and both folders. Start this live ACC review.</label><button id="send" class="primary" disabled>Submit to ACC</button></div>
+<div id="confirm" hidden><label class="check"><input id="agree" type="checkbox"> I checked the files, workflow and folders. Start this ACC review.</label><button id="send" class="primary" disabled>Submit to ACC</button></div>
 <p id="progress" role="status"></p><progress hidden id="bar" aria-label="Files sent"></progress>
 </section></div></main>
 <dialog id="warningDialog" aria-labelledby="warningTitle">
@@ -381,6 +400,8 @@ function warningItems(list,warnings){
  }
 }
 function fig(parent,value,label,cls=''){const f=node(parent,'div','','fig '+cls);node(f,'strong',String(value));node(f,'span',label);return f}
+function mb(n){return n>=1048576?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.round(n/1024))+' KB'}
+function row(parent,label,value){node(parent,'dt',label);return node(parent,'dd',value)}
 function show(p){
  const out=$('summary');out.replaceChildren();step(2);
  const warnings=p.plan?.warnings||p.checks?.filter(c=>c.issue)||[];
@@ -396,59 +417,66 @@ function show(p){
   $('destinationField').hidden=false;$('destination').required=true;
   $('destination').replaceChildren(new Option('Choose destination',''),...p.destinations.map(d=>new Option(d.label,d.key)));
  }
- if(p.name){
-  const head=node(out,'div','','review-title');node(head,'small','REVIEW NAME');node(head,'b',p.name);
-  if(p.workflow&&!p.options?.length)line(head,'ACC approval workflow',p.workflow.name);
- }
  if(p.options?.length){
   $('choose').hidden=false;$('workflow').required=true;
   $('workflow').replaceChildren(...(p.selected?[]:[new Option('Choose workflow','')]),...p.options.map(w=>new Option(w.name+(w.id===p.suggested?' · Suggested':''),w.id)));
   $('workflow').value=p.selected||'';
-  $('workflowHint').textContent=p.selected?'Choose a different workflow to update the preview.':'Select a workflow to continue.';
+  $('workflowHint').textContent=p.selected?'':'Select a workflow to continue.';$('workflowHint').hidden=!!p.selected;
  }else{
   $('choose').hidden=true;$('workflow').required=false;$('workflow').replaceChildren();
  }
- const bad=p.checks?.filter(c=>c.issue).length||0;
+ const checks=new Map((p.checks||[]).map(c=>[c.name,c])),bad=p.checks?.filter(c=>c.issue).length||0;
+ if(p.name){
+  const head=node(out,'div','','review-title');node(head,'small','REVIEW NAME');node(head,'b',p.name);
+  if(p.plan&&!p.blocked)node(head,'p',[p.plan.area,p.plan.parcel,p.plan.codes?.label,p.plan.discipline,p.plan.stage&&'Stage '+p.plan.stage,p.plan.revision].filter(Boolean).join(' · '),'meta');
+  if(p.workflow&&!p.options?.length)node(head,'p',p.workflow.name,'meta');
+ }
  if(!p.blocked&&p.plan){
   const figs=node(out,'div','','figures');
-  if(p.plan.rfi)fig(figs,p.files.length,'RFI attachments');
+  if(p.plan.rfi)fig(figs,p.files.length,'RFI files');
   else{fig(figs,p.plan.documents.length,'Deliverables');fig(figs,p.files.length,'Files','gold')}
-  if(p.checks?.length)fig(figs,(p.checks.length-bad)+'/'+p.checks.length,'MIDP matched',bad?'red':'green');
-  else fig(figs,p.plan.issues.length,'Open issues',p.plan.issues.length?'red':'green');
+  if(p.checks?.length)fig(figs,(p.checks.length-bad)+'/'+p.checks.length,'In MIDP',bad?'red':'green');
+  else fig(figs,p.plan.issues.length,'Issues',p.plan.issues.length?'red':'green');
  }
- if(p.checks?.length){
-  node(out,'b','MIDP · '+(p.checks.length-bad)+' of '+p.checks.length+' files matched');
-  const panel=node(out,'div','','scroll');
-  for(const c of [...p.checks].sort((a,b)=>Number(!!b.issue)-Number(!!a.issue))){const el=line(panel,c.name,[c.issue||'Matched',c.detail].filter(Boolean).join(' · '));if(c.issue)el.classList.add('problem')}
+ if(p.blocked){
+  if(p.checks?.length){const list=node(out,'div','','scroll');for(const c of [...p.checks].sort((a,b)=>Number(!!b.issue)-Number(!!a.issue))){const el=line(list,c.name,c.issue||'In MIDP');if(c.issue)el.classList.add('problem')}}
+  node(out,'p',p.reason||'This package needs attention.','problem');if(p.reason?.startsWith('Enter the package revision')){$('rev').hidden=false;$('revision').focus()}return
  }
- if(p.blocked){node(out,'p',p.reason||'This package needs attention.','problem');if(p.reason?.startsWith('Enter the package revision')){$('rev').hidden=false;$('revision').focus()}return}
  const previewOnly=!p.signature;
- if(!previewOnly)line(out,'Document Control',p.recipients.filter(Boolean).join(' · '));
- if(!previewOnly&&team&&p.routes.some(r=>r.missing.length||Object.values(r.types).some(d=>!d.id)))
-  node(out,'p','M1 will create the missing folders shown below after confirmation.','path');
- if(!previewOnly&&team&&p.files.some(f=>!f.inPlace))
-  node(out,'p','After checking your folder access, the M1 service account will transfer files to 4.1. You will start the review under your Autodesk account.','path');
  for(const d of p.plan.documents.filter(d=>!d.type)){
   if(Array.from($('unknown').querySelectorAll('select')).some(s=>s.dataset.number===d.number))continue;
   const field=node($('unknown'),'label','Type · '+d.number);const sel=node(field,'select','');sel.dataset.number=d.number;
   sel.add(new Option('Choose type',''));for(const v of ['Drawings','Models','Reports','Calculations','Specifications','Lists','Presentations','Quantities','Other'])sel.add(new Option(v,v))
  }
- node(out,'p',[p.plan.area,p.plan.parcel,p.plan.codes?.label,p.plan.discipline,'Stage '+p.plan.stage,p.plan.revision].filter(Boolean).join(' · '),'meta');
- line(out,'Review steps',p.workflow.steps.map(s=>s.name).join(' → '));
+ const dest=node(out,'div','','dests');
  for(const [i,r] of p.routes.entries()){
-  const card=node(out,'div','','route'+(i?' approved':''));
-  node(card,'strong',i?'4.2 · Approved':'4.1 · For review');node(card,'p',r.actual.join(' › '));node(card,'b',previewOnly?'Planned destination':r.missing.length?'Create '+r.missing.join(' › '):'Existing folder');
-  for(const [type,dest] of Object.entries(r.types))node(card,'div','↳ '+dest.name+' · '+p.files.filter(f=>f.type===type).length+' files'+(previewOnly?'':' · '+(dest.id?'Existing':'Create')));
+  const make=[...r.missing,...Object.values(r.types).filter(d=>!d.id).map(d=>d.name)];
+  const card=node(dest,'div','','route'+(i?' approved':''));
+  const top=node(card,'div','','route-top');node(top,'strong',i?'4.2 Approved':'4.1 For review');
+  node(top,'b',previewOnly?'Planned':make.length?'Creates '+make.join(', '):'Ready',make.length&&!previewOnly?'new':'');
+  const path=node(card,'p',r.actual.slice(2).join(' › ')||r.actual.join(' › '));path.title=r.actual.join(' › ');
  }
- if(!previewOnly)node(out,'p',p.workflow.copyFilesOptions.enabled?'ACC copies approved versions under the workflow’s '+p.workflow.copyFilesOptions.condition+' rule.':'The dashboard will copy the reviewed versions after full approval.','hint');
- if(p.checkedAt)line(out,'ARX reviews checked',new Date(p.checkedAt).toLocaleString());
- const existing=p.files.filter(f=>f.inPlace).length;
- if(!previewOnly&&p.files.some(f=>f.sourceVersion))node(out,'p',existing+' already in 4.1 · '+(p.files.length-existing)+' to copy into 4.1','path');
- node(out,'b',p.files.length+' file'+(p.files.length===1?'':'s'),'count');
- const list=node(out,'div','','scroll');for(const f of p.files)line(list,f.name,(f.type||'Type pending')+' · '+(f.sourceVersion?'ACC version '+f.sourceVersion.split('version=').pop()+(previewOnly?'':f.inPlace?' · Review in place':' · Copy into 4.1'):f.size.toLocaleString()+' bytes'));
+ const facts=node(out,'dl','','facts');
+ row(facts,'Steps',p.workflow.steps.map(s=>s.name).join(' → '));
+ if(!previewOnly)row(facts,'Document Control',p.recipients.filter(Boolean).join(', '));
+ if(p.checkedAt)row(facts,'Checked',new Date(p.checkedAt).toLocaleString([], {dateStyle:'medium',timeStyle:'short'}));
+ const existing=p.files.filter(f=>f.inPlace).length,list=node(out,'div','','scroll files');
+ for(const f of [...p.files].sort((a,b)=>Number(!!checks.get(b.name)?.issue)-Number(!!checks.get(a.name)?.issue))){
+  const c=checks.get(f.name),bits=[f.type||'Type pending',f.sourceVersion?'ACC v'+f.sourceVersion.split('version=').pop():mb(f.size)];
+  if(f.sourceVersion&&!previewOnly)bits.push(f.inPlace?'in 4.1':'copy to 4.1');
+  const el=line(list,f.name,bits.join(' · '));
+  if(c?.issue){el.classList.add('problem');node(el,'small',c.issue)}else if(c)el.classList.add('ok');
+ }
+ if(!previewOnly&&p.files.some(f=>f.sourceVersion))node(out,'p',existing+' already in 4.1 · '+(p.files.length-existing)+' to copy','hint');
  for(const issue of p.plan.issues)node(out,'p',issue,'problem');
- if(previewOnly)node(out,'p',p.plan.issues.length?'Resolve the flagged items before submitting.':'Preview complete. Sign in with Autodesk and check the files again to submit.','path');
- else{$('confirm').hidden=!!p.plan.issues.length||reserved||team&&!connected;if(!$('confirm').hidden)step(3)}
+ if(previewOnly)node(out,'p',p.plan.issues.length?'Resolve the flagged items before submitting.':'Preview complete. Sign in with Autodesk and check again to submit.','path');
+ else{
+  const steps=[];
+  if(team&&(p.files.some(f=>!f.inPlace)||p.routes.some(r=>r.missing.length||Object.values(r.types).some(d=>!d.id))))steps.push('M1 creates any missing folders and puts the files in 4.1, then the review starts under your Autodesk account.');
+  steps.push(p.workflow.copyFilesOptions.enabled?'ACC copies approved versions under the '+p.workflow.copyFilesOptions.condition+' rule.':'Approved versions are copied to 4.2 after full approval.');
+  node(out,'p',steps.join(' '),'hint');
+  $('confirm').hidden=!!p.plan.issues.length||reserved||team&&!connected;if(!$('confirm').hidden)step(3)
+ }
 }
 $('form').onsubmit=async e=>{
  e.preventDefault();if(busy)return;
