@@ -235,3 +235,24 @@ for(const mode of ['copy','in place','local upload','denied','unknown'])test('li
  assert.equal(sends.length,1);
  assert.deepEqual(sends[0],{name:'ARX_RIBA4_ARC_Cover',notes:'Cover',workflowId:w.id,fileVersions:[{urn:inPlace?'v1':'v2'}]});
 });
+test('team members navigate the M1 review tree with the service account but read their source and start reviews as themselves',async()=>{
+ const seen=[];
+ const nav=new ReviewAPS({});
+ nav.token=async()=>'service';
+ nav.transport=async(url,opts)=>{seen.push(['service',url,opts.method]);return Response.json({data:[{id:'f1',type:'folders',attributes:{name:'4.0_Review'}}]});};
+ const client=accountClient({id:'sender',token:'delegated',expires:Date.now()+10000},{},nav);
+ client.transport=async(url,opts)=>{
+  assert.equal(opts.headers.Authorization,'Bearer delegated');
+  seen.push(['sender',url,opts.method]);
+  return url.endsWith('/reviews')?Response.json({id:'r1'}):Response.json({data:[{id:'i1',type:'items',attributes:{displayName:'A.pdf'},relationships:{tip:{data:{id:'v1'}}}}]});
+ };
+ assert.equal((await client.contents('urn:adsk.wipemea:fs.folder:co.root'))[0].name,'4.0_Review');
+ assert.equal((await client.typeFolder('urn:adsk.wipemea:fs.folder:co.root','4.0_Review')).id,'f1');
+ assert.equal((await client.inputs('urn:adsk.wipemea:fs.folder:co.source'))[0].sourceVersion,'v1');
+ assert.equal((await client.createReview({})).id,'r1');
+ assert.deepEqual(seen.map(([who,url])=>who+' '+decodeURIComponent(url).split('/').slice(-2).join('/').split('?')[0]),[
+  'service urn:adsk.wipemea:fs.folder:co.root/contents','service urn:adsk.wipemea:fs.folder:co.root/contents','sender urn:adsk.wipemea:fs.folder:co.source/contents','sender '+'e80ed581-2f73-4b70-a8d1-f100b9b95f4d/reviews'
+ ]);
+ await assert.rejects(client.route(['4.0_Review'],[],true),/service account/);
+ await assert.rejects(client.typeFolder('p','Drawings',true),/service account/);
+});
