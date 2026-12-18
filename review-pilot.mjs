@@ -127,7 +127,7 @@ export async function verifyTransfers(service,j,files){
 }
 export async function stageFile(a,j,f,writer=a){
  if(!f.sourceId||!f.sourceVersion||!f.sourceFolder)throw Error('The ACC source changed. Check the package.');
- const current=await a.contents(f.sourceFolder);
+ const current=await (a.sourceContents||a.contents).call(a,f.sourceFolder);
  if(!current.some(item=>item.id===f.sourceId&&item.version===f.sourceVersion&&item.name===f.name))throw Error('The ACC source changed. Check the package.');
  if(f.sourceFolder===f.source)return {version:f.sourceVersion,item:f.sourceId};
  return writer.copy(f.source,f.sourceVersion,f.name);

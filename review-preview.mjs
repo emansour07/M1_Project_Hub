@@ -15,15 +15,36 @@ export function isTeamPreview(url){
  return url.pathname==='/submit'||url.pathname.startsWith('/api/review-preview/')||
   (url.pathname==='/api/forma/callback'&&url.searchParams.get('state')?.startsWith('preview_'));
 }
-// Folder browsing, version checks and review creation always use the signed-in user.
-export function accountClient(session){
+// The sender's Autodesk sign-in reads their own source folder and starts the
+// review, so ACC itself checks that they can open the files and initiate the
+// workflow. Ordinary members usually cannot list Project Files or the
+// 4.0_Review parents, so the fixed M1 review tree is navigated read-only with
+// the M1 service account. Writes into 4.1 stay behind verifyTransfers.
+const ROOT='urn:adsk.wipemea:fs.folder:co.mjQFwmQtRq64fvjNfeoVfg';
+export function accountClient(session,env={},navigator=null){
  if(!session?.id||!session.token||session.expires<=Date.now())throw Error('Sign in again with Autodesk.');
  const client=new ReviewAPS({});
- client.root='urn:adsk.wipemea:fs.folder:co.mjQFwmQtRq64fvjNfeoVfg';
+ client.root=ROOT;
  client.token=async()=>{
   if(session.expires<=Date.now())throw Error('Your Autodesk sign-in expired.');
   return session.token;
  };
+ const nav=navigator||(env.APS_CLIENT_ID?new ReviewAPS(env):null);
+ if(nav){
+  nav.root=ROOT;
+  const own=client.contents.bind(client);
+  client.sourceContents=folder=>own(folder);
+  client.contents=folder=>nav.contents(folder);
+  client.sourceInfo=folder=>nav.sourceInfo(folder);
+  client.route=async(parts,aliases,create=false,expected=null)=>{
+   if(create)throw Error('Only the M1 service account creates review folders.');
+   return nav.route(parts,aliases,false,expected);
+  };
+  client.typeFolder=async(parent,type,create=false)=>{
+   if(create)throw Error('Only the M1 service account creates review folders.');
+   return nav.typeFolder(parent,type,false);
+  };
+ }
  return client;
 }
 export class TeamPreview{
@@ -80,7 +101,7 @@ export class TeamPreview{
    try{session=await this.sessions.get(read(req,'session'))}
    catch{return json({error:'Could not renew your Autodesk session. Please retry in a moment.'},503)}
   }
-  const actor=session?.id?{id:session.id,name:session.name,email:session.email,client:()=>accountClient(session)}:null;
+  const actor=session?.id?{id:session.id,name:session.name,email:session.email,client:()=>accountClient(session,this.env)}:null;
   const op=path.slice('/api/review-preview/'.length);
   if(actor&&path.startsWith('/api/review-preview/')&&(
    req.method==='GET'&&['status','workflows'].includes(op)||

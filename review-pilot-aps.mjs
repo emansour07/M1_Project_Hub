@@ -104,8 +104,11 @@ export class ReviewAPS extends OperationsAPS {
   }
   return {...folderInfo(path),inReview:path.some(name=>/^4\.1(?:\.\d+[_ ]RIBA|[_ ]Issued)/i.test(name)),approved:path.some(name=>/^4\.2(?:\.\d+[_ ]RIBA|[_ ]Approved)/i.test(name))};
  }
+ // The sender's own source folder. A team client reads it with the sender's
+ // Autodesk sign-in, so a member can only submit files they can open in ACC.
+ sourceContents(folder){return this.contents(folder);}
  async inputs(folder,rfi=false,depth=0){
-  const list=await this.contents(folder);
+  const list=await this.sourceContents(folder);
   const files=[];
   for(const f of list){
    if(f.type==='folders'&&(rfi?depth<8:depth===0&&/^(drawings?|models?|reports?|calculations?|specifications?|lists?|presentations?|quantities|other|pdf|dwg)$/i.test(f.name)))files.push(...await this.inputs(f.id,rfi,depth+1));
