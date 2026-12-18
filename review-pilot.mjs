@@ -405,8 +405,10 @@ export async function packageRoute(env,request,actor=null){
    if(j?.actor&&!actor)return json({error:'This package must be submitted by its Autodesk initiator.'},403);
    if(actor&&j?.actor!==actor.id)return json({error:'Sign in as the package initiator.'},403);
    if(j?.state!=='staging'||url.searchParams.get('signature')!==j.signature)throw Error('The package is not ready or has already been sent.');
+   // Check the sender's sign-in before locking, so an expired session asks for sign-in without marking the package for attention.
+   const writer=client(true);
    actionLock(store,j);
-   try{await advance(client(true),j,op,request,env);}
+   try{await advance(writer,j,op,request,env);}
    catch(e){
     j.state='attention';
     const forbidden=e.status===403||e.message.includes('(403)');
@@ -424,5 +426,5 @@ export async function packageRoute(env,request,actor=null){
    return json({job:visible(j)});
   }
   return json({error:'Unknown operation.'},404);
- }catch(e){return json({error:e.message},400);}
+ }catch(e){return json({error:e.message},e.code==='M1_SIGNIN'?401:400);}
 }

@@ -19,7 +19,7 @@ test('team form needs no owner session, cannot write or read private records',as
  const api=new TeamPreview({},'Form');
  assert.equal(await (await api.run(new Request(base+'/submit'))).text(),'Form');
  assert.deepEqual(await (await api.run(new Request(base+prefix+'status'))).json(),{connected:false});
- for(const action of ['stage','part','begin','submit','check','members','preview/../submit'])assert.equal((await api.run(post(action,{}))).status,403);
+ for(const action of ['stage','part','begin','submit','check','members','preview/../submit'])assert.equal((await api.run(post(action,{}))).status,401);
  assert.equal((await api.run(post('preview',{link}))).status,401);
  assert.equal((await api.run(post('preview',{},'https://bad.example'))).status,403);
  assert.equal(isTeamPreview(new URL(base+'/api/review-pilot/submit')),false);
