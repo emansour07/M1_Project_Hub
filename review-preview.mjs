@@ -20,13 +20,15 @@ export function isTeamPreview(url){
 // workflow. Ordinary members usually cannot list Project Files or the
 // 4.0_Review parents, so the fixed M1 review tree is navigated read-only with
 // the M1 service account. Writes into 4.1 stay behind verifyTransfers.
+// A missing or expired Autodesk sign-in is reported as 401 so the form can offer sign-in again.
+export const signIn=message=>Object.assign(Error(message),{code:'M1_SIGNIN',status:401});
 const ROOT='urn:adsk.wipemea:fs.folder:co.mjQFwmQtRq64fvjNfeoVfg';
 export function accountClient(session,env={},navigator=null){
- if(!session?.id||!session.token||session.expires<=Date.now())throw Error('Sign in again with Autodesk.');
+ if(!session?.id||!session.token||session.expires<=Date.now())throw signIn('Sign in again with Autodesk.');
  const client=new ReviewAPS({});
  client.root=ROOT;
  client.token=async()=>{
-  if(session.expires<=Date.now())throw Error('Your Autodesk sign-in expired.');
+  if(session.expires<=Date.now())throw signIn('Your Autodesk sign-in expired. Sign in again.');
   return session.token;
  };
  const nav=navigator||(env.APS_CLIENT_ID?new ReviewAPS(env):null);
@@ -121,7 +123,7 @@ export class TeamPreview{
    await this.sessions.end(read(req,'session'));
    const r=json({connected:false});r.headers.append('Set-Cookie',cookie('session','',0));return r;
   }
-  if(path!=='/api/review-preview/preview')return json({error:'Sign in with Autodesk before submitting.'},403);
+  if(path!=='/api/review-preview/preview')return json({error:'Sign in with Autodesk before submitting.'},401);
   try{
    const p=JSON.parse(new TextDecoder().decode(await body(req)));
    if(p.link){

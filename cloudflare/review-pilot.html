@@ -1,80 +1,281 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>M1 · Submit for review</title>
+<meta name="theme-color" content="#07161a">
+<script>try{var t=localStorage.getItem('m1-theme');document.documentElement.dataset.theme=t==='dark'||t==='light'?t:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}catch(e){document.documentElement.dataset.theme='light'}</script>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f6f3ed;color:#172d35;font:14px/1.45 "Segoe UI",sans-serif}main{max-width:1050px;padding:28px 22px;margin:auto}header,.line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-h1{font-size:30px;letter-spacing:-1px;margin:4px 0 18px}h2{margin:0 0 15px;font-size:17px}a,b{color:#12695e}small,.hint{color:#53666a}small{font-weight:650;letter-spacing:1.7px;font-size:11px}.pill{font-weight:600;border-radius:15px;background:#f2e1c5;color:#794a12;padding:5px 12px;font-size:12px}
-.grid{display:grid;grid-template-columns:1.17fr 1fr;gap:16px;align-items:start}section{background:white;border-radius:16px;border:1px solid #e5ded2;padding:22px;min-width:0;overflow-wrap:anywhere}label{display:block;font-weight:600;font-size:13px;margin:14px 0 5px}input,textarea,select,button{font:inherit;border:1px solid #d9d6ce;background:#fff;color:inherit;border-radius:8px;padding:10px;max-width:100%}input:not([type=checkbox]),select,textarea{width:100%}button{cursor:pointer;font-weight:600}button:disabled{opacity:.55;cursor:default}button.primary,[aria-pressed=true]{background:#146a5e;color:#fff;border-color:#146a5e}button.primary{width:100%;margin-top:14px}.switch{display:flex;gap:6px;margin:12px 0}.drop{border:1px dashed #68a297;background:#f1faf7;padding:18px;border-radius:10px}.drop input{padding:5px;background:transparent;border:none}
-#notice,.problem{color:#912c23;font-weight:600;white-space:pre-line;overflow-wrap:anywhere}.path{margin:12px 0;background:#f6f4ef;border-radius:10px;padding:12px}.path strong{display:block}.path p{margin:5px 0}.item{font-size:13px;padding:9px 0;border-bottom:1px solid #e9e5db;overflow-wrap:anywhere}.item span{display:block;color:#52666a}.scroll{max-height:310px;overflow-y:auto}.count{font-size:23px;display:block;font-weight:700}#notice:empty{display:none}progress{width:100%;accent-color:#146a5e}a{text-underline-offset:3px}p{margin:8px 0 12px} [hidden]{display:none!important}
-@media(max-width:760px){.grid{grid-template-columns:1fr}main{padding:18px 12px}section{padding:16px}}
+:root{
+ color-scheme:light;
+ --bg:#efece5;--card:#ffffff;--card-2:#fbfaf7;--card-3:#f3f1ec;
+ --ink:#121a1f;--ink-2:#2b353b;--muted:#5b676c;--faint:#8e989c;--line:#e2ded5;--line-2:#eeebe4;
+ --teal:#13706a;--teal-soft:#dcefeb;--aqua:#19b39e;
+ --gold:#9a7535;--red:#b3304a;--red-soft:#fbe7eb;
+ --radius:22px;
+ --depth:0 1px 0 rgba(255,255,255,.9) inset,0 1px 2px rgba(18,26,31,.05),0 10px 24px -14px rgba(18,26,31,.18),0 34px 60px -34px rgba(13,90,84,.26);
+ --ring:0 0 0 3px rgba(25,179,158,.32);
+ --ui:"Inter var",Inter,"SF Pro Text","Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+ --display:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
+ --banner:radial-gradient(520px 260px at 100% 0%,rgba(240,184,71,.30),transparent 62%),radial-gradient(560px 300px at 0% 110%,rgba(25,179,158,.42),transparent 64%),radial-gradient(380px 220px at 60% 120%,rgba(123,108,240,.22),transparent 70%),linear-gradient(120deg,#07161a 0%,#0c2228 48%,#132428 100%);
+ --ease:cubic-bezier(.22,.8,.24,1);
+}
+:root[data-theme=dark]{
+ color-scheme:dark;
+ --bg:#060b0e;--card:#0f171c;--card-2:#121c22;--card-3:#17232a;
+ --ink:#e8eef0;--ink-2:#c9d3d7;--muted:#97a6ac;--faint:#6b7a80;--line:#223038;--line-2:#1b262d;
+ --teal:#3cc2b1;--teal-soft:rgba(60,194,177,.15);--aqua:#56d6c4;
+ --gold:#d8b77c;--red:#ef7a90;--red-soft:rgba(224,105,127,.14);
+ --depth:0 1px 0 rgba(255,255,255,.05) inset,0 1px 2px rgba(0,0,0,.5),0 16px 34px -16px rgba(0,0,0,.75),0 40px 70px -40px rgba(25,179,158,.28);
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;min-height:100%;background:linear-gradient(180deg,#f3efe6 0%,#ecefea 45%,#e9eeec 100%)}
+:root[data-theme=dark]{background:linear-gradient(180deg,#071014 0%,#060b0e 60%,#05090b 100%)}
+body{margin:0;min-height:100vh;color:var(--ink);font:14.5px/1.5 var(--ui);-webkit-font-smoothing:antialiased;overflow-x:hidden}
+body::before,body::after{content:"";position:fixed;z-index:-1;pointer-events:none;border-radius:50%;filter:blur(70px);opacity:.5}
+body::before{width:60vmax;height:60vmax;top:-26vmax;right:-22vmax;background:radial-gradient(circle,rgba(25,179,158,.32),transparent 62%)}
+body::after{width:54vmax;height:54vmax;bottom:-24vmax;left:-20vmax;background:radial-gradient(circle,rgba(240,184,71,.26),transparent 62%)}
+:root[data-theme=dark] body::before{background:radial-gradient(circle,rgba(25,179,158,.2),transparent 62%)}
+:root[data-theme=dark] body::after{background:radial-gradient(circle,rgba(123,108,240,.16),transparent 62%)}
+::selection{background:rgba(25,179,158,.28)}
+:focus-visible{outline:2px solid var(--aqua);outline-offset:3px}
+[hidden]{display:none!important}
+main{max-width:1120px;margin:auto;padding:18px 20px 56px}
+a{color:var(--teal);text-underline-offset:3px;font-weight:600}
+p{margin:8px 0 12px}
+b,strong{font-variant-numeric:tabular-nums}
 
-#account{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;padding:16px 20px;background:#0c4541;color:white;border-radius:14px;margin-bottom:20px}
-#account a{display:inline-block;text-decoration:none;color:#452e0e;background:#ffdc99;border-radius:9px;padding:10px 15px;font-weight:700}
-#account small{display:block;letter-spacing:0;font-weight:400;font-size:13px;color:#daefe8}
-.review-title{border-left:4px solid #146a5e;padding:14px;background:#eef7f4;margin-bottom:18px;border-radius:8px}
-.review-title b{font-size:18px;display:block;margin-top:4px}
-#send{background:#993d16;border-color:#993d16}
-#unknown select{margin-top:6px}
-.alert{border:2px solid #b21b29;border-radius:12px;background:#fff2f2;color:#76101c;overflow:hidden;margin:0 0 16px}
-.alert h3{display:flex;align-items:center;gap:10px;margin:0;padding:12px 16px;background:#ac1627;color:#fff;font-size:19px;line-height:1.2}
-.alert h3 span{font-size:30px}
-.alert p{margin:10px 14px}
-.alert ul{max-height:240px;overflow:auto;padding:0 14px;list-style:none;margin:0}
-.alert li{padding:10px 0;border-top:1px solid #e5b0b4;overflow-wrap:anywhere}
-.alert li b,.alert li small{display:block;color:inherit;font-size:13px;letter-spacing:0}
-.alert li small{font-weight:400;margin-top:3px}
-dialog{border:0;border-radius:16px;padding:20px;max-width:min(480px,90vw);color:inherit}
-dialog::backdrop{background:#14232aaa}
-#send.caution,#proceed{background:#ac1627;border-color:#ac1627;color:white}
-#send:disabled{cursor:not-allowed}
+/* Top bar */
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.2em;font-size:11px;color:var(--muted)}
+.brand i{width:26px;height:26px;border-radius:9px;display:grid;place-items:center;font-style:normal;font-size:11px;letter-spacing:0;color:#fff;background:linear-gradient(140deg,#3fe0c8,#13857a);box-shadow:0 8px 18px -8px #19b39e}
+.theme-toggle{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--card);color:var(--ink-2);border-radius:999px;padding:6px 12px 6px 8px;min-height:36px;font:600 12.5px var(--ui);cursor:pointer;box-shadow:var(--depth)}
+.theme-toggle svg{width:18px;height:18px}
+.theme-toggle .moon,:root[data-theme=dark] .theme-toggle .sun{display:none}
+:root[data-theme=dark] .theme-toggle .moon{display:block}
+
+/* Banner */
+.banner{position:relative;isolation:isolate;overflow:hidden;border-radius:28px;padding:30px 30px 26px;background:var(--banner);color:#fff;border:1px solid rgba(255,255,255,.07);box-shadow:0 40px 80px -44px rgba(6,20,24,.75),0 2px 6px rgba(6,20,24,.18);display:grid;grid-template-columns:1fr auto;gap:22px;align-items:end}
+.banner::after{content:"";position:absolute;z-index:-1;top:-40%;left:-30%;width:60%;height:180%;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.09) 50%,transparent 70%);animation:sweep 8s var(--ease) 1s infinite;pointer-events:none}
+@keyframes sweep{0%{transform:translateX(-40%) rotate(8deg);opacity:0}12%{opacity:1}45%{transform:translateX(260%) rotate(8deg);opacity:0}100%{transform:translateX(260%) rotate(8deg);opacity:0}}
+.badge{display:inline-grid;place-items:center;width:46px;height:46px;border-radius:15px;margin-bottom:14px;color:#fff;background:linear-gradient(140deg,#3fe0c8,#13857a);box-shadow:0 12px 26px -10px rgba(25,179,158,.9),0 1px 0 rgba(255,255,255,.4) inset}
+.badge svg{width:23px;height:23px}
+.eyebrow{display:flex;align-items:center;gap:10px;font-size:10.5px;letter-spacing:.24em;font-weight:700;color:#f2d39a;margin:0}
+.eyebrow::before{content:"";width:22px;height:1.5px;border-radius:2px;background:linear-gradient(90deg,#3fe0c8,#f2d39a)}
+.banner h1{margin:8px 0 10px;font:600 clamp(32px,4.4vw,50px)/1.04 var(--display);letter-spacing:-.025em;background:linear-gradient(180deg,#fff 35%,#a8eadf);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.pill{display:inline-flex;align-items:center;gap:7px;border-radius:999px;padding:5px 11px;font-size:12px;font-weight:650;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.16);color:#e9f1f1}
+.pill::before{content:"";width:7px;height:7px;border-radius:50%;background:#3fe0c8;box-shadow:0 0 0 3px rgba(63,224,200,.25);animation:pulse 2.4s ease-in-out infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 6px rgba(63,224,200,0)}}
+#account{display:flex;flex-direction:column;gap:12px;min-width:270px;max-width:340px;padding:16px;border-radius:18px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+#account .who{display:flex;align-items:center;gap:12px}
+#account .avatar{flex:none;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-weight:700;color:#0b1316;background:linear-gradient(140deg,#f8ecd6,#e6cd9e)}
+#account.on .avatar{background:linear-gradient(140deg,#6fe3c9,#19b39e)}
+#identity{display:block;font-weight:650;overflow-wrap:anywhere}
+#accountInfo{display:block;font-size:12.5px;color:rgba(232,240,240,.74)}
+#connect,#logout{display:inline-flex;justify-content:center;align-items:center;gap:8px;border-radius:12px;padding:11px 15px;min-height:44px;font:700 14px var(--ui);text-decoration:none;border:0;cursor:pointer}
+#connect{color:#0b1316;background:linear-gradient(180deg,#f8ecd6,#e6cd9e)}
+#logout{color:#e9f1f1;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18)}
+
+/* Steps */
+.steps{list-style:none;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:18px 0;padding:0;counter-reset:s}
+.steps li{counter-increment:s;display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:var(--card);border:1px solid var(--line);color:var(--muted);font-weight:650;font-size:13px;transition:all .4s var(--ease)}
+.steps li::before{content:counter(s);flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:12px;background:var(--card-3);color:var(--muted);transition:all .4s var(--ease)}
+.steps li.done{color:var(--ink-2)}
+.steps li.done::before{content:"✓";color:#fff;background:linear-gradient(140deg,#3fe0c8,#13857a)}
+.steps li.now{color:var(--ink);border-color:color-mix(in srgb,var(--aqua) 55%,var(--line));box-shadow:var(--ring)}
+.steps li.now::before{color:#fff;background:linear-gradient(140deg,#ffcf6e,#d98b1f)}
+
+/* Cards */
+.grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:18px;align-items:start}
+section{background:linear-gradient(180deg,var(--card),var(--card-2));border:1px solid color-mix(in srgb,var(--line) 70%,transparent);border-radius:var(--radius);box-shadow:var(--depth);padding:22px;min-width:0;overflow-wrap:anywhere;animation:rise .6s var(--ease) both}
+.grid>section:nth-child(2){animation-delay:.08s}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}}
+h2{display:flex;align-items:center;gap:12px;margin:0 0 16px;font:600 21px/1.2 var(--display);letter-spacing:-.012em}
+.ico{display:inline-grid;place-items:center;flex:none;width:34px;height:34px;border-radius:11px;color:#fff;background:linear-gradient(140deg,var(--i1,#3fe0c8),var(--i2,#13857a));box-shadow:0 8px 18px -8px var(--i1,#19b39e),0 1px 0 rgba(255,255,255,.4) inset}
+.ico svg{width:17px;height:17px}
+.ico.gold{--i1:#ffcf6e;--i2:#d98b1f}.ico.violet{--i1:#a89cff;--i2:#5b4bd6}
+
+/* Fields */
+label{display:block;font-weight:650;font-size:13px;margin:14px 0 6px;color:var(--ink-2)}
+input,textarea,select,button{font:inherit;color:inherit}
+input:not([type=checkbox]):not([type=file]),select,textarea{width:100%;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:11px 12px;min-height:44px;transition:border-color .2s,box-shadow .2s}
+input:not([type=checkbox]):not([type=file]):focus,select:focus{outline:none;border-color:var(--aqua);box-shadow:var(--ring)}
+input[type=checkbox]{width:18px;height:18px;accent-color:var(--teal);flex:none;margin:1px 0 0}
+.fields{display:grid;grid-template-columns:1fr 1.6fr;gap:0 12px}
+.check{display:flex;align-items:flex-start;gap:10px;font-weight:600;cursor:pointer}
+button{cursor:pointer;font-weight:650;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:10px 14px;min-height:42px}
+button:disabled{opacity:.5;cursor:not-allowed}
+button.primary{width:100%;margin-top:16px;min-height:50px;border:0;color:#fff;font-size:15px;background:linear-gradient(180deg,#1a8a80,#0e5b56);box-shadow:0 12px 24px -12px rgba(14,91,86,.9),0 1px 0 rgba(255,255,255,.25) inset;transition:transform .2s var(--ease)}
+:root[data-theme=dark] button.primary{color:#04201c;background:linear-gradient(180deg,#5fd4c4,#3cc2b1)}
+button.primary:not(:disabled):hover{transform:translateY(-1px)}
+.switch{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;margin:18px 0 12px;border-radius:14px;background:var(--card-3);border:1px solid var(--line)}
+.switch button{border:0;background:transparent;color:var(--muted);min-height:40px}
+.switch [aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 2px 8px -2px rgba(0,0,0,.18)}
+.drop{position:relative;display:grid;justify-items:center;gap:4px;text-align:center;padding:24px 16px;border-radius:16px;border:1.5px dashed color-mix(in srgb,var(--aqua) 60%,var(--line));background:color-mix(in srgb,var(--teal-soft) 60%,transparent);color:var(--muted);transition:all .25s var(--ease)}
+.drop.over{border-style:solid;background:var(--teal-soft);transform:scale(1.01)}
+.drop:focus-within{box-shadow:var(--ring)}
+.drop svg{width:30px;height:30px;color:var(--teal)}
+.drop strong{color:var(--ink)}
+.drop .browse{color:var(--teal);font-weight:650;text-decoration:underline;text-underline-offset:3px}
+.drop input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+#picked{font-weight:650;color:var(--teal)}
+.hint{color:var(--muted);font-size:13px}
+.path{margin:12px 0;background:var(--card-3);border:1px solid var(--line-2);border-radius:14px;padding:12px 14px}
+.path strong{display:block}
+.path p{margin:4px 0}
+
+/* Summary */
+.empty{display:grid;justify-items:center;text-align:center;gap:6px;padding:26px 10px;color:var(--muted)}
+.empty svg{width:42px;height:42px;color:var(--faint)}
+.empty strong{color:var(--ink-2)}
+.review-title{border-radius:16px;padding:14px 16px;margin-bottom:16px;background:radial-gradient(120% 120% at 0 0,color-mix(in srgb,var(--aqua) 18%,transparent),transparent 60%),var(--card-3);border:1px solid color-mix(in srgb,var(--aqua) 28%,var(--line))}
+.review-title small{display:block;font-size:10.5px;font-weight:700;letter-spacing:.2em;color:var(--gold)}
+.review-title b{display:block;font-size:17px;margin-top:4px;color:var(--ink)}
+.figures{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0 0 14px}
+.fig{--k1:#19b39e;--k2:#0d7f72;border-radius:16px;padding:12px 14px;border:1px solid color-mix(in srgb,var(--k1) 24%,var(--line));background:radial-gradient(140% 90% at 0 0,color-mix(in srgb,var(--k1) 15%,transparent),transparent 60%),var(--card);position:relative;overflow:hidden;animation:rise .5s var(--ease) both}
+.fig:nth-child(2){animation-delay:.06s}.fig:nth-child(3){animation-delay:.12s}
+.fig::after{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:linear-gradient(90deg,var(--k1),var(--k2))}
+.fig.gold{--k1:#f0b847;--k2:#d98b1f}.fig.red{--k1:#e0517a;--k2:#a8264d}.fig.green{--k1:#37c98a;--k2:#1d8a5c}
+.fig strong{display:block;font:700 30px/1.05 var(--ui);letter-spacing:-.03em;background:linear-gradient(180deg,var(--k1),var(--k2));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.fig span{font-size:12px;color:var(--muted);font-weight:600}
+.meta{color:var(--ink-2);font-weight:600}
+.route{position:relative;margin:10px 0;padding:12px 14px 12px 18px;border-radius:14px;background:var(--card-3);border:1px solid var(--line-2)}
+.route::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:4px;border-radius:0 4px 4px 0;background:var(--k,#19b39e)}
+.route.approved{--k:#37c98a}
+.route strong{display:block}
+.route p{margin:3px 0;font-size:13px;color:var(--muted)}
+.route b{display:inline-block;font-size:11.5px;padding:2px 8px;border-radius:999px;background:var(--teal-soft);color:var(--teal);margin:4px 0}
+.route div{font-size:13px}
+.item{font-size:13px;padding:9px 0;border-bottom:1px solid var(--line-2);overflow-wrap:anywhere}
+.item:last-child{border-bottom:0}
+.item b{color:var(--ink)}
+.item span{display:block;color:var(--muted)}
+.scroll{max-height:310px;overflow-y:auto;margin:8px 0 12px;padding:0 12px;border:1px solid var(--line-2);border-radius:14px;background:var(--card)}
+.count{display:block;font-size:15px;font-weight:700;margin-top:14px}
+.problem{color:var(--red)!important;font-weight:600;white-space:pre-line;overflow-wrap:anywhere}
+.item.problem span{color:var(--red)}
+#notice{display:flex;gap:12px;align-items:flex-start;margin:0 0 16px;padding:14px 16px;border-radius:16px;border:1px solid color-mix(in srgb,var(--red) 40%,var(--line));background:var(--red-soft);color:var(--red);font-weight:600;white-space:pre-line;overflow-wrap:anywhere}
+#notice::before{content:"!";flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;color:#fff;background:var(--red);font-weight:800}
+#notice:empty{display:none}
+
+/* Warnings */
+.alert{border:1px solid color-mix(in srgb,var(--red) 45%,var(--line));border-radius:16px;background:var(--red-soft);color:var(--ink);overflow:hidden;margin:0 0 16px}
+.alert h3{display:flex;align-items:center;gap:10px;margin:0;padding:12px 16px;background:linear-gradient(120deg,#c22f5c,#a8264d);color:#fff;font-size:17px;line-height:1.2}
+.alert h3 span{font-size:22px}
+.alert p{margin:10px 16px}
+.alert ul{max-height:240px;overflow:auto;padding:0 16px;list-style:none;margin:0 0 6px}
+.alert li{padding:10px 0;border-top:1px solid color-mix(in srgb,var(--red) 22%,transparent);overflow-wrap:anywhere}
+.alert li b{display:block;font-size:13px}
+.alert li small{display:block;color:var(--muted);margin-top:3px;font-size:12.5px}
+#choose label{margin-top:0}
+
+/* Confirm and progress */
+#confirm{margin-top:16px;padding:14px;border-radius:16px;background:var(--card-3);border:1px solid var(--line)}
+#confirm .check{margin:0}
+#send.caution,#proceed{color:#fff;background:linear-gradient(180deg,#d0436a,#a8264d);box-shadow:0 12px 24px -12px rgba(168,38,77,.9);border:0}
+#progress{margin:14px 0 6px;font-weight:600;color:var(--teal)}
+#progress:empty{display:none}
+#progress:not(:empty)::before{content:"";display:inline-block;width:12px;height:12px;margin-right:8px;vertical-align:-1px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+progress{width:100%;height:10px;border:0;border-radius:99px;overflow:hidden;background:var(--card-3);-webkit-appearance:none;appearance:none}
+progress::-webkit-progress-bar{background:var(--card-3);border-radius:99px}
+progress::-webkit-progress-value{background:linear-gradient(90deg,#3fe0c8,#13857a);border-radius:99px;transition:width .4s var(--ease)}
+progress::-moz-progress-bar{background:linear-gradient(90deg,#3fe0c8,#13857a);border-radius:99px}
+
+/* Package status */
+#job,#ready{margin-bottom:18px}
+.jobhead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.jobhead h2{margin:0}
+.state{--k:#19b39e;display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:13px;padding:6px 12px;border-radius:999px;color:var(--k);background:color-mix(in srgb,var(--k) 14%,transparent);border:1px solid color-mix(in srgb,var(--k) 35%,transparent);margin:10px 0 4px}
+.state::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--k)}
+.state.amber{--k:#c9800f}.state.green{--k:#1d9a64}.state.red{--k:#c22f5c}.state.orange{--k:#d9661f}
+:root[data-theme=dark] .state.green{--k:#4fc78e}:root[data-theme=dark] .state.red{--k:#ef7a90}:root[data-theme=dark] .state.amber{--k:#e3b15a}
+.links{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.links a{display:inline-flex;align-items:center;gap:6px;padding:9px 13px;border-radius:12px;text-decoration:none;background:var(--teal-soft);border:1px solid color-mix(in srgb,var(--teal) 25%,transparent)}
+#ready small{display:block;font-size:10.5px;font-weight:700;letter-spacing:.2em;color:var(--gold)}
+#ready>b{display:block;font-size:18px;margin-top:4px}
+details summary{cursor:pointer;font-weight:650}
+.line{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.line label{flex:1;min-width:200px}
+.line .primary{width:auto;margin-top:0}
+
+dialog{border:0;border-radius:20px;padding:20px;max-width:min(480px,92vw);color:var(--ink);background:var(--card);box-shadow:0 30px 80px -20px rgba(0,0,0,.6)}
+dialog::backdrop{background:rgba(6,14,18,.62);backdrop-filter:blur(3px)}
+dialog .line{align-items:center}
+dialog .line button{flex:1}
+
+@media(max-width:820px){
+ main{padding:12px 12px 40px}
+ .banner{grid-template-columns:1fr;padding:22px 18px 18px;border-radius:22px}
+ #account{min-width:0;max-width:none}
+ .grid{grid-template-columns:1fr}
+ section{padding:18px;border-radius:20px}
+ .steps{gap:6px}
+ .steps li{flex-direction:column;gap:4px;padding:8px 4px;font-size:11px;text-align:center}
+ .fields{grid-template-columns:1fr}
+ .figures{gap:8px}.fig{padding:10px}.fig strong{font-size:24px}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head><body><main>
-<header><small>M1 &nbsp; / &nbsp; ENGINEERING DELIVERY</small><span class="pill">Live pilot · One package</span></header>
+<div class="topbar"><div class="brand"><i aria-hidden="true">M1</i>ENGINEERING DELIVERY</div>
+<button type="button" class="theme-toggle" id="theme" aria-label="Dark theme" aria-pressed="false"><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><span id="themeLabel" aria-hidden="true">Light</span></button></div>
+
+<header class="banner">
+<div><span class="badge" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2z"/><path d="M9 14l2 2 4-4"/></svg></span>
+<p class="eyebrow">M1 · ACC REVIEW</p>
 <h1>Submit for review</h1>
-<div id="account" hidden><div><strong id="identity">Preview local files or sign in to submit</strong><small id="accountInfo">Use your own Autodesk account for ACC folders and live reviews.</small></div><a id="connect" href="/api/review-preview/login">Sign in with Autodesk ↗</a><button hidden id="logout">Disconnect</button></div>
+<span class="pill">Live pilot · One package</span></div>
+<div id="account" hidden><div class="who"><span class="avatar" id="avatar" aria-hidden="true">A</span><div><strong id="identity">Preview local files or sign in to submit</strong><small id="accountInfo">Use your own Autodesk account for ACC folders and live reviews.</small></div></div><a id="connect" href="/api/review-preview/login">Sign in with Autodesk ↗</a><button hidden id="logout">Disconnect</button></div>
+</header>
+
+<ol class="steps" id="steps" aria-label="Submission progress"><li data-step="1">Details</li><li data-step="2">Check</li><li data-step="3">Submit</li><li data-step="4">In review</li></ol>
+
 <p id="notice" role="alert"></p>
-<div class="review-title" hidden id="ready"><b>Ready in 4.1</b>
+
+<section hidden id="ready"><small>READY IN 4.1</small><b id="savedName"></b>
 <p id="readyDescription"></p>
-<p><strong id="savedName"></strong> · <a id="savedFolder" rel="noopener" target="_blank">Open files in 4.1 ↗</a></p>
+<p><a id="savedFolder" rel="noopener" target="_blank">Open files in 4.1 ↗</a></p>
 <div id="native" hidden>
 <details><summary>Files to select in ACC</summary><ul id="savedFiles"></ul></details>
 <p>In 4.1 select these files, choose <strong>Submit for review</strong> and use the workflow and review name above.
 <a id="savedApproved" rel="noopener" target="_blank">Use this 4.2 destination for approved files ↗</a></p>
 <form id="linkForm"><div class="line"><label>ACC review number<input id="nativeNumber" type="number" min="1" step="1" required placeholder="After you submit in ACC"></label>
 <button type="submit" id="linkReview" class="primary">Verify &amp; link review</button></div>
-<small>Links an existing review for approval tracking. No second review will be created.</small></form>
+<p class="hint">Links an existing review for approval tracking. No second review will be created.</p></form>
 <p class="problem" role="alert" id="linkError"></p>
 </div>
-<button type="button" id="reuse">Check existing files in 4.1</button></div>
-<section id="job" hidden><div class="line"><h2 id="jobname"></h2><button id="check">Check ACC</button></div><div id="history"></div></section>
-<div class="grid" id="editor">
-<section><h2>01 &nbsp; Review details</h2>
-<form id="form">
-<label for="company">Company</label><select id="company" required><option value="">Choose company</option><option>ARX</option><option>ATM</option></select>
-<label for="description">Description</label><input id="description" maxlength="220" required placeholder="e.g. Gatehouse structural drawings">
-<label id="rfiswitch" hidden><input type="checkbox" id="isRfi"> RFI package</label>
-<div id="rfi" hidden><p class="path">RFI workflow · Attachments are exempt from MIDP checks.</p><label for="asset">Asset or area code</label><input id="asset" maxlength="18"><label for="stage">Stage</label><select id="stage"><option value="">Choose stage</option><option value="22">RIBA 2 · 22</option><option value="32">RIBA 3 · 32</option><option value="42">RIBA 4 · 42</option><option value="05">RIBA 5 · 05</option></select></div>
-<div id="rev" hidden><label for="revision">Revision</label><input id="revision" pattern="R[0-9]{2}" placeholder="R00" maxlength="3"></div>
+<button type="button" id="reuse">Check existing files in 4.1</button></section>
 
-<div class="switch"><button type="button" id="local" aria-pressed="true">Local files</button><button type="button" id="acc" aria-pressed="false">4.1 / ACC folder link</button></div>
-<div id="drop" class="drop">Drop files here or browse<input aria-label="Browse files" type="file" multiple id="files"></div>
-<input id="link" hidden type="url" aria-label="ACC folder link" placeholder="Paste the M1 ACC folder link">
-<p id="folderHint" hidden class="path"><strong>Already in 4.1?</strong> Paste the ACC link to one revision folder or its Drawings, Models or Reports folder. Files in the correct folders stay in place. Check the preview for any copies.</p>
+<section id="job" hidden aria-live="polite"><div class="jobhead"><div><h2><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span><span id="jobname"></span></h2><span class="state" id="jobstate"></span></div><button id="check">Check ACC</button></div><div id="history"></div></section>
+
+<div class="grid" id="editor">
+<section><h2><span class="ico gold" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></span>Package</h2>
+<form id="form">
+<div class="fields"><div><label for="company">Company</label><select id="company" required><option value="">Choose company</option><option>ARX</option><option>ATM</option></select></div>
+<div><label for="description">Description</label><input id="description" maxlength="220" required placeholder="e.g. Gatehouse structural drawings" autocomplete="off"></div></div>
+<label id="rfiswitch" class="check" hidden><input type="checkbox" id="isRfi"> RFI package</label>
+<div id="rfi" hidden><p class="path">RFI workflow · Attachments are exempt from MIDP checks.</p><div class="fields"><div><label for="asset">Asset or area code</label><input id="asset" maxlength="18" autocomplete="off"></div><div><label for="stage">Stage</label><select id="stage"><option value="">Choose stage</option><option value="22">RIBA 2 · 22</option><option value="32">RIBA 3 · 32</option><option value="42">RIBA 4 · 42</option><option value="05">RIBA 5 · 05</option></select></div></div></div>
+<div id="rev" hidden><label for="revision">Revision</label><input id="revision" pattern="R[0-9]{2}" placeholder="R00" maxlength="3" autocomplete="off"></div>
+
+<div class="switch" role="group" aria-label="File source"><button type="button" id="local" aria-pressed="true">Local files</button><button type="button" id="acc" aria-pressed="false">4.1 / ACC folder link</button></div>
+<div id="drop" class="drop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M20 16v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-3"/></svg><strong>Drop files here</strong><span>or <span class="browse">browse</span> · up to 100 files</span><span id="picked" aria-live="polite"></span><input type="file" multiple id="files" aria-label="Choose files"></div>
+<label for="link" id="linkLabel" hidden>ACC folder link</label>
+<input id="link" hidden type="url" placeholder="Paste the M1 ACC folder link" autocomplete="off">
+<p id="folderHint" hidden class="path"><strong>Already in 4.1?</strong> Paste the ACC link to one revision folder or its Drawings, Models or Reports folder. Files in the correct folders stay in place.</p>
 <div id="destinationField" hidden><label for="destination">Confirm asset, stage and discipline</label><select id="destination"></select></div>
 
-<p class="hint" id="sourceHint">Select up to 100 files for one asset, discipline, stage and revision.</p>
+<p class="hint" id="sourceHint">One asset, discipline, stage and revision per package.</p>
 <div id="unknown"></div>
 <p id="mail" class="hint"></p>
 <button class="primary" id="preview">Check files &amp; preview →</button></form>
 </section>
-<section><h2>02 &nbsp; Check before sending</h2>
+<section><h2><span class="ico violet" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span>Check before sending</h2>
 <div class="alert" id="warning" role="alert" hidden></div>
 <div id="choose" hidden class="review-title">
-<label for="workflow" style="margin-top:0">ACC approval workflow</label>
+<label for="workflow">ACC approval workflow</label>
 <select id="workflow" form="form" aria-describedby="workflowHint"></select>
 <p id="workflowHint" class="hint" style="margin-bottom:0"></p>
 </div>
-<div id="summary"><div class="path"><strong>4.1 &nbsp; Issued for review</strong><p>Match the file names to the current MIDP and check the revision folder.</p></div><div class="path"><strong>4.2 &nbsp; Approved review</strong><p>Confirm the approved destination and notify Document Control after verification.</p></div><p class="hint">Preview is read-only. ACC reviewers make the approval decision.</p></div>
-<div id="confirm" hidden><label><input id="agree" type="checkbox"> I checked the files, recipients, workflow and both folders. Start this live ACC review.</label><button id="send" class="primary" disabled>Submit to ACC</button></div>
-<p id="progress" role="status"></p><progress hidden id="bar"></progress>
+<div id="summary"></div>
+<div id="confirm" hidden><label class="check"><input id="agree" type="checkbox"> I checked the files, recipients, workflow and both folders. Start this live ACC review.</label><button id="send" class="primary" disabled>Submit to ACC</button></div>
+<p id="progress" role="status"></p><progress hidden id="bar" aria-label="Files sent"></progress>
 </section></div></main>
 <dialog id="warningDialog" aria-labelledby="warningTitle">
 <div class="alert"><h3 id="warningTitle"><span aria-hidden="true">⚠</span> Submit with warnings?</h3>
@@ -86,24 +287,53 @@ dialog::backdrop{background:#14232aaa}
 const $=id=>document.getElementById(id);
 const node=(parent,tag,value,cls='')=>{const e=document.createElement(tag);e.className=cls;e.textContent=value;parent.append(e);return e};
 const line=(parent,title,body)=>{const div=node(parent,'div','','item');node(div,'b',title);node(div,'span',body);return div};
-let local=true,plan,busy=false;
+const icon=d=>{const ns='http://www.w3.org/2000/svg',s=document.createElementNS(ns,'svg'),p=document.createElementNS(ns,'path');for(const [k,v] of [['viewBox','0 0 24 24'],['fill','none'],['stroke','currentColor'],['stroke-width','1.6'],['aria-hidden','true']])s.setAttribute(k,v);p.setAttribute('d',d);s.append(p);return s};
+let local=true,plan,busy=false,sending=false;
 const team=location.pathname==='/submit';
 let connected=false,accountName='',reserved=false;
 $('account').hidden=!team;
+
+// Light and dark use the same storage key as the M1 hub.
+function paintTheme(){const dark=document.documentElement.dataset.theme==='dark';$('themeLabel').textContent=dark?'Dark':'Light';$('theme').setAttribute('aria-pressed',dark)}
+$('theme').onclick=()=>{const t=document.documentElement.dataset.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=t;try{localStorage.setItem('m1-theme',t)}catch{}paintTheme()};
+paintTheme();
+
+// 1 details · 2 check · 3 submit · 4 in review · 5 all done.
+function step(n){for(const li of $('steps').children){const k=Number(li.dataset.step);li.className=k<n?'done':k===n?'now':'';if(k===n)li.setAttribute('aria-current','step');else li.removeAttribute('aria-current')}}
+
+// Replies are read defensively: an outage or a proxy error page shows a plain message, never a parser error.
 async function req(path,data){
- const r=await fetch((team?'/api/review-preview/':'/api/review-pilot/')+path,data===undefined?{}:{method:'POST',headers:{'Content-Type':data instanceof Blob?'application/octet-stream':'application/json'},body:data instanceof Blob?data:JSON.stringify(data)});
- if(team&&[401,403].includes(r.status)){connected=false;syncAccount()}
- const value=await r.json();if(!r.ok)throw Error(value.error||'Refresh the form and try again.');return value;
+ let r;
+ try{r=await fetch((team?'/api/review-preview/':'/api/review-pilot/')+path,data===undefined?{}:{method:'POST',headers:{'Content-Type':data instanceof Blob?'application/octet-stream':'application/json'},body:data instanceof Blob?data:JSON.stringify(data)})}
+ catch{throw Error('Could not reach the M1 service. Check your connection and try again.')}
+ let value=null;
+ try{value=await r.json()}catch{}
+ // Only a missing or expired sign-in (401) signs the form out. A 403 from ACC is a permission message, not a sign-out.
+ if(team&&r.status===401){connected=false;syncAccount()}
+ if(!r.ok||!value){
+  const message=value?.error;
+  if(message==='Request refused.')throw Error('The request was refused. Reload the page and try again.');
+  if(message)throw Error(message);
+  throw Error(r.status>=500?'The M1 service is temporarily unavailable (HTTP '+r.status+'). Try again in a moment.':'The M1 service returned an unexpected response (HTTP '+r.status+'). Reload the page and try again.');
+ }
+ return value;
 }
-function warn(e){$('notice').textContent+=e.message+'\n'}
+function warn(e){$('notice').textContent+=e.message+'\n';$('notice').scrollIntoView?.({block:'nearest',behavior:'smooth'})}
+function empty(){
+ const out=$('summary');out.replaceChildren();
+ const box=node(out,'div','','empty');box.append(icon('M9 12h6M9 16h6M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z'));
+ node(box,'strong','Nothing checked yet');node(box,'span','The review name, workflow and destinations appear here.');
+}
 function clear(){
  plan=null;$('agree').checked=false;$('confirm').hidden=$('send').disabled=true;
  $('warning').hidden=true;$('warning').replaceChildren();
  $('send').classList.remove('caution');$('send').textContent='Submit to ACC';
- $('summary').textContent='Check the files to see the review name, workflow and destinations.';
+ empty();if($('job').hidden)step(1);
 }
 function syncAccount(){
  $('connect').hidden=connected||!team;$('logout').hidden=!connected;
+ $('account').classList.toggle('on',connected);
+ $('avatar').textContent=connected&&accountName.trim()?accountName.trim()[0].toUpperCase():'A';
  $('identity').textContent=connected?'Signed in as '+accountName:'Preview local files or sign in to submit';
  $('accountInfo').textContent=connected?'Signed in for up to 12 hours. Disconnect when you finish on a shared computer.':'Use your own Autodesk account for ACC folders and live reviews.';
  $('preview').disabled=busy||team&&!local&&!connected;
@@ -111,15 +341,17 @@ function syncAccount(){
  $('connect').hidden=connected||!team||busy;
 }
 function mode(v){
- local=v;$('drop').hidden=!v;$('folderHint').hidden=$('link').hidden=v;$('link').disabled=v||busy;$('link').required=!v;
+ local=v;$('drop').hidden=!v;$('folderHint').hidden=$('link').hidden=$('linkLabel').hidden=v;$('link').disabled=v||busy;$('link').required=!v;
  $('local').setAttribute('aria-pressed',v);$('acc').setAttribute('aria-pressed',!v);resetInput();syncAccount();
 }
+function picked(){const n=$('files').files.length;$('picked').textContent=n?n+' file'+(n===1?'':'s')+' selected':''}
 $('logout').onclick=async()=>{try{await req('logout',{});location.replace('/submit')}catch(e){warn(e)}};
 $('connect').onclick=()=>{try{sessionStorage.setItem('reviewDraft',JSON.stringify({link:$('link').value,local,company:$('company').value,description:$('description').value,hadFiles:local&&$('files').files.length>0}))}catch{}};
 $('local').onclick=()=>mode(true);$('acc').onclick=()=>mode(false);$('link').disabled=true;
 $('form').oninput=clear;
-$('drop').ondragover=e=>e.preventDefault();
-$('drop').ondrop=e=>{e.preventDefault();if(busy)return;$('files').files=e.dataTransfer.files;resetInput()};
+$('drop').ondragover=e=>{e.preventDefault();if(!busy)$('drop').classList.add('over')};
+$('drop').ondragleave=()=>$('drop').classList.remove('over');
+$('drop').ondrop=e=>{e.preventDefault();$('drop').classList.remove('over');if(busy)return;$('files').files=e.dataTransfer.files;picked();resetInput()};
 function inputs(){
  return {company:$('company').value,description:$('description').value,workflow:$('workflow').value,destination:$('destination').value,rfi:$('isRfi').checked,asset:$('asset').value,stage:$('stage').value,types:Object.fromEntries(Array.from($('unknown').querySelectorAll('select'),s=>[s.dataset.number,s.value])),revision:$('revision').value,link:local?'':$('link').value,files:local?Array.from($('files').files,f=>({name:f.name,size:f.size})):[]};
 }
@@ -139,7 +371,7 @@ function resetInput(){
  $('rfi').hidden=$('rev').hidden=!$('isRfi').checked;$('revision').value='';
  if(local&&$('files').files.length&&$('company').value&&$('description').value.trim()&&!busy&&!$('isRfi').checked)$('form').requestSubmit();
 }
-$('files').onchange=resetInput;$('link').onchange=resetInput;
+$('files').onchange=()=>{picked();resetInput()};$('link').onchange=resetInput;
 function lock(v){busy=v;$('reuse').disabled=v;for(const el of $('form').elements)el.disabled=v;$('link').disabled=v||local;syncAccount()}
 function warningItems(list,warnings){
  list.replaceChildren();
@@ -148,8 +380,9 @@ function warningItems(list,warnings){
   if(w.fix)node(item,'small',w.fix);
  }
 }
+function fig(parent,value,label,cls=''){const f=node(parent,'div','','fig '+cls);node(f,'strong',String(value));node(f,'span',label);return f}
 function show(p){
- const out=$('summary');out.replaceChildren();
+ const out=$('summary');out.replaceChildren();step(2);
  const warnings=p.plan?.warnings||p.checks?.filter(c=>c.issue)||[];
  if(warnings.length){
   const box=$('warning');box.hidden=false;
@@ -175,13 +408,20 @@ function show(p){
  }else{
   $('choose').hidden=true;$('workflow').required=false;$('workflow').replaceChildren();
  }
+ const bad=p.checks?.filter(c=>c.issue).length||0;
+ if(!p.blocked&&p.plan){
+  const figs=node(out,'div','','figures');
+  if(p.plan.rfi)fig(figs,p.files.length,'RFI attachments');
+  else{fig(figs,p.plan.documents.length,'Deliverables');fig(figs,p.files.length,'Files','gold')}
+  if(p.checks?.length)fig(figs,(p.checks.length-bad)+'/'+p.checks.length,'MIDP matched',bad?'red':'green');
+  else fig(figs,p.plan.issues.length,'Open issues',p.plan.issues.length?'red':'green');
+ }
  if(p.checks?.length){
-  const bad=p.checks.filter(c=>c.issue).length;
   node(out,'b','MIDP · '+(p.checks.length-bad)+' of '+p.checks.length+' files matched');
   const panel=node(out,'div','','scroll');
   for(const c of [...p.checks].sort((a,b)=>Number(!!b.issue)-Number(!!a.issue))){const el=line(panel,c.name,[c.issue||'Matched',c.detail].filter(Boolean).join(' · '));if(c.issue)el.classList.add('problem')}
  }
- if(p.blocked){node(out,'p',p.reason,'problem');if(p.reason.startsWith('Enter the package revision')){$('rev').hidden=false;$('revision').focus()}return}
+ if(p.blocked){node(out,'p',p.reason||'This package needs attention.','problem');if(p.reason?.startsWith('Enter the package revision')){$('rev').hidden=false;$('revision').focus()}return}
  const previewOnly=!p.signature;
  if(!previewOnly)line(out,'Document Control',p.recipients.filter(Boolean).join(' · '));
  if(!previewOnly&&team&&p.routes.some(r=>r.missing.length||Object.values(r.types).some(d=>!d.id)))
@@ -193,11 +433,10 @@ function show(p){
   const field=node($('unknown'),'label','Type · '+d.number);const sel=node(field,'select','');sel.dataset.number=d.number;
   sel.add(new Option('Choose type',''));for(const v of ['Drawings','Models','Reports','Calculations','Specifications','Lists','Presentations','Quantities','Other'])sel.add(new Option(v,v))
  }
- node(out,'b',p.plan.rfi?p.files.length+' RFI attachments':p.plan.documents.length+' deliverables · '+p.files.length+' files','count');
- node(out,'p',[p.plan.area,p.plan.parcel,p.plan.codes.label,p.plan.discipline,'Stage '+p.plan.stage,p.plan.revision].join(' · '));
+ node(out,'p',[p.plan.area,p.plan.parcel,p.plan.codes?.label,p.plan.discipline,'Stage '+p.plan.stage,p.plan.revision].filter(Boolean).join(' · '),'meta');
  line(out,'Review steps',p.workflow.steps.map(s=>s.name).join(' → '));
  for(const [i,r] of p.routes.entries()){
-  const card=node(out,'div','','path');
+  const card=node(out,'div','','route'+(i?' approved':''));
   node(card,'strong',i?'4.2 · Approved':'4.1 · For review');node(card,'p',r.actual.join(' › '));node(card,'b',previewOnly?'Planned destination':r.missing.length?'Create '+r.missing.join(' › '):'Existing folder');
   for(const [type,dest] of Object.entries(r.types))node(card,'div','↳ '+dest.name+' · '+p.files.filter(f=>f.type===type).length+' files'+(previewOnly?'':' · '+(dest.id?'Existing':'Create')));
  }
@@ -205,30 +444,39 @@ function show(p){
  if(p.checkedAt)line(out,'ARX reviews checked',new Date(p.checkedAt).toLocaleString());
  const existing=p.files.filter(f=>f.inPlace).length;
  if(!previewOnly&&p.files.some(f=>f.sourceVersion))node(out,'p',existing+' already in 4.1 · '+(p.files.length-existing)+' to copy into 4.1','path');
+ node(out,'b',p.files.length+' file'+(p.files.length===1?'':'s'),'count');
  const list=node(out,'div','','scroll');for(const f of p.files)line(list,f.name,(f.type||'Type pending')+' · '+(f.sourceVersion?'ACC version '+f.sourceVersion.split('version=').pop()+(previewOnly?'':f.inPlace?' · Review in place':' · Copy into 4.1'):f.size.toLocaleString()+' bytes'));
  for(const issue of p.plan.issues)node(out,'p',issue,'problem');
  if(previewOnly)node(out,'p',p.plan.issues.length?'Resolve the flagged items before submitting.':'Preview complete. Sign in with Autodesk and check the files again to submit.','path');
- else $('confirm').hidden=!!p.plan.issues.length||reserved||team&&!connected;
+ else{$('confirm').hidden=!!p.plan.issues.length||reserved||team&&!connected;if(!$('confirm').hidden)step(3)}
 }
 $('form').onsubmit=async e=>{
  e.preventDefault();if(busy)return;
+ if(local&&!$('files').files.length){$('notice').textContent='';warn(Error('Choose the files to check.'));return}
  $('notice').textContent='';clear();lock(true);$('progress').textContent=$('rfi').hidden?'Checking the MIDP and ACC folders…':'Checking RFI attachments and ACC folders…';
  try{plan=await req('preview',inputs());show(plan)}catch(e){warn(e)}finally{lock(false);$('progress').textContent=''}
 };
 $('agree').onchange=()=>$('send').disabled=!$('agree').checked||busy;
+const STATES={busy:['Preparing','amber',3],staging:['Sending files to 4.1','amber',3],review:['In ACC review','',4],checking:['Checking ACC','',4],approved:['Approved','green',5],complete:['Complete','green',5],returned:['Returned','orange',4],attention:['Needs attention','red',3]};
 function historyView(j){
  if(!j)return;
- $('editor').hidden=true;$('job').hidden=false;$('jobname').textContent=j.name;
- const out=$('history');out.replaceChildren();line(out,j.workflow+' · '+j.state,j.message||'Check the pilot status before continuing.');
- for(const [key,label] of [['source','4.1 · Review files'],['target','4.2 · Approved files'],['review','Open ACC review #'+j.number]]){
-  if(!j[key])continue;const a=node(node(out,'p',''),'a',label);a.href=j[key];a.target='_blank';a.rel='noopener';
+ const [label,tone,at]=STATES[j.state]||[j.state,'',3];
+ $('editor').hidden=true;$('job').hidden=false;$('jobname').textContent=j.name;step(at);
+ $('jobstate').textContent=label;$('jobstate').className='state '+tone;
+ const out=$('history');out.replaceChildren();
+ const msg=node(out,'p',j.workflow+' · '+(j.message||'Check the pilot status before continuing.'));
+ if(j.state==='attention')msg.className='problem';
+ const links=node(out,'div','','links');
+ for(const [key,text] of [['source','4.1 · Review files ↗'],['target','4.2 · Approved files ↗'],['review','Open ACC review #'+j.number+' ↗']]){
+  if(!j[key])continue;const a=node(links,'a',text);a.href=j[key];a.target='_blank';a.rel='noopener';
  }
  for(const n of j.notifications||[])line(out,n.email,'Email · '+n.status);
  if(j.state==='approved'&&j.notifications?.every(n=>n.status==='pending')&&j.target){
   const draft=node(node(out,'p',''),'a','Prepare email to Document Control');
   draft.href='mailto:'+j.notifications.map(n=>encodeURIComponent(n.email)).join(',')+'?subject='+encodeURIComponent('M1 · Approved review #'+j.number+' · '+j.name)+'&body='+encodeURIComponent('Dear Kamran and Swarnava,\n\nThe approved package is available in 4.2.\n\n'+j.name+'\n'+j.target+'\n'+j.review);
  }
- for(const f of j.files)line(out,f.name,f.staged?'Staged in 4.1':'Pending');
+ const files=node(out,'div','','scroll');
+ for(const f of j.files)line(files,f.name,f.staged?'Staged in 4.1':'Pending');
 }
 $('cancelWarning').onclick=()=>$('warningDialog').close();
 $('send').onclick=()=>{
@@ -242,24 +490,32 @@ $('send').onclick=()=>{
 $('proceed').onclick=()=>{
  const dialog=$('warningDialog');dialog.close();send(dialog.dataset.signature);
 };
+// Each checked file is matched by name and size, so the upload never depends on the order the browser lists files in.
+function localFile(f){
+ const match=Array.from($('files').files).find(x=>x.name===f.name&&x.size===f.size);
+ if(!match)throw Error('The selected files changed after checking. Choose them again and check the package.');
+ return match;
+}
+window.addEventListener('beforeunload',e=>{if(sending){e.preventDefault();e.returnValue=''}});
 async function send(acknowledgeWarnings){
  if(busy||!plan?.signature||!$('agree').checked||team&&!connected)return;
  if(plan.plan.warnings?.length&&acknowledgeWarnings!==plan.signature)return;
- $('notice').textContent='';lock(true);$('confirm').hidden=true;$('bar').hidden=false;
+ if(local)try{plan.files.forEach(localFile)}catch(e){warn(e);return}
+ $('notice').textContent='';lock(true);sending=true;$('confirm').hidden=true;$('bar').hidden=false;$('bar').removeAttribute('value');
  const key='?signature='+plan.signature;
  try{
   $('progress').textContent='Rechecking package and preparing folders…';
   await req('begin',{...inputs(),confirm:true,signature:plan.signature,acknowledgeWarnings});
-  $('bar').max=plan.files.length;
+  $('bar').max=plan.files.length;$('bar').value=0;
   for(const [i,f] of plan.files.entries()){
-   $('progress').textContent=(f.inPlace?'Checking ACC version for ':'Staging ')+f.name;
+   $('progress').textContent=(f.inPlace?'Checking ACC version for ':'Staging ')+f.name+' · '+(i+1)+' of '+plan.files.length;
    if(!local)await req('stage'+key,{});
-   else{const file=$('files').files[i],size=8*1024*1024;for(let n=0;n*size<file.size;n++)await req('part'+key+'&index='+i+'&part='+(n+1),file.slice(n*size,(n+1)*size))}
+   else{const file=localFile(f),size=8*1024*1024;for(let n=0;n*size<file.size;n++)await req('part'+key+'&index='+i+'&part='+(n+1),file.slice(n*size,(n+1)*size))}
    $('bar').value=i+1;
   }
   $('progress').textContent='Starting the ACC review…';historyView((await req('submit'+key,{})).job);
  }catch(e){warn(e);await status().catch(warn);clear();lock(false)}
- finally{$('progress').textContent='';$('bar').hidden=true}
+ finally{sending=false;$('progress').textContent='';$('bar').hidden=true}
 };
 async function status(){
  const data=await req('status');
@@ -299,16 +555,17 @@ async function status(){
   };
  }
  $('mail').textContent=team&&!connected?'Checking local files sends names and sizes only.':data.mail?'Notifications follow verified approval.':'Automatic email is off. Document Control can be notified manually after approval.';
- if(reserved)warn(Error('Another team member has reserved the live pilot package.'));
+ if(reserved)warn(Error('Another team member is using the live pilot package. You can check files now and submit once their package finishes.'));
  return data.job;
 }
-$('check').onclick=async()=>{try{historyView((await req('check',{})).job)}catch(e){warn(e)}};
+$('check').onclick=async()=>{$('check').disabled=true;try{historyView((await req('check',{})).job)}catch(e){warn(e)}finally{$('check').disabled=false}};
 async function init(){
+ empty();step(1);
  const job=await status();
  const result=new URLSearchParams(location.search).get('acc');
  if(team&&result){
   history.replaceState(null,'','/submit');
-  if(!connected)warn(Error(result==='denied'?'This Autodesk account is not listed as an active M1 project member. Sign in with your project account.':result==='directory'?'M1 project membership could not be checked. Please try signing in again.':'Autodesk sign-in was not completed. Please try again.'));
+  if(!connected)warn(Error(result==='denied'?'This Autodesk account is not listed as an active M1 project member. Sign in with your project account.':result==='directory'?'M1 project membership could not be checked. Please try signing in again.':result==='unavailable'?'Autodesk sign-in is not set up for this form yet. Ask the M1 administrator.':'Autodesk sign-in was not completed. Please try again.'));
   try{
    const d=JSON.parse(sessionStorage.getItem('reviewDraft'));sessionStorage.removeItem('reviewDraft');
    if(d&&!job){mode(d.local);$('link').value=d.link;$('company').value=d.company;$('description').value=d.description;
