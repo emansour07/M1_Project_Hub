@@ -711,7 +711,7 @@ function show(p){
  if(previewOnly)node(out,'p','Sign in with an M1 account authorised to start this workflow.','hint');
  const facts=node(out,'dl','','facts');
  row(facts,'Steps',p.workflow.steps.map(s=>s.name).join(' → '));
- if(!previewOnly)row(facts,'Document Control',p.recipients.filter(Boolean).join(', '));
+ if(!previewOnly)row(facts,'Approval alerts','DC specialist');
  if(p.checkedAt)row(facts,'Checked',new Date(p.checkedAt).toLocaleString([], {dateStyle:'medium',timeStyle:'short'}));
  const existing=p.files.filter(f=>f.inPlace).length,list=node(out,'div','','scroll files');
  for(const f of [...p.files].sort((a,b)=>Number(!!checks.get(b.name)?.issue)-Number(!!checks.get(a.name)?.issue))){
@@ -870,10 +870,10 @@ function historyView(j){
    line(out,u.title,new Date(u.at).toLocaleString()+' · '+(status[u.mail]||'Dashboard only'));
   }
  }
- for(const n of j.notifications||[])line(out,n.email,'Document Control email · '+n.status);
+ if(j.notifications?.length)line(out,'DC specialist','Email · '+[...new Set(j.notifications.map(n=>n.status))].join(' / '));
  if(j.state==='approved'&&j.notifications?.every(n=>n.status==='pending')&&j.target){
-  const draft=node(node(out,'p',''),'a','Prepare email to Document Control');
-  draft.href='mailto:'+j.notifications.map(n=>encodeURIComponent(n.email)).join(',')+'?subject='+encodeURIComponent('M1 · Approved review #'+j.number+' · '+j.name)+'&body='+encodeURIComponent('Dear Kamran and Swarnava,\n\nThe approved package is available in 4.2.\n\n'+j.name+'\n'+j.target+'\n'+j.review);
+  const draft=node(node(out,'p',''),'a','Prepare email to DC specialist');
+  draft.href='mailto:'+j.notifications.map(n=>encodeURIComponent(n.email)).join(',')+'?subject='+encodeURIComponent('M1 · Approved review #'+j.number+' · '+j.name)+'&body='+encodeURIComponent('Dear DC specialist,\n\nThe approved package is available in 4.2.\n\n'+j.name+'\n'+j.target+'\n'+j.review);
  }
  const files=node(out,'div','','scroll');
  for(const f of j.files)line(files,f.name,j.state==='removed'&&j.missing?.includes(f.name)?'Copied to 4.2 · later removed':j.approved&&j.missing?(j.missing.includes(f.name)?'Waiting for 4.2':'Verified in 4.2'):f.staged?'Staged in 4.1':'Pending');
@@ -1078,7 +1078,7 @@ async function status(){
    $('form').requestSubmit();
   };
  }
- $('mail').textContent=team&&!connected?'Checking local files sends names and sizes only.':'Kamran Shabbir receives an M1 alert on full approval. '+(data.mail?'Document Control email follows 4.2 verification.':'Automatic email is off.');
+ $('mail').textContent=team&&!connected?'Checking local files sends names and sizes only.':'The DC specialist receives an M1 alert on full approval. '+(data.mail?'Email follows 4.2 verification.':'Automatic email is off.');
  if(reserved)warn(Error('Reopen the form with your M1 Autodesk account to continue.'));
  return data.job;
 }

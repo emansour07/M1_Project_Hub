@@ -138,12 +138,12 @@ export async function prepare(env,a,p,preview=null,actor=null,editing=null,fresh
   }
  }
  const candidates=await (actor?api(env):a).managers();
- const recipients=candidates.map(({key,options})=>{
+ const recipients=candidates.map(({options})=>{
   const match=options.length===1?options[0]:null;
-  if(!match)plan.issues.push('Confirm an active M1 member for '+key+'.');
+  if(!match)plan.issues.push('Check the DC specialist assignment in M1.');
   return match?.email||'';
  });
- if(new Set(recipients).size!==2)plan.issues.push('Select two separate document controllers.');
+ if(new Set(recipients).size!==2)plan.issues.push('The DC specialist email contacts must be distinct.');
  const summary={name,notes,files,folder,workflow,plan,routes,recipients,actor:actor?.id||null};
  if(editing)summary.editId=editing.editId;
  if(freshId)summary.freshId=freshId;
@@ -702,7 +702,7 @@ export async function packageRoute(env,request,actor=null){
    if(op==='preview'){
     if(!actor||plan.blocked)return json(plan);
     const {workflow,recipients,files,folder,actor:identity,...display}=plan;
-    return json({...display,recipients:['Kamran Shabbir','Swarnava Das'],files:files.map(({name,type,size,sourceVersion,inPlace})=>({name,type,size,sourceVersion,inPlace})),
+    return json({...display,recipients:['DC specialist'],files:files.map(({name,type,size,sourceVersion,inPlace})=>({name,type,size,sourceVersion,inPlace})),
      workflow:{name:workflow.name,steps:workflow.steps.map(s=>({name:s.name})),copyFilesOptions:{enabled:workflow.copyFilesOptions.enabled,condition:workflow.copyFilesOptions.condition}}});
    }
    if(actor&&env.M1_TEAM_REVIEWS==='enabled')await api(env).activeSender(actor.id,actor.email);

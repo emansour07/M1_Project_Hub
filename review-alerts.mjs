@@ -94,7 +94,7 @@ function remove(sql,endpoint){
 }
 const json=(v,s=200)=>Response.json(v,{status:s,headers:{'Cache-Control':'private, no-store'}});
 export async function alertRoute(env,req,session){
- if(!session?.dc||!session.id)return json({error:'Sign in as the M1 document manager.'},403);
+ if(!session?.dc||!session.id)return json({error:'Sign in as the M1 DC specialist.'},403);
  const sql=env.SQL;
  init(sql);
  if(req.method==='POST'){
