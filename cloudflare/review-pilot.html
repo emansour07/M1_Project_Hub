@@ -213,6 +213,14 @@ progress::-moz-progress-bar{background:linear-gradient(90deg,#3fe0c8,#13857a);bo
 
 /* Package status */
 #job,#ready{margin-bottom:18px}
+#approvals{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--teal);border-radius:16px;margin:0 0 16px;padding:16px 20px}
+#approvals summary{cursor:pointer;font-size:17px;font-weight:700}
+#dcCount{color:var(--teal);padding-left:10px;font-size:14px}
+#approvals .links{margin:8px 0}
+#approvals .item{padding:14px 0}
+#approvals .item b{font-size:15px}
+#approvals .item.read{opacity:.78}
+#dcNotice{color:var(--muted);margin:8px 0}
 .jobhead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .jobhead h2{margin:0}
 .state{--k:#19b39e;display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:13px;padding:6px 12px;border-radius:999px;color:var(--k);background:color-mix(in srgb,var(--k) 14%,transparent);border:1px solid color-mix(in srgb,var(--k) 35%,transparent);margin:10px 0 4px}
@@ -282,6 +290,12 @@ button.removeFile:hover{background:#ffdfdf}
 <span class="pill">Live ACC · M1 team</span></div>
 <div id="account" hidden><div class="who"><span class="avatar" id="avatar" aria-hidden="true">A</span><div><strong id="identity">Preview local files or sign in to submit</strong><small id="accountInfo">Use your own Autodesk account for ACC folders and live reviews.</small></div></div><a id="connect" href="/api/review-preview/login">Sign in with Autodesk ↗</a><button hidden id="logout">Disconnect</button></div>
 </header>
+<details id="approvals" hidden>
+ <summary>Document Control · Approved reviews <span id="dcCount" aria-live="polite"></span></summary>
+ <div class="line"><span id="dcNotice" role="status">Only fully approved reviews appear here.</span>
+ <div class="links"><button type="button" id="dcEnable" hidden>Enable alerts on this device</button><button type="button" id="dcRefresh">Refresh</button></div></div>
+ <div id="dcItems" class="scroll"></div>
+</details>
 
 <ol class="steps" id="steps" aria-label="Submission progress"><li data-step="1"><button type="button">Details</button></li><li data-step="2"><button type="button">Check</button></li><li data-step="3"><button type="button" id="stepSubmit">Submit</button></li><li data-step="4"><button type="button">In review</button></li></ol>
 <div class="packageTools"><div id="backSteps" hidden><button type="button" id="backStep"></button><button type="button" id="currentStep" hidden></button></div>
@@ -492,6 +506,7 @@ function clear(){
  empty();if($('job').hidden&&!saved)step(1);
 }
 function syncAccount(){
+ if(!connected){$('approvals').hidden=true;$('dcItems').replaceChildren();clearInterval(dcTimer)}
  $('connect').hidden=connected||!team;$('logout').hidden=!connected;
  $('account').classList.toggle('on',connected);
  $('avatar').textContent=connected&&accountName.trim()?accountName.trim()[0].toUpperCase():'A';
@@ -908,10 +923,86 @@ async function send(acknowledgeWarnings){
  }catch(e){warn(e);await status().catch(warn);clear();lock(false)}
  finally{sending=false;$('progress').textContent='';$('bar').hidden=true}
 };
+let dcTimer,dcKey,dcReg,dcLoading=false,dcLast='';
+async function deviceRegistration(){
+ const reg=await navigator.serviceWorker.register('/api/review-preview/alerts-worker.js');
+ if(!reg.active){
+  const worker=reg.installing||reg.waiting;
+  if(worker)await new Promise((resolve,reject)=>{
+   worker.addEventListener('statechange',()=>{
+    if(worker.state==='activated')resolve();
+    if(worker.state==='redundant')reject(Error('Device registration failed.'));
+   });
+  });
+ }
+ return reg;
+}
+function deviceLabel(on){
+ $('dcEnable').hidden=false;
+ $('dcEnable').textContent=on?'Disable device alerts':'Enable alerts on this device';
+ $('dcNotice').textContent=on?'Device alerts are on. Open a review below to check filing.':'Enable alerts on your own device to receive approvals while the page is closed.';
+}
+async function refreshDC(action){
+ if(dcLoading&&!action)return;
+ dcLoading=true;
+ try{
+  const d=await req('alerts',action);
+  if(!connected||$('approvals').hidden)return;
+  dcKey=new Uint8Array(d.publicKey);
+  $('dcCount').textContent=d.unread+' unread';
+  const signature=JSON.stringify(d.items);
+  if(signature!==dcLast){
+   const root=$('dcItems');root.replaceChildren();
+   if(!d.items.length)node(root,'p','No new approvals yet.','hint');
+   for(const n of d.items){
+    const entry=line(root,'#'+n.number+' · '+n.name,[n.workflow,new Date(n.at).toLocaleString(),n.count+(n.count===1?' file':' files'),n.filing].filter(Boolean).join(' · '));
+    if(n.read)entry.classList.add('read');
+    const links=node(entry,'div','','links');
+    for(const [text,url] of [['Open review ↗',n.review],['Open 4.2 ↗',n.target]]){
+     if(!url)continue;
+     const a=node(links,'a',text);a.href=url;a.target='_blank';a.rel='noopener';
+    }
+    if(!n.read)node(links,'button','Mark as read').onclick=()=>refreshDC({action:'read',id:n.id});
+   }
+   dcLast=signature;
+  }
+  if(!dcReg&&'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window){
+   dcReg=await deviceRegistration();
+   const sub=await dcReg.pushManager.getSubscription();
+   if(sub&&Notification.permission==='granted')await req('alerts',{...sub.toJSON(),action:'subscribe'});
+   deviceLabel(!!sub);
+  }
+ }catch(e){$('dcNotice').textContent=e.message||'Check your connection and refresh.'}
+ finally{dcLoading=false}
+}
+$('dcRefresh').onclick=()=>refreshDC();
+$('dcEnable').onclick=async()=>{
+ $('dcEnable').disabled=true;
+ try{
+  if(Notification.permission!=='granted'&&await Notification.requestPermission()!=='granted'){
+   $('dcNotice').textContent='Allow notifications in your browser settings. Your approval inbox remains available.';return;
+  }
+  const prior=await dcReg.pushManager.getSubscription();
+  if(prior){
+   await req('alerts',{action:'remove',endpoint:prior.endpoint});
+   await prior.unsubscribe();deviceLabel(false);
+  }else{
+   const sub=await dcReg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:dcKey});
+   try{await req('alerts',{...sub.toJSON(),action:'subscribe'})}catch(e){await sub.unsubscribe();throw e}
+   deviceLabel(true);
+  }
+ }catch(e){$('dcNotice').textContent='Could not update device alerts. '+e.message}
+ finally{$('dcEnable').disabled=false}
+};
 async function status(){
  const data=await req('status');
  connected=!!data.connected;accountName=data.account||'';reserved=!!data.reserved;
  personalPilot=!!data.personalPilot;
+ if(team&&data.dc&&connected&&$('approvals').hidden){
+  $('approvals').hidden=false;$('approvals').open=true;
+  refreshDC();
+  dcTimer=setInterval(()=>{if(!document.hidden)refreshDC()},60000);
+ }
  freshId=data.freshId||null;
  listPrevious(data.earlier);
  nextButton(data.next,!data.job&&!data.ready&&!data.draft&&!reserved);
@@ -987,7 +1078,7 @@ async function status(){
    $('form').requestSubmit();
   };
  }
- $('mail').textContent=team&&!connected?'Checking local files sends names and sizes only.':data.mail?'Notifications follow verified approval.':'Automatic email is off. Document Control can be notified manually after approval.';
+ $('mail').textContent=team&&!connected?'Checking local files sends names and sizes only.':'Kamran Shabbir receives an M1 alert on full approval. '+(data.mail?'Document Control email follows 4.2 verification.':'Automatic email is off.');
  if(reserved)warn(Error('Reopen the form with your M1 Autodesk account to continue.'));
  return data.job;
 }

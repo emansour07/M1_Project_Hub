@@ -1,4 +1,5 @@
 import {ReviewAPS} from './review-pilot-aps.mjs';
+import {alertRoute,isManager} from './review-alerts.mjs';
 import {OperationsAPS} from './operations-aps.mjs';
 import {isRfiWorkflow,sourceFolder} from './review-pilot-core.mjs';
 import {prepare,packageRoute} from './review-pilot.mjs';
@@ -79,6 +80,7 @@ export class TeamPreview{
    const member=members.some(m=>m.status?.toLowerCase()==='active'&&
     (m.autodeskId?m.autodeskId===account.id:m.email?.trim().toLowerCase()===account.email));
    if(!member)return back('?acc=denied');
+   account.dc=isManager(members,account);
   }catch{return back('?acc=directory')}
   await this.sessions.end(read(req,'session'));
   const ttl=await this.sessions.create(session,account);
@@ -105,6 +107,8 @@ export class TeamPreview{
   }
   const actor=session?.id?{id:session.id,name:session.name,email:session.email,session:read(req,'session'),client:()=>accountClient(session,this.env)}:null;
   const op=path.slice('/api/review-preview/'.length);
+  if(op==='alerts')return alertRoute(this.env,req,session);
+  if(actor&&session.dc)actor.dc=true;
   if(actor&&path.startsWith('/api/review-preview/')&&(
    req.method==='GET'&&['status','workflows','das-callback'].includes(op)||
    req.method==='POST'&&op==='das-start'||
@@ -112,7 +116,18 @@ export class TeamPreview{
   ))return packageRoute(this.env,req,actor);
   if(req.method==='GET'){
    if(op==='das-callback')return back('?pilot=expired');
-   if(path==='/submit')return new Response(this.html,{headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'"}});
+   if(op==='alerts-worker.js')return new Response(`
+    self.addEventListener('push',event=>{
+     const {id}=event.data.json();
+     event.waitUntil(self.registration.showNotification('M1 · Review approved',{
+      body:'Open Document Control to check the approved review and filing status.',tag:'m1-approval-'+id
+     }));
+    });
+    self.addEventListener('notificationclick',event=>{
+     event.notification.close();
+     event.waitUntil(self.clients.openWindow('/submit#approvals'));
+    });`,{headers:{'Content-Type':'application/javascript','Cache-Control':'no-cache'}});
+   if(path==='/submit')return new Response(this.html,{headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'"}});
    if(path==='/api/forma/callback')return this.callback(req,url).catch(()=>back('?acc=failed'));
    if(path==='/api/review-preview/login')return this.login(url);
    if(path==='/api/review-preview/status')return json({connected:false});

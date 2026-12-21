@@ -8,6 +8,7 @@ import {PROJECT} from './operations-aps.mjs';
 import {sendSenderUpdate,updateSender,trackOpenReview,senderMailEnabled} from './review-updates.mjs';
 import {reviewDetails,workflowChoice} from './review-routing.mjs';
 import {dasRoute,canDirect} from './review-direct.mjs';
+import {trackApproval} from './review-alerts.mjs';
 const LEGACY_KEY='review-pilot-v1',json=(v,status=200)=>Response.json(v,{status,headers:{'Cache-Control':'no-store'}});
 const HISTORY='reviewPilotHistory';
 const canonical=value=>JSON.stringify(value,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
@@ -315,6 +316,7 @@ export async function checkDecision(j,a,save){
   return;
  }
  j.approvalConfirmed=true;
+ j.approvedAt=r.approvedAt;
  updateSender(j,'approved');
  const grouped=new Map();
  for(const id of new Set(j.files.map(f=>f.target||j.target)))grouped.set(id,await a.contents(id));
@@ -425,7 +427,10 @@ async function checkStored(env,store,id,force=false){
    j.message=e.message+(temporary?' Automatic checks continue.':' Check ACC, then use Sort now.');
   }else{j.state='attention';j.message=e.message+' Check ACC and the mail log before retrying.';}
  }
- finally{store.put(j);}
+ finally{
+  store.put(j);
+  if(j.approvalConfirmed)trackApproval(store.sql,j);
+ }
 }
 
 export async function pilotRoute(app,request,owner){
@@ -600,6 +605,7 @@ export async function packageRoute(env,request,actor=null){
    if(op==='status'){
     const personalPilot=canDirect(env,actor);
     const context={personalPilot,mail:progressMailConfigured(env),senderMail:senderMailEnabled(env),connected:!!actor,account:actor?.name};
+    if(actor?.dc)context.dc=true;
     if(personalPilot){
      context.earlier=ownedHistory(store,actor).map(historyItem);
      context.next=nextAction(prior);

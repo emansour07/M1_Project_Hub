@@ -66,7 +66,7 @@ export class ReviewAPS extends OperationsAPS {
   const members=(await new OperationsAPS(this.env,['account:read'],this.transport).members()).filter(u=>/@arx\.ing$/i.test(u.email));
   return ['Kamran Shabbir','Swarnava Das'].map(key=>{
    const options=members.filter(u=>u.status?.toLowerCase()==='active'&&/^[^\s@]+@arx\.ing$/i.test(u.email)&&[u.name,[u.firstName,u.lastName].join(' ')].some(name=>eq(name?.trim(),key)));
-   return {key,options:options.map(u=>({name:u.name||[u.firstName,u.lastName].join(' '),email:u.email.toLowerCase()}))};
+   return {key,options:options.map(u=>({id:u.autodeskId,name:u.name||[u.firstName,u.lastName].join(' '),email:u.email.toLowerCase()}))};
   });
  }
  async contents(folder){

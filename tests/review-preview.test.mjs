@@ -83,7 +83,13 @@ test('ordinary M1 members can sign in without workflow read access and see only 
   const headers={Cookie:callback.headers.get('set-cookie').split(';')[0]};
   assert.equal((await (await api.run(new Request(base+prefix+'status',{headers}))).json()).connected,true);
   assert.deepEqual(await (await api.run(new Request(base+prefix+'workflows',{headers}))).json(),[{id:'1',name:'ARX_STR_REVIEW',rfi:false}]);
+  assert.equal((await api.run(new Request(base+prefix+'alerts',{headers}))).status,403);
  }
+ user.email='example@arx.ing';
+ roster=[{status:'active',autodeskId:user.sub,email:user.email,name:'Kamran Shabbir'}];
+ const headers={Cookie:(await login()).headers.get('set-cookie').split(';')[0]};
+ assert.equal((await (await api.run(new Request(base+prefix+'status',{headers}))).json()).dc,true);
+ assert.equal((await api.run(new Request(base+prefix+'alerts',{headers}))).status,200);
 });
 test('submission sign-in survives restart and renews once across tabs, with a hard 12 hour limit',async t=>{
  const env=sessionEnv();

@@ -23,6 +23,8 @@ import reviewPilotHtml from './review-pilot.html';
 import {pilotRoute,pilotTick} from '../review-pilot.mjs';
 import {TeamPreview,isTeamPreview} from '../review-preview.mjs';
 import {pruneReviewSessions} from '../review-sessions.mjs';
+import {scanApprovals,dispatchAlerts} from '../review-alerts.mjs';
+import {ReviewAPS} from '../review-pilot-aps.mjs';
 const templates={submissionsHtml,progressFormHtml,progressRequestsHtml,assuranceImportHtml,receivedImportHtml,companyEditorHtml,operationsHtml,adminHtml,trackerEditorHtml,contentEditorHtml,remindersHtml,requirementsHtml};
 export class M1State extends DurableObject {
  constructor(ctx,env){super(ctx,env);this.storage=ctx.storage;this.application=new M1Application(ctx.storage,env,{...templates,reviewPilotHtml});}
@@ -30,7 +32,25 @@ export class M1State extends DurableObject {
  async tick(){await ensureModelAlarm(this.storage,this.application.env.FORMA_SYNC_ENABLED==='true');return this.application.tick();}
  async assuranceTick(){if(this.application.env.FORMA_SYNC_ENABLED==='true')return syncIssues(this.application.env);}
  async progressMailTick(){return progressMailTick(this.application.env);}
- async checkPilot(){pruneReviewSessions(this.application.env.SQL);return pilotTick(this.application.env);}
+ async recentClosed(since){
+  const source=this.application.env.BUCKET;
+  const key='m1/shared-snapshot-v2.json';
+  const tag=source.sql.exec('SELECT etag FROM objects WHERE key=?',key).toArray()[0]?.etag;
+  if(!tag)return [];
+  if(tag!==this.closedTag||since!==this.closedSince){
+   const snapshot=await (await source.get(key))?.json();
+   this.closedIds=(snapshot?.current?.reviews||[]).filter(r=>r.status==='CLOSED'&&r.finished>=since).map(r=>r.autodeskId);
+   this.closedSince=since;this.closedTag=tag;
+  }
+  return this.closedIds;
+ }
+ async checkPilot(){
+  const env=this.application.env;
+  pruneReviewSessions(env.SQL);
+  try{
+   await Promise.all([pilotTick(env),scanApprovals(env.SQL,since=>state(env).recentClosed(since),new ReviewAPS(env))]);
+  }finally{await dispatchAlerts(env)}
+ }
  async teamPreview(request){
   if(!this.preview){
    const env=this.application.env;
