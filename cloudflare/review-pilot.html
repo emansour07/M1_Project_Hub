@@ -74,6 +74,18 @@ b,strong{font-variant-numeric:tabular-nums}
 #logout{color:#e9f1f1;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18)}
 
 /* Steps */
+.steps li{position:relative}
+.steps li button{color:inherit;font:inherit;padding:0;border:0;background:none;min-height:0;line-height:1.3}
+.steps li button::after{content:"";position:absolute;inset:0;border-radius:14px}
+.steps li button:focus-visible::after{outline:3px solid var(--teal)}
+.steps li:has(button:enabled:hover){border-color:var(--teal);color:var(--teal)}
+.steps li button:disabled{opacity:1;cursor:default}
+#backSteps{margin:-6px 0 14px;display:flex;gap:8px;flex-wrap:wrap}
+#pastStep{width:min(620px,94vw);max-width:94vw;overflow-wrap:anywhere;max-height:86vh}
+#pastStep .jobhead{position:sticky;top:-20px;background:var(--card);padding:12px 0;align-items:center}
+#pastStep .jobhead button,#backSteps button{color:var(--teal);min-height:36px;padding:6px 12px}
+#pastBody .problem{padding-left:20px}
+#editor section,#confirm{scroll-margin-top:12px}
 .steps{list-style:none;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:18px 0;padding:0;counter-reset:s}
 .steps li{counter-increment:s;display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:var(--card);border:1px solid var(--line);color:var(--muted);font-weight:650;font-size:13px;transition:all .4s var(--ease)}
 .steps li::before{content:counter(s);flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:12px;background:var(--card-3);color:var(--muted);transition:all .4s var(--ease)}
@@ -250,7 +262,13 @@ dialog .line button{flex:1}
 <div id="account" hidden><div class="who"><span class="avatar" id="avatar" aria-hidden="true">A</span><div><strong id="identity">Preview local files or sign in to submit</strong><small id="accountInfo">Use your own Autodesk account for ACC folders and live reviews.</small></div></div><a id="connect" href="/api/review-preview/login">Sign in with Autodesk ↗</a><button hidden id="logout">Disconnect</button></div>
 </header>
 
-<ol class="steps" id="steps" aria-label="Submission progress"><li data-step="1">Details</li><li data-step="2">Check</li><li data-step="3">Submit</li><li data-step="4">In review</li></ol>
+<ol class="steps" id="steps" aria-label="Submission progress"><li data-step="1"><button type="button">Details</button></li><li data-step="2"><button type="button">Check</button></li><li data-step="3"><button type="button" id="stepSubmit">Submit</button></li><li data-step="4"><button type="button">In review</button></li></ol>
+<div id="backSteps" hidden><button type="button" id="backStep"></button><button type="button" id="currentStep" hidden></button></div>
+<dialog id="pastStep" aria-labelledby="pastTitle">
+<div class="jobhead"><h2 id="pastTitle"></h2><button type="button" id="closePast">Return to package</button></div>
+<p class="hint">Saved package · Read only</p><div id="pastBody"></div>
+<div class="line"><button type="button" id="olderStep"></button><button type="button" id="laterStep"></button></div>
+</dialog>
 
 <p id="notice" role="alert"></p>
 <section hidden id="ready" tabindex="-1">
@@ -321,7 +339,7 @@ const team=location.pathname==='/submit';
 const sendLabel=team?'Prepare files in 4.1':'Submit to ACC';
 $('send').textContent=sendLabel;
 if(team){
- document.querySelector('[data-step="3"]').textContent='Start in ACC';
+ $('stepSubmit').textContent='Start in ACC';
  $('warningTitle').lastChild.textContent=' Prepare files with warnings?';
  $('proceed').textContent='Prepare files anyway';
 }else $('confirmAction').textContent='Start this live ACC review.';
@@ -334,7 +352,60 @@ $('theme').onclick=()=>{const t=document.documentElement.dataset.theme==='dark'?
 paintTheme();
 
 // 1 details · 2 check · 3 submit · 4 in review · 5 all done.
-function step(n){for(const li of $('steps').children){const k=Number(li.dataset.step);li.className=k<n?'done':k===n?'now':'';if(k===n)li.setAttribute('aria-current','step');else li.removeAttribute('aria-current')}}
+let current=1,viewing=1,saved=null;
+const stageButtons=Array.from($('steps').children,li=>li.querySelector('button'));
+const titleAt=k=>stageButtons[k-1].textContent;
+function paintSteps(){
+ stageButtons.forEach((button,i)=>{
+  const k=i+1,li=button.parentElement;
+  li.className=k===viewing?'now':k<current?'done':'';
+  button.disabled=busy||k>current;
+  if(k===viewing)button.setAttribute('aria-current','step');else button.removeAttribute('aria-current');
+ });
+ $('backSteps').hidden=busy||current===1;
+ $('backStep').hidden=viewing<=1;
+ $('backStep').textContent=viewing>1?'← Back to '+titleAt(viewing-1):'';
+ $('currentStep').hidden=viewing===current;
+ $('currentStep').textContent='Return to '+titleAt(current)+' →';
+}
+function step(n){
+ current=viewing=Math.min(n,4);
+ paintSteps();
+}
+function revisit(k){
+ if(busy||k<1||k>current)return;
+ if(saved&&k<current){
+  const d=saved,out=$('pastBody'),dialog=$('pastStep');
+  $('pastTitle').textContent=titleAt(k);out.replaceChildren();
+  const facts=node(out,'dl','','facts');
+  const pairs=k===1?[['Company',d.company],['Description',d.description],['Asset',d.asset],['Stage',d.stage],['Discipline',d.discipline],['Revision',d.revision]]:
+   [['Review name',d.name],['Workflow',d.workflow],['4.1',d.source],['4.2',d.target],['Review number',d.reviewNumber]];
+  for(const [label,value] of pairs)if(value)row(facts,label,value);
+  if(k===2){
+   if(d.rfi)node(out,'p','RFI · MIDP checks do not apply.');
+   else if(d.warnings.length){
+    node(out,'strong','MIDP warnings');warningItems(node(out,'ul','','problem'),d.warnings);
+   }else node(out,'p','No MIDP warnings recorded.');
+  }
+  node(out,'h3',d.files.length+' files');
+  for(const f of d.files)line(out,f.name,[f.type,f.staged?'In 4.1':'Pending'].filter(Boolean).join(' · '));
+  $('olderStep').hidden=k===1;
+  $('olderStep').textContent=k>1?'← '+titleAt(k-1):'';
+  $('laterStep').textContent=k+1===current?'Return to package →':titleAt(k+1)+' →';
+  $('olderStep').onclick=()=>revisit(k-1);
+  $('laterStep').onclick=()=>k+1===current?dialog.close():revisit(k+1);
+  if(!dialog.open)dialog.showModal();
+  dialog.scrollTop=0;$('closePast').focus({preventScroll:true});
+  return;
+ }
+ viewing=k;paintSteps();
+ const target=saved?(!$('job').hidden?$('job'):$('ready')):k===1?$('form').closest('section'):k===2?$('summary').closest('section'):$('confirm');
+ target.tabIndex=-1;target.focus({preventScroll:true});target.scrollIntoView({block:'start'});
+}
+stageButtons.forEach((button,i)=>button.onclick=()=>revisit(i+1));
+$('backStep').onclick=()=>revisit(viewing-1);
+$('currentStep').onclick=()=>revisit(current);
+$('closePast').onclick=()=>$('pastStep').close();
 
 // Replies are read defensively: an outage or a proxy error page shows a plain message, never a parser error.
 async function req(path,data){
@@ -363,7 +434,7 @@ function clear(){
  plan=null;$('agree').checked=false;$('confirm').hidden=$('send').disabled=true;
  $('warning').hidden=true;$('warning').replaceChildren();
  $('send').classList.remove('caution');$('send').textContent=sendLabel;
- empty();if($('job').hidden)step(1);
+ empty();if($('job').hidden&&!saved)step(1);
 }
 function syncAccount(){
  $('connect').hidden=connected||!team;$('logout').hidden=!connected;
@@ -407,7 +478,7 @@ function resetInput(){
  if(local&&$('files').files.length&&$('company').value&&$('description').value.trim()&&!busy&&!$('isRfi').checked)$('form').requestSubmit();
 }
 $('files').onchange=()=>{picked();resetInput()};$('link').onchange=resetInput;
-function lock(v){busy=v;$('reuse').disabled=v;for(const el of $('form').elements)el.disabled=v;$('link').disabled=v||local;syncAccount()}
+function lock(v){busy=v;paintSteps();$('reuse').disabled=v;for(const el of $('form').elements)el.disabled=v;$('link').disabled=v||local;syncAccount()}
 function warningItems(list,warnings){
  list.replaceChildren();
  for(const w of warnings){
@@ -505,7 +576,7 @@ const STATES={busy:['Preparing','amber',3],staging:['Sending files to 4.1','ambe
 function historyView(j){
  if(!j)return;
  const [label,tone,at]=STATES[j.state]||[j.state,'',3];
- $('editor').hidden=true;$('job').hidden=false;$('jobname').textContent=j.name;step(at);
+ saved=j.recap;$('editor').hidden=true;$('job').hidden=false;$('jobname').textContent=j.name;step(at);
  $('jobstate').textContent=label;$('jobstate').className='state '+tone;
  const out=$('history');out.replaceChildren();
  const msg=node(out,'p',j.workflow+' · '+(j.message||'Check the pilot status before continuing.'));
@@ -585,7 +656,7 @@ async function status(){
   $('native').hidden=!r.native;
   $('reuse').hidden=!!r.native;
   if(r.native){
-   $('editor').hidden=true;step(3);
+   saved=r.recap;$('editor').hidden=true;step(3);
    $('savedFiles').replaceChildren();
    for(const file of r.files)node($('savedFiles'),'li',file);
    $('approvedBox').hidden=!r.approved;

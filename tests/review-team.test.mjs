@@ -211,6 +211,13 @@ for(const mode of ['copy','in place','local upload','denied','unknown'])test('te
  if(mode!=='unknown'){
    assert.equal(result.job,null);
    assert.equal(result.ready.native,true);
+   assert.equal(result.ready.recap.files[0].name,n+'.pdf');
+   assert.equal(result.ready.recap.files[0].staged,true);
+   assert.equal(result.ready.recap.name,preview.name);
+   assert.match(result.ready.recap.source,/4\.1_Issued_For_Review/);
+   assert.match(result.ready.recap.target,/4\.2/);
+   assert.equal(result.ready.recap.workflow,w.name);
+   assert.deepEqual(Object.keys(result.ready.recap.files[0]).sort(),['name','staged','type']);
    assert.equal(result.ready.denied,mode==='denied');
    assert.deepEqual(result.ready.files,[n+'.pdf']);
    assert.equal(result.ready.name,preview.name);

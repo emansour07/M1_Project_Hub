@@ -9,9 +9,19 @@ import {reviewDetails,workflowChoice} from './review-routing.mjs';
 const KEY='review-pilot-v1',json=(v,status=200)=>Response.json(v,{status,headers:{'Cache-Control':'no-store'}});
 const canonical=value=>JSON.stringify(value,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 const api=(env,write=false)=>new ReviewAPS(env,write);
+// Read-only summary for the package sender. Never return transfer state or storage credentials.
+function recap(j){
+ const route=i=>j.routes?.[i]?.actual?.join(' › ');
+ return {company:j.name?.split('_')[0],description:j.notes,revision:j.plan?.revision,
+  asset:j.plan?.asset,stage:j.plan?.stage,discipline:j.plan?.discipline,
+  name:j.name,workflow:j.workflow.name,source:route(0),target:route(1),
+  files:j.files.map(f=>({name:f.name,type:f.type,staged:!!f.version})),
+  warnings:(j.plan?.warnings||[]).map(({name,issue,fix})=>({name,issue,fix})),
+  rfi:!!j.plan?.rfi,checkedAt:j.checkedAt,reviewNumber:j.number};
+}
 function visible(j){
  if(!j)return null;
- return {state:j.state,name:j.name,manager:j.recipients,workflow:j.workflow.name,number:j.number,message:j.message,notifications:j.notifications,files:j.files.map(f=>({name:f.name,staged:!!f.version})),source:j.source&&accLink(j.source),target:j.target&&accLink(j.target),review:j.reviewId&&'https://acc.autodesk.eu/docs/reviews/projects/'+PROJECT+'/reviews/'+encodeURIComponent(j.reviewId)};
+ return {state:j.state,name:j.name,recap:recap(j),manager:j.recipients,workflow:j.workflow.name,number:j.number,message:j.message,notifications:j.notifications,files:j.files.map(f=>({name:f.name,staged:!!f.version})),source:j.source&&accLink(j.source),target:j.target&&accLink(j.target),review:j.reviewId&&'https://acc.autodesk.eu/docs/reviews/projects/'+PROJECT+'/reviews/'+encodeURIComponent(j.reviewId)};
 }
 export function checkOverlap(files,reviews){
  const key=packageKey;
@@ -314,7 +324,7 @@ function readyPackage(j,actor){
   ...(j.plan.rfi?{rfi:true,asset:j.plan.asset,stage:j.plan.stage}:{}),
   name:j.name,link:accLink(folder),count:j.files.length,workflow:j.workflow.name,
   native:!!awaitingACC(j),denied:j.failure==='reviewDenied',
-  ...(awaitingACC(j)?{attempt:j.created,files:j.files.map(f=>f.name),
+  ...(awaitingACC(j)?{attempt:j.created,recap:recap(j),files:j.files.map(f=>f.name),
    approved:j.workflow.copyFilesOptions.enabled?accLink(j.files[0].target):null,
    targetPath:j.workflow.copyFilesOptions.enabled?j.routes[1].actual.concat(j.files[0].type).join(' › '):null}:{} )};
 }

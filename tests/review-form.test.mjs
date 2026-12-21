@@ -18,6 +18,45 @@ test('the submission form script parses and every element it uses is on the page
  for(const id of used)assert.ok(ids.has(id),'missing #'+id);
 });
 
+test('back and return preserve the selection and never submit or reload a package',()=>{
+ const controls={},element=()=>({
+  children:[],style:{},setAttribute(){},removeAttribute(){},focus(){},scrollIntoView(){},
+  closest(){return this},append(item){this.children.push(item)},replaceChildren(){this.children=[]},
+  showModal(){this.open=true},close(){this.open=false}
+ });
+ const $=id=>controls[id]??=element();
+ const buttons=['Details','Check','Start in ACC','In review'].map(textContent=>({...element(),textContent,parentElement:element()}));
+ $('steps').children=buttons.map(button=>({querySelector:()=>button}));
+ const cut=script.slice(script.indexOf('let current=1'),script.indexOf('async function req('));
+ const run=new Script(cut+'\n;({step,setSaved:d=>saved=d})').runInNewContext({
+  $,busy:false,node:(parent,tag,label)=>{const e=element();e.textContent=label;parent.append(e);return e},
+  row(){},line(){},warningItems(){}
+ });
+ const files=[{name:'A.rvt'}];$('files').files=files;
+ run.step(3);
+ assert.equal(buttons[3].disabled,true);
+ $('backStep').onclick();
+ assert.equal($('currentStep').hidden,false);
+ buttons[0].onclick();
+ assert.equal($('backStep').hidden,true);
+ $('currentStep').onclick();
+ assert.equal($('currentStep').hidden,true);
+ assert.equal($('files').files,files);
+ run.setSaved({files,warnings:[],description:'Original'});
+ for(const n of [3,4]){
+  run.step(n);
+  $('backStep').onclick();
+  assert.equal($('pastTitle').textContent,buttons[n-2].textContent);
+  assert.equal($('pastStep').open,true);
+  $('laterStep').onclick();
+  assert.equal($('pastStep').open,false);
+  buttons[0].onclick();
+  assert.equal($('pastTitle').textContent,'Details');
+  $('closePast').onclick();
+  assert.equal($('pastStep').open,false);
+ }
+});
+
 test('the form signs out only on 401 and never shows a raw parser error',()=>{
  assert.match(script,/r\.status===401\)\{connected=false/);
  assert.doesNotMatch(script,/\[401,403\]\.includes/);
