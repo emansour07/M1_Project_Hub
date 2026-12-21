@@ -103,13 +103,15 @@ export class TeamPreview{
    try{session=await this.sessions.get(read(req,'session'))}
    catch{return json({error:'Could not renew your Autodesk session. Please retry in a moment.'},503)}
   }
-  const actor=session?.id?{id:session.id,name:session.name,email:session.email,client:()=>accountClient(session,this.env)}:null;
+  const actor=session?.id?{id:session.id,name:session.name,email:session.email,session:read(req,'session'),client:()=>accountClient(session,this.env)}:null;
   const op=path.slice('/api/review-preview/'.length);
   if(actor&&path.startsWith('/api/review-preview/')&&(
-   req.method==='GET'&&['status','workflows'].includes(op)||
+   req.method==='GET'&&['status','workflows','das-callback'].includes(op)||
+   req.method==='POST'&&op==='das-start'||
    req.method==='POST'&&['preview','begin','stage','part','handoff','submit','check','link-review'].includes(op)
   ))return packageRoute(this.env,req,actor);
   if(req.method==='GET'){
+   if(op==='das-callback')return back('?pilot=expired');
    if(path==='/submit')return new Response(this.html,{headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'"}});
    if(path==='/api/forma/callback')return this.callback(req,url).catch(()=>back('?acc=failed'));
    if(path==='/api/review-preview/login')return this.login(url);

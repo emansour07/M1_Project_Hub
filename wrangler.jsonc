@@ -3,6 +3,7 @@
   "main": "cloudflare/index.mjs",
   "compatibility_date": "2026-11-01",
   "workers_dev": true,
+  "services":[{"binding":"M1_DAS_REVIEW","service":"m1-das-review-authorizer"}],
   "rules": [
     {
       "type": "Text",
@@ -13,6 +14,7 @@
     }
   ],
   "vars": {
+    "M1_DAS_PILOT": "enabled",
     "M1_UPLOADER_EMAIL": "eslam.mansour@arx.ing",
     "ACC_PROJECT_ID": "e80ed581-2f73-4b70-a8d1-f100b9b95f4d",
     "ACC_DESIGN_FOLDER_ID": "urn:adsk.wipemea:fs.folder:co.6tClIOPzQGyEeWnblrUTng",

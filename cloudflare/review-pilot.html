@@ -278,9 +278,16 @@ dialog .line button{flex:1}
 <button type="button" id="copyName">Copy review name</button>
 <p>Workflow &nbsp; <strong id="savedWorkflow"></strong></p></div>
 <div id="native" hidden>
-<details open><summary>Files to select in ACC</summary><ul id="savedFiles"></ul></details>
-<p>Select these files and choose <strong>Submit for review</strong> in ACC. Use the exact review name and workflow shown above.</p>
+<details open><summary>Files in 4.1</summary><ul id="savedFiles"></ul></details>
+<p id="manualHelp">Select these files and choose <strong>Submit for review</strong> in ACC. Use the exact review name and workflow shown above.</p>
 <div id="approvedBox" class="path"><small>Copy approved files to</small><br><a id="savedApproved" rel="noopener" target="_blank"></a></div>
+<p role="alert" class="problem" id="directMessage" hidden></p>
+<div id="directPanel" hidden class="path">
+<small>DAS PILOT · PERSONAL SUBMISSION</small>
+<p>Autodesk will confirm your account. Successful sign-in starts this review in M1 with the files above.</p>
+<label class="check"><input id="directAgree" type="checkbox">I have checked the files and workflow. This review has not been started.</label>
+<button id="directSend" class="primary" type="button" disabled>Submit to ACC as Swarnava Das →</button>
+</div>
 <a id="savedFolder" rel="noopener" target="_blank">Open files in 4.1 ↗</a>
 <form id="linkForm"><h3>Already started the review in ACC?</h3><div class="line"><label>ACC review number<input id="nativeNumber" type="number" min="1" step="1" required placeholder="Enter the review number"></label>
 <button type="submit" id="linkReview" class="primary">Verify &amp; link review</button></div>
@@ -352,7 +359,7 @@ $('theme').onclick=()=>{const t=document.documentElement.dataset.theme==='dark'?
 paintTheme();
 
 // 1 details · 2 check · 3 submit · 4 in review · 5 all done.
-let current=1,viewing=1,saved=null,senderMail=false;
+let current=1,viewing=1,saved=null,senderMail=false,personalPilot=false;
 const stageButtons=Array.from($('steps').children,li=>li.querySelector('button'));
 const titleAt=k=>stageButtons[k-1].textContent;
 function paintSteps(){
@@ -559,7 +566,7 @@ function show(p){
  if(previewOnly)node(out,'p',p.plan.issues.length?'Resolve the flagged items before submitting.':'Preview complete. Sign in with Autodesk and check again to submit.','path');
  else{
   const steps=[];
-  if(team)steps.push('M1 prepares the files in 4.1. You start the review in ACC and enter its number here.');
+  if(team)steps.push(personalPilot?'Prepare the files in 4.1, then confirm the submission from this form with your Autodesk account.':'M1 prepares the files in 4.1. You start the review in ACC and enter its number here.');
   steps.push(p.workflow.copyFilesOptions.enabled?'ACC copies approved versions under the '+p.workflow.copyFilesOptions.condition+' rule.':'Approved versions are copied to 4.2 after full approval.');
   node(out,'p',steps.join(' '),'hint');
   $('confirm').hidden=!!p.plan.issues.length||reserved||team&&!connected;if(!$('confirm').hidden)step(3)
@@ -648,6 +655,8 @@ async function send(acknowledgeWarnings){
 async function status(){
  const data=await req('status');
  connected=!!data.connected;accountName=data.account||'';reserved=!!data.reserved;
+ personalPilot=!!data.personalPilot;
+ if(personalPilot)$('stepSubmit').textContent='Submit';
  senderMail=!!data.senderMail;syncAccount();historyView(data.job);
  $('ready').hidden=!data.ready;
  if(data.ready){
@@ -663,6 +672,27 @@ async function status(){
   $('native').hidden=!r.native;
   $('reuse').hidden=!!r.native;
   if(r.native){
+   if(r.direct||r.directMessage){
+    $('stepSubmit').textContent='Submit';
+    $('readyTitle').textContent=r.direct?'Submit from M1':'Verify the ACC review';
+    $('readyDescription').textContent=r.count+' files ready in 4.1. If you already started this review, link its number below.';
+    $('manualHelp').hidden=true;
+    $('directMessage').hidden=!r.directMessage;
+    $('directMessage').textContent=r.directMessage||'';
+    if(r.directNumber)$('nativeNumber').value=r.directNumber;
+    $('directPanel').hidden=!r.direct;
+    $('directAgree').checked=false;$('directSend').disabled=true;
+    $('directAgree').onchange=()=>$('directSend').disabled=busy||!$('directAgree').checked;
+    $('directSend').onclick=async()=>{
+     if(!r.direct||busy||!$('directAgree').checked)return;
+     lock(true);$('directSend').disabled=true;$('directAgree').disabled=true;
+     try{
+      const auth=await req('das-start',{confirm:true,attempt:r.attempt,name:r.name});
+      if(!auth.url?.startsWith('https://developer.api.autodesk.com/authentication/v2/authorize?'))throw Error('Invalid Autodesk sign-in link.');
+      location.assign(auth.url);
+     }catch(e){lock(false);$('directAgree').disabled=false;$('directAgree').checked=false;warn(e)}
+    };
+   }
    saved=r.recap;$('editor').hidden=true;step(3);
    $('savedFiles').replaceChildren();
    for(const file of r.files)node($('savedFiles'),'li',file);
@@ -697,6 +727,11 @@ $('check').onclick=async()=>{$('check').disabled=true;try{historyView((await req
 async function init(){
  empty();step(1);
  const job=await status();
+ const pilot=new URLSearchParams(location.search).get('pilot');
+ if(pilot&&team){
+  history.replaceState(null,'','/submit');
+  if(pilot==='expired'||pilot==='cancelled')warn(Error('Autodesk confirmation expired or was cancelled. Check the package before continuing.'));
+ }
  const result=new URLSearchParams(location.search).get('acc');
  if(team&&result){
   history.replaceState(null,'','/submit');

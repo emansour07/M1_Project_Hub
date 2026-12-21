@@ -7,6 +7,7 @@ import {progressMailConfigured,graphMail} from './progress-requests.mjs';
 import {PROJECT} from './operations-aps.mjs';
 import {sendSenderUpdate,updateSender,trackOpenReview,senderMailEnabled} from './review-updates.mjs';
 import {reviewDetails,workflowChoice} from './review-routing.mjs';
+import {dasRoute,canDirect} from './review-direct.mjs';
 const KEY='review-pilot-v1',json=(v,status=200)=>Response.json(v,{status,headers:{'Cache-Control':'no-store'}});
 const canonical=value=>JSON.stringify(value,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 const api=(env,write=false)=>new ReviewAPS(env,write);
@@ -357,10 +358,21 @@ export async function packageRoute(env,request,actor=null){
    if(op==='status')return json({connected:true,account:actor.name,reserved:true});
    return json({error:'The live test package is already reserved by another user.'},409);
   }
+  if(actor&&['das-start','das-callback'].includes(op)){
+   return await dasRoute({request,actor,env,store,key:KEY,awaiting:awaitingACC,reader:api(env),verify:findNativeReview,
+    validate:async j=>{
+     await verifyTransfers(api(env),j,j.files);
+     await advance(client(false),{...j},'submit',request,env);
+    }});
+  }
   if(request.method==='GET'){
    if(op==='status'){
     const ready=readyPackage(store.get(KEY),actor);
-    return json({job:ready?.native?null:visible(prior),ready,mail:progressMailConfigured(env),senderMail:senderMailEnabled(env),connected:!!actor,account:actor?.name});
+    if(ready?.native&&canDirect(env,actor)){
+     ready.direct=!prior.directUncertain;ready.directMessage=prior.directMessage;
+     ready.directNumber=prior.directNumber;
+    }
+    return json({job:ready?.native?null:visible(prior),ready,personalPilot:canDirect(env,actor),mail:progressMailConfigured(env),senderMail:senderMailEnabled(env),connected:!!actor,account:actor?.name});
    }
    if(op==='workflows')return json((await api(env).workflows()).filter(w=>w.status==='ACTIVE').map(w=>({id:w.id,name:w.name,rfi:isRfiWorkflow(w)})));
    if(op==='members')return json(await api(env).managers());
@@ -378,7 +390,7 @@ export async function packageRoute(env,request,actor=null){
    if(!awaitingACC(latest)||latest.actor!==actor.id||latest.created!==j.created||latest.signature!==j.signature)
     return json({error:'The package has changed. Refresh before linking.'},409);
    actionLock(store,latest);
-   delete latest.failure;
+   delete latest.failure;delete latest.directAuth;
    Object.assign(latest,{reviewId:r.id,number:r.sequenceId,state:'review',linkedInACC:true,message:'Linked to the review started in ACC. Awaiting the final decision.'});
    updateSender(latest,'submitted');
    store.put(latest);
