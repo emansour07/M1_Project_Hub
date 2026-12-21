@@ -5,6 +5,7 @@ import {tidpSnapshot} from './tidp-sync.mjs';
 import {digest} from './editor-auth.mjs';
 import {progressMailConfigured,graphMail} from './progress-requests.mjs';
 import {PROJECT} from './operations-aps.mjs';
+import {sendSenderUpdate,updateSender,trackOpenReview,senderMailEnabled} from './review-updates.mjs';
 import {reviewDetails,workflowChoice} from './review-routing.mjs';
 const KEY='review-pilot-v1',json=(v,status=200)=>Response.json(v,{status,headers:{'Cache-Control':'no-store'}});
 const canonical=value=>JSON.stringify(value,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
@@ -17,7 +18,7 @@ function recap(j){
   name:j.name,workflow:j.workflow.name,source:route(0),target:route(1),
   files:j.files.map(f=>({name:f.name,type:f.type,staged:!!f.version})),
   warnings:(j.plan?.warnings||[]).map(({name,issue,fix})=>({name,issue,fix})),
-  rfi:!!j.plan?.rfi,checkedAt:j.checkedAt,reviewNumber:j.number};
+  rfi:!!j.plan?.rfi,checkedAt:j.checkedAt,reviewNumber:j.number,updates:j.updates||[],needsInitiator:!!j.needsInitiator};
 }
 function visible(j){
  if(!j)return null;
@@ -197,14 +198,22 @@ async function advance(a,j,p,request,env){
 }
 export async function checkDecision(j,a,save){
  const r=await a.review(j.reviewId);
- if(r.status==='OPEN')return;
- if(r.status!=='CLOSED'||r.archived){j.state='attention';j.message='Review archived or void. No handover.';return;}
+ if(r.status==='OPEN'&&!r.archived){
+  if(j.actor&&r.currentStepId){
+   const w=j.workflow.steps.some(s=>s.id===r.currentStepId)?j.workflow:await a.call('/construction/reviews/v1/projects/'+PROJECT+'/reviews/'+encodeURIComponent(j.reviewId)+'/workflow');
+   trackOpenReview(j,r,w);
+  }
+  return;
+ }
+ j.needsInitiator=false;
+ if(r.status!=='CLOSED'||r.archived){j.state='attention';j.message='Review archived or void. No handover.';updateSender(j,'stopped');return;}
  const versions=await a.versions(j.reviewId),decision=approvalResult(j,r,versions);
  if(decision!=='approved'){
-  j.state=decision==='returned'?'returned':'attention';
+  j.state=decision==='returned'?'returned':'attention';updateSender(j,j.state);
   j.message=decision==='returned'?'Package returned. Check individual decisions in ACC.':'Verify the final decision and file versions in ACC.';
   return;
  }
+ updateSender(j,'approved');
  const grouped=new Map();
  for(const id of new Set(j.files.map(f=>f.target||j.target)))grouped.set(id,await a.contents(id));
  let copied=0;
@@ -223,17 +232,20 @@ export async function checkDecision(j,a,save){
  if(!j.files.every(f=>grouped.get(f.target||j.target).some(t=>t.version&&eq(t.name,f.name)&&(!f.copied||t.version===f.copied)))){
   j.message='Waiting for confirmation of all versions in 4.2.';return;
  }
- j.state='approved';j.message='Approved package verified in 4.2. Ready for Document Control.';
+ j.state='approved';j.message='Approved package verified in 4.2. Ready for Document Control.';updateSender(j,'verified');
  j.notifications=j.recipients.map(email=>({email,status:'pending'}));
 }
 export async function pilotTick(env,force=false){
  const store=new OperationsStore(env.SQL),j=store.get(KEY);
- if(!j||!['review','approved'].includes(j.state)||!force&&Date.now()-(j.checked||0)<120000)return;
+ if(!j||!force&&Date.now()-(j.checked||0)<120000)return;
+ const pending=senderMailEnabled(env)&&j.updates?.some(x=>x.mail==='pending');
+ if(!['review','approved'].includes(j.state)&&!(pending&&['complete','attention','returned'].includes(j.state)))return;
  if(!store.claim(KEY,j.state,'checking'))return;
  j.checked=Date.now();
  const save=()=>store.put({...j,state:'checking'});
  try{
   if(j.state==='review')await checkDecision(j,api(env,true),save);
+  await sendSenderUpdate(env,j,save);
   if(j.state==='approved'){
    if(!progressMailConfigured(env)){j.message='Verified in 4.2. Email pending until the ARX mailbox is connected.';return;}
    for(const n of j.notifications){
@@ -348,7 +360,7 @@ export async function packageRoute(env,request,actor=null){
   if(request.method==='GET'){
    if(op==='status'){
     const ready=readyPackage(store.get(KEY),actor);
-    return json({job:ready?.native?null:visible(prior),ready,mail:progressMailConfigured(env),connected:!!actor,account:actor?.name});
+    return json({job:ready?.native?null:visible(prior),ready,mail:progressMailConfigured(env),senderMail:senderMailEnabled(env),connected:!!actor,account:actor?.name});
    }
    if(op==='workflows')return json((await api(env).workflows()).filter(w=>w.status==='ACTIVE').map(w=>({id:w.id,name:w.name,rfi:isRfiWorkflow(w)})));
    if(op==='members')return json(await api(env).managers());
@@ -368,6 +380,7 @@ export async function packageRoute(env,request,actor=null){
    actionLock(store,latest);
    delete latest.failure;
    Object.assign(latest,{reviewId:r.id,number:r.sequenceId,state:'review',linkedInACC:true,message:'Linked to the review started in ACC. Awaiting the final decision.'});
+   updateSender(latest,'submitted');
    store.put(latest);
    return json({job:visible(latest)});
   }

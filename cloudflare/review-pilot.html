@@ -352,7 +352,7 @@ $('theme').onclick=()=>{const t=document.documentElement.dataset.theme==='dark'?
 paintTheme();
 
 // 1 details · 2 check · 3 submit · 4 in review · 5 all done.
-let current=1,viewing=1,saved=null;
+let current=1,viewing=1,saved=null,senderMail=false;
 const stageButtons=Array.from($('steps').children,li=>li.querySelector('button'));
 const titleAt=k=>stageButtons[k-1].textContent;
 function paintSteps(){
@@ -577,7 +577,7 @@ function historyView(j){
  if(!j)return;
  const [label,tone,at]=STATES[j.state]||[j.state,'',3];
  saved=j.recap;$('editor').hidden=true;$('job').hidden=false;$('jobname').textContent=j.name;step(at);
- $('jobstate').textContent=label;$('jobstate').className='state '+tone;
+ $('jobstate').textContent=j.recap?.needsInitiator?'Initiator action required':label;$('jobstate').className='state '+(j.recap?.needsInitiator?'red':tone);
  const out=$('history');out.replaceChildren();
  const msg=node(out,'p',j.workflow+' · '+(j.message||'Check the pilot status before continuing.'));
  if(j.state==='attention')msg.className='problem';
@@ -585,7 +585,14 @@ function historyView(j){
  for(const [key,text] of [['source','4.1 · Review files ↗'],['target','4.2 · Approved files ↗'],['review','Open ACC review #'+j.number+' ↗']]){
   if(!j[key])continue;const a=node(links,'a',text);a.href=j[key];a.target='_blank';a.rel='noopener';
  }
- for(const n of j.notifications||[])line(out,n.email,'Email · '+n.status);
+ if(j.recap?.updates?.length){
+  node(out,'h3','Your review updates');
+  for(const u of [...j.recap.updates].reverse()){
+   const status={accepted:'Email accepted by mail service',unconfirmed:'Email unconfirmed',sending:'Email being processed',pending:senderMail?'Email queued':'Dashboard only · email off',superseded:'Newer update available'};
+   line(out,u.title,new Date(u.at).toLocaleString()+' · '+(status[u.mail]||'Dashboard only'));
+  }
+ }
+ for(const n of j.notifications||[])line(out,n.email,'Document Control email · '+n.status);
  if(j.state==='approved'&&j.notifications?.every(n=>n.status==='pending')&&j.target){
   const draft=node(node(out,'p',''),'a','Prepare email to Document Control');
   draft.href='mailto:'+j.notifications.map(n=>encodeURIComponent(n.email)).join(',')+'?subject='+encodeURIComponent('M1 · Approved review #'+j.number+' · '+j.name)+'&body='+encodeURIComponent('Dear Kamran and Swarnava,\n\nThe approved package is available in 4.2.\n\n'+j.name+'\n'+j.target+'\n'+j.review);
@@ -641,7 +648,7 @@ async function send(acknowledgeWarnings){
 async function status(){
  const data=await req('status');
  connected=!!data.connected;accountName=data.account||'';reserved=!!data.reserved;
- syncAccount();historyView(data.job);
+ senderMail=!!data.senderMail;syncAccount();historyView(data.job);
  $('ready').hidden=!data.ready;
  if(data.ready){
   const r=data.ready;
