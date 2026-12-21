@@ -173,6 +173,13 @@ async function advance(a,j,p,request,env){
    const current=folders.get(file.source),targets=folders.get(file.target);
    if(!current.some(r=>r.version===file.version&&eq(r.name,file.name))||targets.some(r=>eq(r.name,file.name)))throw Error('Destination or file version changed after preview.');
   }
+  // Only the private owner pilot retains its direct API path. The team
+  // initiates in ACC, including when an older form posts to /submit.
+  if(j.actor){
+   j.state='awaitingACC';
+   j.message='Files ready in 4.1. Open ACC to start your review, then link the review number here.';
+   return;
+  }
   const r=await a.createReview(reviewPayload(j));
   if(!r.id)throw Error('Review ID missing. Verify the review in ACC.');
   j.reviewId=r.id;j.number=r.sequenceId;j.state='review';j.message='Awaiting the final decision in ACC.';
@@ -268,13 +275,12 @@ function verifiedCopy(j){
  return j?.state==='attention'&&!j.reviewId&&j.transferCheck?.phase==='verified'&&
   j.transferCheck.verified===j.files.length&&j.files.length>0&&j.files.every(f=>f.source&&f.source===j.files[0].source);
 }
-// A definite refusal of the review POST is safe to re-preview. Never
-// retry an uncertain response, a partial transfer or a successful review.
-function deniedReview(j){
- return j?.state==='attention'&&j.failure==='reviewDenied'&&!j.reviewId&&j.actor&&j.source&&
-  j.files.length>0&&j.files.every(f=>f.source&&f.version&&!f.storage);
+// Old confirmed 403s and newly prepared packages use the same handoff.
+function awaitingACC(j){
+ return (j?.state==='awaitingACC'||(j?.state==='attention'&&j.failure==='reviewDenied'))&&
+  !j.reviewId&&j.actor&&j.source&&j.files.length>0&&j.files.every(f=>f.source&&f.target&&f.version&&!f.storage);
 }
-// Recover a review started directly in ACC after an explicit API refusal.
+// Verify a review started directly by the sender in ACC.
 // Only link a new review by this same member, for the exact staged versions.
 export async function findNativeReview(a,j,number){
  if(!Number.isSafeInteger(number)||number<1)throw Error('Enter the ACC review number.');
@@ -297,17 +303,20 @@ export async function findNativeReview(a,j,number){
  return r;
 }
 function unstarted(j){
- if(verifiedCopy(j)||deniedReview(j))return true;
+ if(verifiedCopy(j))return true;
  return j?.state==='attention'&&!j.reviewId&&!j.transferCheck&&!j.files.some(f=>f.version||f.storage)&&
   (j.failure==='folders'||j.failure==='stageDenied'||(!j.source&&!j.target&&j.message?.includes('(403)')));
 }
 function readyPackage(j,actor){
- if(!actor||j?.actor!==actor.id||!(verifiedCopy(j)||deniedReview(j)))return;
+ if(!actor||j?.actor!==actor.id||!(verifiedCopy(j)||awaitingACC(j)))return;
  const folder=j.files.every(f=>f.source===j.files[0].source)?j.files[0].source:j.source;
  return {company:j.name.split('_')[0],description:j.notes,revision:j.plan.revision,
   ...(j.plan.rfi?{rfi:true,asset:j.plan.asset,stage:j.plan.stage}:{}),
-  name:j.name,link:accLink(folder),count:j.files.length,workflow:j.workflow.name,denied:!!deniedReview(j),
-  ...(deniedReview(j)?{attempt:j.created,files:j.files.map(f=>f.name),approved:j.workflow.copyFilesOptions.enabled?accLink(j.files[0].target):null}:{} )};
+  name:j.name,link:accLink(folder),count:j.files.length,workflow:j.workflow.name,
+  native:!!awaitingACC(j),denied:j.failure==='reviewDenied',
+  ...(awaitingACC(j)?{attempt:j.created,files:j.files.map(f=>f.name),
+   approved:j.workflow.copyFilesOptions.enabled?accLink(j.files[0].target):null,
+   targetPath:j.workflow.copyFilesOptions.enabled?j.routes[1].actual.concat(j.files[0].type).join(' › '):null}:{} )};
 }
 function reservedJob(store){
  const job=store.get(KEY);
@@ -316,7 +325,8 @@ function reservedJob(store){
 export async function packageRoute(env,request,actor=null){
  const url=new URL(request.url);
  const client=write=>actor?actor.client():api(env,write);
- const op=url.pathname.split('/').at(-1);
+ const action=url.pathname.split('/').at(-1);
+ const op=actor&&action==='handoff'?'submit':action;
  if(request.method!=='GET'&&(request.method!=='POST'||request.headers.get('Origin')!==url.origin))return json({error:'Request refused.'},403);
  const store=new OperationsStore(env.SQL);
  try{
@@ -326,7 +336,10 @@ export async function packageRoute(env,request,actor=null){
    return json({error:'The live test package is already reserved by another user.'},409);
   }
   if(request.method==='GET'){
-   if(op==='status')return json({job:visible(prior),ready:readyPackage(store.get(KEY),actor),mail:progressMailConfigured(env),connected:!!actor,account:actor?.name});
+   if(op==='status'){
+    const ready=readyPackage(store.get(KEY),actor);
+    return json({job:ready?.native?null:visible(prior),ready,mail:progressMailConfigured(env),connected:!!actor,account:actor?.name});
+   }
    if(op==='workflows')return json((await api(env).workflows()).filter(w=>w.status==='ACTIVE').map(w=>({id:w.id,name:w.name,rfi:isRfiWorkflow(w)})));
    if(op==='members')return json(await api(env).managers());
    return json({error:'Unknown operation.'},404);
@@ -335,12 +348,12 @@ export async function packageRoute(env,request,actor=null){
   if(op==='link-review'&&actor){
    const p=JSON.parse(new TextDecoder().decode(await body(request)));
    const j=store.get(KEY);
-   if(!deniedReview(j)||j.actor!==actor.id||j.created!==p.attempt)return json({error:'Reopen your own pending package.'},409);
+   if(!awaitingACC(j)||j.actor!==actor.id||j.created!==p.attempt)return json({error:'Reopen your own pending package.'},409);
    const reader=api(env);
    await reader.activeSender(actor.id,actor.email);
    const r=await findNativeReview(reader,j,p.number);
    const latest=store.get(KEY);
-   if(!deniedReview(latest)||latest.actor!==actor.id||latest.created!==j.created||latest.signature!==j.signature)
+   if(!awaitingACC(latest)||latest.actor!==actor.id||latest.created!==j.created||latest.signature!==j.signature)
     return json({error:'The package has changed. Refresh before linking.'},409);
    actionLock(store,latest);
    delete latest.failure;
@@ -413,13 +426,13 @@ export async function packageRoute(env,request,actor=null){
     j.state='attention';
     const forbidden=e.status===403||e.message.includes('(403)');
     if(forbidden&&op==='stage')j.failure='stageDenied';
-    if(op==='submit'&&e.status===403&&e.operation==='starting the ACC review'&&!j.reviewId)j.failure='reviewDenied';
+    if(!actor&&op==='submit'&&e.status===403&&e.operation==='starting the ACC review'&&!j.reviewId)j.failure='reviewDenied';
     const tip={initiator:'Ask a project admin to add you as an initiator on '+j.workflow.name+'.',
      app:'Ask the ACC administrator to check the M1 application’s integration and review permissions.',
      files:'Check the review participants’ access to the 4.1 files and approved destination.'};
-    const reason=tip[e.reviewAccess]||(op==='submit'?'Check workflow initiator access for '+j.workflow.name+' and the M1 app’s review permissions.':
+    const reason=tip[e.reviewAccess]||(op==='submit'&&!actor?'Check workflow initiator access for '+j.workflow.name+' and the M1 app’s review permissions.':
      'Check the M1 app’s access or choose the 4.1 folder link if the files are already there.');
-    j.message=forbidden?'ACC denied access (403) while '+(e.operation||({submit:'starting the review',stage:'preparing linked files',part:'uploading files'})[op])+'. '+reason+(e.reference?' Autodesk reference '+e.reference+'.':''):e.message;
+    j.message=forbidden?'ACC denied access (403) while '+(e.operation||({submit:actor?'checking the staged package':'starting the review',stage:'preparing linked files',part:'uploading files'})[op])+'. '+reason+(e.reference?' Autodesk reference '+e.reference+'.':''):e.message;
     throw Error(j.message);
    }
    finally{store.put(j);}

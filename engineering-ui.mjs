@@ -28,7 +28,7 @@ function installSubmissionPage(overview){
  section.innerHTML=`<div class="submit-banner">
   <div><small>M1 &nbsp; / &nbsp; ENGINEERING DELIVERY</small>
    <h1>Submit for review</h1>
-   <p>Upload local files or paste a 4.1 folder link. Confirm the review name and workflow, then submit with your Autodesk account.</p>
+   <p>Check local files or paste an ACC folder link. Prepare the package in 4.1, start the review in ACC, then link its review number here.</p>
    <a id="submit-open" target="_blank" rel="noopener">Open submission form &nbsp; ↗</a>
    <span id="submit-access">Live ACC pilot · One package</span>
   </div>

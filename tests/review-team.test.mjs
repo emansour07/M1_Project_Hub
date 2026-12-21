@@ -100,7 +100,7 @@ test('file transfers require verified sender rights from the member, role or com
  a.activeSender=async()=>{throw Error('Inactive')};
  await assert.rejects(verifyTransfers(a,j,[f]),/Inactive/);
 });
-for(const mode of ['copy','in place','local upload','denied','unknown'])test('live pilot binds confirmation and submits once · '+mode,async t=>{
+for(const mode of ['copy','in place','local upload','denied','unknown'])test('team pilot hands off to ACC without starting a review · '+mode,async t=>{
  const inPlace=mode==='in place',local=mode==='local upload';
  let saved;
  const attempts=[];
@@ -161,12 +161,7 @@ for(const mode of ['copy','in place','local upload','denied','unknown'])test('li
   typeFolder:async (dir,type,create)=>{assert.ok(!create);return dir?{id:dir+'/'+type,name:type}:null},
   contents:async id=>id==='source'||(inPlace||copied)&&id.startsWith('4.1')?[{id:'abc',name:n+'.pdf',version:copied?'v2':'v1'}]:[],
   copy:async()=>assert.fail('project member should not need the copy endpoint'),
-  createReview:async data=>{
-   sends.push(data);
-   if(mode==='denied')throw Object.assign(Error('Forbidden'),{status:403,operation:'starting the ACC review'});
-   if(mode==='unknown')throw Error('Lost connection');
-   return {id:'review',sequenceId:1}
-  }
+  createReview:async data=>{sends.push(data);assert.fail('member API must never start a review')}
  });
  const actor={id:'u',email:'tester@example.test',client};
  const submit=(op,data,user=actor)=>packageRoute(env,new Request('https://example.test/api/review-preview/'+op,{method:'POST',headers:{Origin:'https://example.test'},body:JSON.stringify(data)}),user);
@@ -199,12 +194,26 @@ for(const mode of ['copy','in place','local upload','denied','unknown'])test('li
  if(local)assert.equal((await submit('part'+query+'&index=0&part=1',1.5)).status,200);
  else assert.equal((await submit('stage'+query,{})).status,200);
  if(['denied','unknown'].includes(mode)){
-  assert.equal((await submit('submit'+query,{})).status,400);
-  const status=async id=>(await packageRoute(env,new Request('https://example.test/api/review-preview/status'),{id})).json();
-  const result=await status('u');
-  if(mode==='denied'){
+  // Previously saved jobs have no new handoff flag. Recover only a confirmed denial.
+  const old=JSON.parse(saved.body);
+  old.state='attention';
+  if(mode==='denied')old.failure='reviewDenied';
+  saved={body:JSON.stringify(old),state:old.state};
+ }else{
+  const response=await submit((inPlace?'submit':'handoff')+query,{});
+  assert.equal(response.status,200);
+  assert.equal((await response.json()).job.state,'awaitingACC');
+ }
+ const status=async id=>(await packageRoute(env,new Request('https://example.test/api/review-preview/status'),{id})).json();
+ const result=await status('u');
+ assert.equal((await status('other')).reserved,true);
+ assert.equal((await status('other')).ready,undefined);
+ if(mode!=='unknown'){
    assert.equal(result.job,null);
-   assert.equal(result.ready.denied,true);
+   assert.equal(result.ready.native,true);
+   assert.equal(result.ready.denied,mode==='denied');
+   assert.deepEqual(result.ready.files,[n+'.pdf']);
+   assert.equal(result.ready.name,preview.name);
    assert.equal(result.ready.link,accLink('4.1_Issued_For_Review/Drawings'));
    const linkReview={attempt:result.ready.attempt,number:88};
    const record={name:preview.name,sequenceId:88,id:'native',workflowId:w.id,createdAt:new Date(Date.now()+1000).toISOString(),createdBy:{autodeskId:'u'},status:'OPEN'};
@@ -222,18 +231,15 @@ for(const mode of ['copy','in place','local upload','denied','unknown'])test('li
     record[key]=original;
    }
    assert.match((await (await submit('link-review',linkReview)).json()).error,/versions/);
-   urn='v2';
+   urn=inPlace?'v1':'v2';
    assert.match((await (await submit('link-review',linkReview)).json()).error,/4.2/);
    enabled=false;
    const linked=await (await submit('link-review',linkReview)).json();
    assert.equal(linked.job.number,88);assert.equal(linked.job.state,'review');
    assert.equal((await submit('link-review',linkReview)).status,409);
-  }else assert.equal(result.job.state,'attention');
-  assert.equal((await status('other')).ready,undefined);
- }else assert.equal((await submit('submit'+query,{})).status,200);
+ }else assert.equal(result.job.state,'attention');
  assert.equal((await submit('submit'+query,{})).status,400);
- assert.equal(sends.length,1);
- assert.deepEqual(sends[0],{name:'ARX_RIBA4_ARC_Cover',notes:'Cover',workflowId:w.id,fileVersions:[{urn:inPlace?'v1':'v2'}]});
+ assert.equal(sends.length,0);
 });
 test('team members navigate the M1 review tree with the service account but read their source and start reviews as themselves',async()=>{
  const seen=[];

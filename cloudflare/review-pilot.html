@@ -232,6 +232,12 @@ dialog .line button{flex:1}
  .facts{grid-template-columns:1fr;gap:0}.facts dd{margin-bottom:6px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#ready .path{background:var(--card-3);border-radius:12px;padding:12px 16px;margin:12px 0;overflow-wrap:anywhere}
+#savedName{font-size:18px;font-weight:700;margin:4px 0 10px}
+#savedFiles{overflow-wrap:anywhere;max-height:200px;overflow:auto}
+#savedFolder{display:inline-flex;padding:11px 16px;border-radius:12px;background:var(--teal-soft);font-weight:700;margin:8px 0}
+#linkForm{margin-top:14px;border-top:1px solid var(--line)}
+
 </style></head><body><main>
 <div class="topbar"><div class="brand"><i aria-hidden="true">M1</i>ENGINEERING DELIVERY</div>
 <button type="button" class="theme-toggle" id="theme" aria-label="Dark theme" aria-pressed="false"><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><span id="themeLabel" aria-hidden="true">Light</span></button></div>
@@ -247,15 +253,18 @@ dialog .line button{flex:1}
 <ol class="steps" id="steps" aria-label="Submission progress"><li data-step="1">Details</li><li data-step="2">Check</li><li data-step="3">Submit</li><li data-step="4">In review</li></ol>
 
 <p id="notice" role="alert"></p>
-
-<section hidden id="ready"><small>READY IN 4.1</small><b id="savedName"></b>
+<section hidden id="ready" tabindex="-1">
+<h2 id="readyTitle">Ready in 4.1</h2>
 <p id="readyDescription"></p>
-<p><a id="savedFolder" rel="noopener" target="_blank">Open files in 4.1 ↗</a></p>
+<div class="path"><small>Review name</small><div id="savedName"></div>
+<button type="button" id="copyName">Copy review name</button>
+<p>Workflow &nbsp; <strong id="savedWorkflow"></strong></p></div>
 <div id="native" hidden>
-<details><summary>Files to select in ACC</summary><ul id="savedFiles"></ul></details>
-<p>In 4.1 select these files, choose <strong>Submit for review</strong> and use the workflow and review name above.
-<a id="savedApproved" rel="noopener" target="_blank">Use this 4.2 destination for approved files ↗</a></p>
-<form id="linkForm"><div class="line"><label>ACC review number<input id="nativeNumber" type="number" min="1" step="1" required placeholder="After you submit in ACC"></label>
+<details open><summary>Files to select in ACC</summary><ul id="savedFiles"></ul></details>
+<p>Select these files and choose <strong>Submit for review</strong> in ACC. Use the exact review name and workflow shown above.</p>
+<div id="approvedBox" class="path"><small>Copy approved files to</small><br><a id="savedApproved" rel="noopener" target="_blank"></a></div>
+<a id="savedFolder" rel="noopener" target="_blank">Open files in 4.1 ↗</a>
+<form id="linkForm"><h3>Already started the review in ACC?</h3><div class="line"><label>ACC review number<input id="nativeNumber" type="number" min="1" step="1" required placeholder="Enter the review number"></label>
 <button type="submit" id="linkReview" class="primary">Verify &amp; link review</button></div>
 <p class="hint">Links an existing review for approval tracking. No second review will be created.</p></form>
 <p class="problem" role="alert" id="linkError"></p>
@@ -293,7 +302,7 @@ dialog .line button{flex:1}
 <p id="workflowHint" class="hint" style="margin:6px 0 0" hidden></p>
 </div>
 <div id="summary"></div>
-<div id="confirm" hidden><label class="check"><input id="agree" type="checkbox"> I checked the files, workflow and folders. Start this ACC review.</label><button id="send" class="primary" disabled>Submit to ACC</button></div>
+<div id="confirm" hidden><label class="check"><input id="agree" type="checkbox"> I checked the files, recipients, workflow and both folders. <span id="confirmAction">I will start the review in ACC.</span></label><button id="send" class="primary" disabled>Prepare files in 4.1</button></div>
 <p id="progress" role="status"></p><progress hidden id="bar" aria-label="Files sent"></progress>
 </section></div></main>
 <dialog id="warningDialog" aria-labelledby="warningTitle">
@@ -309,6 +318,13 @@ const line=(parent,title,body)=>{const div=node(parent,'div','','item');node(div
 const icon=d=>{const ns='http://www.w3.org/2000/svg',s=document.createElementNS(ns,'svg'),p=document.createElementNS(ns,'path');for(const [k,v] of [['viewBox','0 0 24 24'],['fill','none'],['stroke','currentColor'],['stroke-width','1.6'],['aria-hidden','true']])s.setAttribute(k,v);p.setAttribute('d',d);s.append(p);return s};
 let local=true,plan,busy=false,sending=false;
 const team=location.pathname==='/submit';
+const sendLabel=team?'Prepare files in 4.1':'Submit to ACC';
+$('send').textContent=sendLabel;
+if(team){
+ document.querySelector('[data-step="3"]').textContent='Start in ACC';
+ $('warningTitle').lastChild.textContent=' Prepare files with warnings?';
+ $('proceed').textContent='Prepare files anyway';
+}else $('confirmAction').textContent='Start this live ACC review.';
 let connected=false,accountName='',reserved=false;
 $('account').hidden=!team;
 
@@ -346,7 +362,7 @@ function empty(){
 function clear(){
  plan=null;$('agree').checked=false;$('confirm').hidden=$('send').disabled=true;
  $('warning').hidden=true;$('warning').replaceChildren();
- $('send').classList.remove('caution');$('send').textContent='Submit to ACC';
+ $('send').classList.remove('caution');$('send').textContent=sendLabel;
  empty();if($('job').hidden)step(1);
 }
 function syncAccount(){
@@ -472,7 +488,7 @@ function show(p){
  if(previewOnly)node(out,'p',p.plan.issues.length?'Resolve the flagged items before submitting.':'Preview complete. Sign in with Autodesk and check again to submit.','path');
  else{
   const steps=[];
-  if(team&&(p.files.some(f=>!f.inPlace)||p.routes.some(r=>r.missing.length||Object.values(r.types).some(d=>!d.id))))steps.push('M1 creates any missing folders and puts the files in 4.1, then the review starts under your Autodesk account.');
+  if(team)steps.push('M1 prepares the files in 4.1. You start the review in ACC and enter its number here.');
   steps.push(p.workflow.copyFilesOptions.enabled?'ACC copies approved versions under the '+p.workflow.copyFilesOptions.condition+' rule.':'Approved versions are copied to 4.2 after full approval.');
   node(out,'p',steps.join(' '),'hint');
   $('confirm').hidden=!!p.plan.issues.length||reserved||team&&!connected;if(!$('confirm').hidden)step(3)
@@ -541,7 +557,13 @@ async function send(acknowledgeWarnings){
    else{const file=localFile(f),size=8*1024*1024;for(let n=0;n*size<file.size;n++)await req('part'+key+'&index='+i+'&part='+(n+1),file.slice(n*size,(n+1)*size))}
    $('bar').value=i+1;
   }
-  $('progress').textContent='Starting the ACC review…';historyView((await req('submit'+key,{})).job);
+  if(team){
+   $('progress').textContent='Verifying the files in 4.1…';
+   await req('handoff'+key,{});
+   clear();lock(false);await status();$('ready').focus();
+  }else{
+   $('progress').textContent='Starting the ACC review…';historyView((await req('submit'+key,{})).job);
+  }
  }catch(e){warn(e);await status().catch(warn);clear();lock(false)}
  finally{sending=false;$('progress').textContent='';$('bar').hidden=true}
 };
@@ -552,15 +574,22 @@ async function status(){
  $('ready').hidden=!data.ready;
  if(data.ready){
   const r=data.ready;
-  $('readyDescription').textContent=(r.denied?'ACC refused to start the review. Your files are still in 4.1. ':'')+r.count+' files · '+r.workflow+'. Check all files and versions before submitting.';
-  $('savedName').textContent=r.name;
+  $('readyTitle').textContent=r.native?'Start your review in ACC':'Ready in 4.1';
+  $('readyDescription').textContent=r.count+' files in 4.1. '+(r.native?'If you already started the review, enter its number below. Otherwise, open the folder and submit once.':'Check the existing files before proceeding.');
+  $('savedName').textContent=r.name;$('savedWorkflow').textContent=r.workflow;
+  $('copyName').onclick=async()=>{
+   try{await navigator.clipboard.writeText(r.name);$('copyName').textContent='Copied'}
+   catch{$('copyName').textContent='Select the name above and copy it'}
+  };
   $('savedFolder').href=r.link;
-  $('native').hidden=!r.denied;
-  if(r.denied){
+  $('native').hidden=!r.native;
+  $('reuse').hidden=!!r.native;
+  if(r.native){
+   $('editor').hidden=true;step(3);
    $('savedFiles').replaceChildren();
    for(const file of r.files)node($('savedFiles'),'li',file);
-   $('savedApproved').hidden=!r.approved;
-   if(r.approved)$('savedApproved').href=r.approved;
+   $('approvedBox').hidden=!r.approved;
+   if(r.approved){$('savedApproved').href=r.approved;$('savedApproved').textContent=r.targetPath+' ↗'}
    $('linkForm').onsubmit=async e=>{
     e.preventDefault();
     if(busy||$('linkReview').disabled)return;
@@ -596,11 +625,11 @@ async function init(){
   if(!connected)warn(Error(result==='denied'?'This Autodesk account is not listed as an active M1 project member. Sign in with your project account.':result==='directory'?'M1 project membership could not be checked. Please try signing in again.':result==='unavailable'?'Autodesk sign-in is not set up for this form yet. Ask the M1 administrator.':'Autodesk sign-in was not completed. Please try again.'));
   try{
    const d=JSON.parse(sessionStorage.getItem('reviewDraft'));sessionStorage.removeItem('reviewDraft');
-   if(d&&!job){mode(d.local);$('link').value=d.link;$('company').value=d.company;$('description').value=d.description;
+   if(d&&!job&&$('native').hidden){mode(d.local);$('link').value=d.link;$('company').value=d.company;$('description').value=d.description;
     if(d.hadFiles)warn(Error('Please reselect your files after signing in.'))}
   }catch{}
  }
- if(job||reserved)return;
+ if(job||reserved||!$('native').hidden)return;
  const ws=await req('workflows');
  $('rfiswitch').hidden=!ws.some(w=>w.rfi);
 }
