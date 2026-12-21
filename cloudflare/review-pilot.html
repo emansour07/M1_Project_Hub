@@ -339,13 +339,14 @@ button.removeFile:hover{background:#ffdfdf}
 <div id="rev" hidden><label for="revision">Revision</label><input id="revision" pattern="R[0-9]{2}" placeholder="R00" maxlength="3" autocomplete="off"></div>
 
 <div class="switch" role="group" aria-label="File source"><button type="button" id="local" aria-pressed="true">Local files</button><button type="button" id="acc" aria-pressed="false">4.1 / ACC folder link</button></div>
-<div id="drop" class="drop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M20 16v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-3"/></svg><strong>Drop files here</strong><span>or <span class="browse">browse</span> · up to 100 files</span><span id="picked" aria-live="polite"></span><input type="file" multiple id="files" aria-label="Choose files"></div>
+<div id="drop" class="drop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M20 16v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-3"/></svg><strong>Drop files or folders here</strong><span>or <span class="browse">choose files</span> · up to 100 files</span><span id="picked" aria-live="polite"></span><input type="file" multiple id="files" aria-label="Choose files"></div>
+<div id="localFolder" class="jobhead"><button type="button" id="chooseFolder">Choose folder</button><input type="file" hidden multiple webkitdirectory id="folderPicker"><span class="hint">Includes files in subfolders. Check the list before sending.</span></div>
 <label for="link" id="linkLabel" hidden>ACC folder link</label>
 <input id="link" hidden type="url" placeholder="Paste the M1 ACC folder link" autocomplete="off">
 <div class="path" id="selection" hidden><strong>Include from 4.1</strong><div id="selectedFiles"></div>
 <p class="hint">Untick files to leave them out of this review.</p>
 <label class="check"><input type="checkbox" id="wholeFolder">Use every current file in this folder instead, including any new versions</label></div>
-<p id="folderHint" hidden class="path"><strong>Already in 4.1?</strong> Paste the ACC link to one revision folder or its Drawings, Models or Reports folder. Files in the correct folders stay in place.</p>
+<p id="folderHint" hidden class="path"><strong>One M1 package</strong> Link a 4.1 revision folder with its type folders, a single type folder, or another M1 folder containing loose files. Files already in the correct 4.1 folders stay there. Other originals stay in their source folder.</p>
 <div id="reviewFiles" hidden>
 <div class="jobhead"><strong id="selectionCount" aria-live="polite"></strong><button type="button" id="restoreFiles" hidden>Restore folder selection</button></div>
 <div id="selectionRows" class="scroll"></div>
@@ -501,11 +502,33 @@ function syncAccount(){
  $('connect').hidden=connected||!team||busy;
 }
 function mode(v){
- local=v;$('drop').hidden=!v;$('folderHint').hidden=$('link').hidden=$('linkLabel').hidden=v;$('link').disabled=v||busy;$('link').required=!v;
+ local=v;$('localFolder').hidden=$('drop').hidden=!v;$('folderHint').hidden=$('link').hidden=$('linkLabel').hidden=v;$('link').disabled=v||busy;$('link').required=!v;
  $('local').setAttribute('aria-pressed',v);$('acc').setAttribute('aria-pressed',!v);resetInput();syncAccount();
  syncSelection();picked();
 }
 let localFiles=[],folderFiles=null;
+const localPaths=new WeakMap();
+async function readDrop(entries){
+ const files=[];
+ async function visit(entry){
+  if(entry?.isFile){
+   if(files.length+localFiles.length>=100)throw Error('Choose up to 100 files for one package. No new files were added.');
+   const file=await new Promise((ok,fail)=>entry.file(ok,fail));
+   localPaths.set(file,entry.fullPath?.replace(/^\//,''));
+   files.push(file);
+  }else if(entry?.isDirectory){
+   const reader=entry.createReader();
+   for(;;){
+    const batch=await new Promise((ok,fail)=>reader.readEntries(ok,fail));
+    if(!batch.length)break;
+    for(const child of batch)await visit(child);
+   }
+  }else throw Error('Could not read the selection. Use Choose folder to include all files.');
+ }
+ for(const entry of entries)await visit(entry);
+ if(!files.length)throw Error('The folder contains no files.');
+ return files;
+}
 function removeControl(parent,name,action){
  const button=node(parent,'button','Remove','removeFile');
  button.type='button';button.setAttribute('aria-label','Remove '+name+' from this package');
@@ -535,12 +558,15 @@ function picked(){
  const rows=$('selectionRows');rows.replaceChildren();
  for(const file of files||[]){
   const row=node(rows,'div','','pickRow'),title=node(row,'span',file.name);
+  const path=local&&(file.webkitRelativePath||localPaths.get(file));
+  if(path&&path.includes('/'))node(title,'small',path.slice(0,path.lastIndexOf('/')));
   node(title,'small',local?mb(file.size):'ACC · v'+file.sourceVersion.split('version=').pop());
   removeControl(row,file.name,()=>removeFile(file));
  }
 }
 function addLocal(files){
  if(busy||!files.length)return;
+ if(localFiles.length+files.length>100){clear();$('files').value='';$('notice').textContent='Choose up to 100 files for one package. No new files were added.';return}
  localFiles.push(...files);
  $('files').value='';$('notice').textContent='';
  picked();resetInput();
@@ -554,7 +580,19 @@ $('local').onclick=()=>mode(true);$('acc').onclick=()=>mode(false);$('link').dis
 $('form').oninput=clear;
 $('drop').ondragover=e=>{e.preventDefault();if(!busy)$('drop').classList.add('over')};
 $('drop').ondragleave=()=>$('drop').classList.remove('over');
-$('drop').ondrop=e=>{e.preventDefault();$('drop').classList.remove('over');if(busy)return;addLocal(e.dataTransfer.files)};
+$('chooseFolder').onclick=()=>$('folderPicker').click();
+$('folderPicker').onchange=()=>{const files=Array.from($('folderPicker').files);$('folderPicker').value='';addLocal(files)};
+$('drop').ondrop=async e=>{
+ e.preventDefault();$('drop').classList.remove('over');if(busy||!local)return;
+ const items=Array.from(e.dataTransfer.items||[]).filter(i=>i.kind==='file');
+ if(!items.length||!items[0].webkitGetAsEntry){addLocal(e.dataTransfer.files);return}
+ clear();lock(true);$('notice').textContent='';$('progress').textContent='Reading local files…';
+ let files;
+ try{files=await readDrop(items.map(item=>item.webkitGetAsEntry()))}
+ catch(err){warn(Error((err.message||'Could not read the folder.')+' Check your selection before continuing.'))}
+ finally{lock(false);$('progress').textContent=''}
+ if(files)addLocal(files);
+};
 function syncSelection(){
  $('selection').hidden=!draft||local||$('link').value.trim()!==draft.link;
 }
@@ -644,12 +682,17 @@ function show(p){
  }
  const dest=node(out,'div','','dests');
  for(const [i,r] of p.routes.entries()){
-  const make=[...r.missing,...Object.values(r.types).filter(d=>!d.id).map(d=>d.name)];
+  const make=[...(r.missing||[]),...Object.values(r.types).filter(d=>!d.id).map(d=>d.name)];
   const card=node(dest,'div','','route'+(i?' approved':''));
   const top=node(card,'div','','route-top');node(top,'strong',i?'4.2 Approved':'4.1 For review');
   node(top,'b',previewOnly?'Planned':make.length?'Creates '+make.join(', '):'Ready',make.length&&!previewOnly?'new':'');
   const path=node(card,'p',r.actual.slice(2).join(' › ')||r.actual.join(' › '));path.title=r.actual.join(' › ');
+  const counts=Object.entries(r.types).map(([type,folder])=>folder.name+' × '+p.files.filter(f=>f.type===type).length);
+  if(counts.length)node(card,'strong',counts.join(' · '));
  }
+ if(new Set(p.files.map(f=>f.type).filter(Boolean)).size>1&&!p.workflow.copyFilesOptions.enabled)
+  node(out,'p','One ACC review. After full approval, M1 copies the reviewed versions into the matching 4.2 folders. View published markups in the ACC review.','path');
+ if(previewOnly&&/_REVIEW_MIXED$/i.test(p.workflow.name))node(out,'p','Mixed Architecture submissions are currently available to Swarnava Das for testing.','hint');
  const facts=node(out,'dl','','facts');
  row(facts,'Steps',p.workflow.steps.map(s=>s.name).join(' → '));
  if(!previewOnly)row(facts,'Document Control',p.recipients.filter(Boolean).join(', '));

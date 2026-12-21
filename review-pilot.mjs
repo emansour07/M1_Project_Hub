@@ -49,7 +49,7 @@ export async function prepare(env,a,p,preview=null,actor=null,editing=null,fresh
  const folder=p.link?sourceFolder(p.link):null;
  // Preview the sender's folder access. Only workflow definitions and the DC directory are read centrally.
  const catalog=actor?api(env):a;
- const active=await catalog.workflows();
+ const active=(await catalog.workflows()).filter(w=>!/_REVIEW_MIXED$/i.test(w.name)||preview||canDirect(env,actor));
  const rfi=p.rfi===true;
  if(rfi&&!active.some(isRfiWorkflow))throw Error('There is no active RFI workflow in M1.');
  const sourceInfo=folder?await (preview?preview.reader:a).sourceInfo(folder):{};
@@ -97,10 +97,15 @@ export async function prepare(env,a,p,preview=null,actor=null,editing=null,fresh
   if(!choice.id)return {blocked:true,listed,checks,name,...selection,reason:choice.invalid?'That workflow is no longer available for this package. Choose another workflow.':choice.options.length?'Choose the approval workflow for this package.':'No suitable active approval workflow is available for this company.'};
   const workflow=await catalog.workflow(choice.id);
   if(isRfiWorkflow(workflow)!==rfi||!active.some(w=>w.id===choice.id&&w.name===workflow.name))throw Error('ACC workflow changed. Check again.');
+  const types=[...new Set(files.map(f=>f.type).filter(Boolean))];
+  const incompatible=workflow.copyFilesOptions.enabled&&types.length>1;
+  if(incompatible){
+   const alternative=choice.options.find(w=>w.id===choice.suggested&&/_REVIEW_MIXED$/i.test(w.name));
+   plan.issues.push(workflow.name+' would put all approved files in one folder. '+(alternative?'Choose '+alternative.name+' to sort them in 4.2.':'A matching workflow with ACC copying off is needed for automatic sorting. Contact Document Control.'));
+  }
   if(preview){
    try{checkedAt=rfi?null:await verifyOpen(env,files);}catch(e){plan.issues.push(e.message)}
-   const types=[...new Set(files.map(f=>f.type).filter(Boolean))];
-   if(workflow.copyFilesOptions.enabled&&types.length>1)plan.issues.push('For mixed file types, choose a workflow with automatic copying off.');
+
    return {
     name,checks,checkedAt,plan,...selection,
     workflow:{name:workflow.name,steps:workflow.steps.map(s=>({name:s.name})),copyFilesOptions:{enabled:workflow.copyFilesOptions.enabled}},
@@ -113,15 +118,14 @@ export async function prepare(env,a,p,preview=null,actor=null,editing=null,fresh
  for(const path of plan.paths)routes.push(await a.route(path,plan.aliases));
  const [source,target]=routes;
  if(folder&&folder===target.id)throw Error('Approved files cannot be the submission source.');
- const types=[...new Set(files.map(f=>f.type).filter(Boolean))];
- if(workflow.copyFilesOptions.enabled&&types.length>1)plan.issues.push('ACC native copying has a single destination. Select a workflow with native copying off so the dashboard can route each approved type.');
+
  for(const [i,r] of routes.entries()){
   r.types={};
   for(const type of types){
    const dest=await a.typeFolder(r.id,type);
    r.types[type]=dest||{name:type};
    const contents=dest?await a.contents(dest.id):[];
-   if(i===1&&workflow.copyFilesOptions.enabled&&!workflow.copyFilesOptions.allowOverride&&workflow.copyFilesOptions.folderUrn!==dest?.id)plan.issues.push('Workflow copies to a different fixed folder. Choose a workflow with a selectable destination.');
+   if(!incompatible&&i===1&&workflow.copyFilesOptions.enabled&&!workflow.copyFilesOptions.allowOverride&&workflow.copyFilesOptions.folderUrn!==dest?.id)plan.issues.push('Workflow copies to a different fixed folder. Choose a workflow with a selectable destination.');
    for(const f of files.filter(f=>f.type===type)){
     if(i===0&&f.sourceId&&dest&&f.sourceFolder===dest.id)f.inPlace=true;
     if(i===0&&sourceInfo.inReview&&!f.inPlace&&f.sourceFolder!==source.id)throw Error('The 4.1 folder for '+f.name+' differs from its destination. Check the asset, revision and '+type+' folder before submitting.');
@@ -307,10 +311,25 @@ export async function checkDecision(j,a,save){
    if(outstanding.length)await fillMissingCopies(j,a,r,outstanding,save);
   }
  }else{
+  // Recheck the actual ACC hierarchy before writing approved versions to different folders.
+  if(j.routes?.[1]&&j.files.some(f=>!f.copied)){
+   const path=j.routes[1].actual;
+   if(path[0]!=='4.0_Review'||path[1]!=='4.2_Approved_Review'||path.length!==6||path[5]!==j.plan.revision)
+    throw Error('The approved revision path cannot be verified.');
+   const revision=await a.route(path,j.plan.aliases,false);
+   if(!revision.id||revision.id!==j.target||revision.actual.join('/')!==path.join('/'))
+    throw Error('The approved revision folder changed. Check 4.2 before handover.');
+   for(const type of new Set(j.files.map(f=>f.type))){
+    const folder=await a.typeFolder(revision.id,type,false);
+    if(!folder?.id||!j.routes[1].types[type]||j.files.some(f=>f.type===type&&f.target!==folder.id))
+     throw Error('The '+type+' folder changed. Check 4.2 before handover.');
+   }
+  }
+  if(j.files.some(f=>!f.copied&&grouped.get(f.target||j.target).some(x=>eq(x.name,f.name))))
+   throw Error('Destination has changed. Check 4.2 before handover.');
   let copied=0;
   for(const f of j.files){
    if(f.copied)continue;
-   if(grouped.get(f.target||j.target).some(x=>eq(x.name,f.name)))throw Error('Destination has changed. Check 4.2 before handover.');
    if(copied>=5){j.message='Copying approved versions to their type folders.';return;}
    f.copied=(await a.copy(f.target||j.target,f.version,f.name)).version;copied++;save();
   }

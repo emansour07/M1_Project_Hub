@@ -39,8 +39,12 @@ export function workflowChoice(active,plan,p,discipline){
  const group=({ARC:'ARCH',MECH:'MEP',ELE:'MEP',PLU:'MEP',FFI:'MEP',BMS:'MEP',ELV:'MEP'})[discipline]||discipline;
  const expected=group==='MAR'?'MARINE_REVIEW':party==='ATM'&&reports?party+'_'+group+'_REPORT_REVIEW':
   party==='ARX'&&group==='GEN'&&reports?'ARX_GENERAL-REPORT_REVIEW':party+'_'+group+'_REVIEW';
- const choices=active.filter(w=>w.status==='ACTIVE'&&isRfiWorkflow(w)===!!plan.rfi&&!w.name.toUpperCase().startsWith(party==='ARX'?'ATM_':'ARX_'));
- const matches=choices.filter(w=>plan.rfi||w.name.toUpperCase()===expected);
+ const mixed=!plan.rfi&&new Set(plan.documents.map(d=>d.type).filter(Boolean)).size>1;
+ const choices=active.filter(w=>w.status==='ACTIVE'&&isRfiWorkflow(w)===!!plan.rfi&&
+  !w.name.toUpperCase().startsWith(party==='ARX'?'ATM_':'ARX_')&&
+  (!/_REVIEW_MIXED$/i.test(w.name)||(mixed&&w.name.toUpperCase()===expected+'_MIXED')));
+ const dedicated=choices.filter(w=>mixed&&w.name.toUpperCase()===expected+'_MIXED');
+ const matches=dedicated.length?dedicated:choices.filter(w=>plan.rfi||w.name.toUpperCase()===expected);
  const suggested=matches.length===1?matches[0].id:null;
  const options=choices.map(({id,name})=>({id,name}));
  if(p.workflow&&!choices.some(w=>w.id===p.workflow))return {options,suggested,invalid:true};
