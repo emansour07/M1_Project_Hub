@@ -108,7 +108,7 @@ export class TeamPreview{
   if(actor&&path.startsWith('/api/review-preview/')&&(
    req.method==='GET'&&['status','workflows','das-callback'].includes(op)||
    req.method==='POST'&&op==='das-start'||
-   req.method==='POST'&&['preview','begin','stage','part','handoff','submit','check','link-review'].includes(op)
+   req.method==='POST'&&['preview','begin','stage','part','handoff','submit','check','link-review','edit-package','cancel-edit'].includes(op)
   ))return packageRoute(this.env,req,actor);
   if(req.method==='GET'){
    if(op==='das-callback')return back('?pilot=expired');

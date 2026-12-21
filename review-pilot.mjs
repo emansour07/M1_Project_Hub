@@ -31,13 +31,20 @@ export function checkOverlap(files,reviews){
  const hit=reviews.find(r=>r.status==='OPEN'&&r.files.some(f=>ids.has(key(f.name))));
  if(hit)throw Error('A document is already in open review #'+hit.id+' · '+hit.name);
 }
-async function verifyOpen(env,files){
+async function verifyOpen(env,files,voided){
  const data=env.readProject?await env.readProject('snapshot'):await(await env.BUCKET.get('m1/shared-snapshot-v2.json'))?.json();
  if(!data?.current?.reviews?.length)throw Error('Refresh ARX reviews before submitting.');
- checkOverlap(files,data.current.reviews);
+ let reviews=data.current.reviews;
+ // The project snapshot can still show the old review as open until the next sync.
+ // Only ignore that exact review, and only after a live ACC check.
+ if(voided){
+  const same=r=>r.autodeskId===voided.reviewId&&String(r.id)===String(voided.number);
+  if(reviews.some(r=>same(r)&&r.status==='OPEN')&&await confirmedVoid(voided,api(env)))reviews=reviews.filter(r=>!same(r));
+ }
+ checkOverlap(files,reviews);
  return data.current.reportAt;
 }
-export async function prepare(env,a,p,preview=null,actor=null){
+export async function prepare(env,a,p,preview=null,actor=null,editing=null){
  const folder=p.link?sourceFolder(p.link):null;
  // Preview the sender's folder access. Only workflow definitions and the DC directory are read centrally.
  const catalog=actor?api(env):a;
@@ -46,15 +53,27 @@ export async function prepare(env,a,p,preview=null,actor=null){
  if(rfi&&!active.some(isRfiWorkflow))throw Error('There is no active RFI workflow in M1.');
  const sourceInfo=folder?await (preview?preview.reader:a).sourceInfo(folder):{};
  if(sourceInfo.approved)throw Error('This link is in 4.2 Approved Review. Paste the 4.1 revision or file-type folder link.');
- const files=folder?await (preview?preview.reader:a).inputs(folder,rfi):p.files?.map(({name,size})=>{
+ let files=folder?await (preview?preview.reader:a).inputs(folder,rfi):p.files?.map(({name,size})=>{
   if(typeof name!=='string'||!Number.isSafeInteger(size)||size<=0||size>MAX_FILE)throw Error('Use files up to 512 MB each.');
   return {name,size};
  });
+ // Never silently add neighbouring files from a shared 4.1 folder to an edited package.
+ if(editing&&folder===stagedFolder(editing)&&p.useWholeFolder!==true){
+  const selected=p.selectedFiles;
+  if(!Array.isArray(selected)||!selected.length||new Set(selected).size!==selected.length)throw Error('Select the files to include from 4.1.');
+  files=selected.map(name=>{
+   const saved=editing.files.find(f=>f.name===name);
+   const match=saved&&files.find(f=>f.name===name&&f.sourceFolder===saved.source&&f.sourceVersion===saved.version);
+   if(!match)throw Error('A selected file changed or is missing in 4.1. Check the folder and select the current files again.');
+   return match;
+  });
+ }
  if(!files?.length||files.length>100)throw Error('Select 1–100 files.');
  const snapshot=rfi?null:env.readProject?await env.readProject('midp'):await tidpSnapshot(env);
  if(!rfi&&!snapshot?.entries?.length)throw Error('Refresh the MIDP before submitting.');
  const checks=rfi?[]:fileChecks(snapshot.entries,files);
  if(checks.some(c=>c.issue==='Duplicate file format'))return {blocked:true,checks,reason:'Keep one file per document and format, then check again.'};
+ const voided=editing?.previousState==='voided'?{reviewId:editing.reviewId,number:editing.number}:editing?.voided;
  let plan,checkedAt,generatedName,selection;
  try{
   const revision=p.revision||sourceInfo.revision;
@@ -77,7 +96,7 @@ export async function prepare(env,a,p,preview=null,actor=null){
     routes:plan.paths.map(actual=>({actual,types:Object.fromEntries(types.map(name=>[name,{name}]))}))
    };
   }
-  try{checkedAt=rfi?null:await verifyOpen(env,files)}catch(e){plan.issues.push(e.message)}
+  try{checkedAt=rfi?null:await verifyOpen(env,files,voided)}catch(e){plan.issues.push(e.message)}
  const routes=[];
  for(const path of plan.paths)routes.push(await a.route(path,plan.aliases));
  const [source,target]=routes;
@@ -107,6 +126,8 @@ export async function prepare(env,a,p,preview=null,actor=null){
  });
  if(new Set(recipients).size!==2)plan.issues.push('Select two separate document controllers.');
  const summary={name,notes,files,folder,workflow,plan,routes,recipients,actor:actor?.id||null};
+ if(editing)summary.editId=editing.editId;
+ if(voided)summary.voided=voided;
  return {...summary,checks,checkedAt,...selection,signature:await digest(canonical(summary))};
  }catch(e){return {blocked:true,checks,name:generatedName,...selection,destinations:e.destinations,reason:e.message};}
 }
@@ -169,7 +190,7 @@ async function advance(a,j,p,request,env){
   }
  }else if(p==='submit'&&!f){
   if(!j.plan.rfi){
-   await verifyOpen(env,j.files);
+   await verifyOpen(env,j.files,j.voided);
    const snapshot=env.readProject?await env.readProject('midp'):await tidpSnapshot(env);
    const plan=packagePlan(snapshot.entries,j.files.map(f=>({...f})),j.plan.revision,Object.fromEntries(j.plan.documents.map(d=>[d.number,d.type])),j.plan.key);
    if(plan.issues.length||plan.key!==j.plan.key||canonical(plan.documents)!==canonical(j.plan.documents)||canonical(plan.warnings)!==canonical(j.plan.warnings||[])||
@@ -207,6 +228,7 @@ export async function checkDecision(j,a,save){
   return;
  }
  j.needsInitiator=false;
+ if(isVoid(r)){markVoided(j);updateSender(j,'stopped');return;}
  if(r.status!=='CLOSED'||r.archived){j.state='attention';j.message='Review archived or void. No handover.';updateSender(j,'stopped');return;}
  const versions=await a.versions(j.reviewId),decision=approvalResult(j,r,versions);
  if(decision!=='approved'){
@@ -240,7 +262,7 @@ export async function pilotTick(env,force=false){
  const store=new OperationsStore(env.SQL),j=store.get(KEY);
  if(!j||!force&&Date.now()-(j.checked||0)<120000)return;
  const pending=senderMailEnabled(env)&&j.updates?.some(x=>x.mail==='pending');
- if(!['review','approved'].includes(j.state)&&!(pending&&['complete','attention','returned'].includes(j.state)))return;
+ if(!['review','approved'].includes(j.state)&&!(pending&&['complete','attention','returned','voided'].includes(j.state)))return;
  if(!store.claim(KEY,j.state,'checking'))return;
  j.checked=Date.now();
  const save=()=>store.put({...j,state:'checking'});
@@ -330,14 +352,48 @@ function unstarted(j){
  return j?.state==='attention'&&!j.reviewId&&!j.transferCheck&&!j.files.some(f=>f.version||f.storage)&&
   (j.failure==='folders'||j.failure==='stageDenied'||(!j.source&&!j.target&&j.message?.includes('(403)')));
 }
+const stagedFolder=j=>j.files.every(f=>f.source===j.files[0].source)?j.files[0].source:j.source;
+const isVoid=r=>['VOID','VOIDED'].includes(r.status);
+function markVoided(j){
+ j.state='voided';
+ j.needsInitiator=false;
+ j.message='Review #'+j.number+' was voided. Files remain in 4.1. Nothing was handed over to 4.2.';
+}
+const legacyStop=j=>j?.state==='attention'&&j.reviewId&&j.message==='Review archived or void. No handover.';
+async function confirmedVoid(j,reader){
+ const r=await reader.review(j.reviewId);
+ return r.id===j.reviewId&&r.sequenceId===j.number&&isVoid(r);
+}
+async function jobView(j,actor,env){
+ if(actor&&j?.actor===actor.id&&legacyStop(j)){
+  try{if(await confirmedVoid(j,api(env)))markVoided(j)}
+  catch{j.message='Could not verify the review status. Use Check ACC before creating a new draft.'}
+ }
+ const view=visible(j);
+ if(actor&&j?.actor===actor.id&&j.state==='voided')view.newDraft=j.created;
+ return view;
+}
+function draftView(j){
+ const d=recap(j);
+ return {editId:j.editId,company:d.company,description:d.description,revision:d.revision,
+  asset:d.asset,stage:d.stage,rfi:d.rfi,files:d.files,workflow:j.workflow.name,workflowId:j.workflow.id,
+  link:accLink(stagedFolder(j)),review:visible(j).review,number:j.number};
+}
+function originalPackage(j){
+ const {editId,previousState,...original}=j;
+ return {...original,state:previousState};
+}
+function ownsDraft(j,actor,p){
+ return !!actor&&j?.actor===actor.id&&j.state==='editing'&&!!j.editId&&p.editId===j.editId;
+}
 function readyPackage(j,actor){
  if(!actor||j?.actor!==actor.id||!(verifiedCopy(j)||awaitingACC(j)))return;
- const folder=j.files.every(f=>f.source===j.files[0].source)?j.files[0].source:j.source;
+ const folder=stagedFolder(j);
  return {company:j.name.split('_')[0],description:j.notes,revision:j.plan.revision,
   ...(j.plan.rfi?{rfi:true,asset:j.plan.asset,stage:j.plan.stage}:{}),
   name:j.name,link:accLink(folder),count:j.files.length,workflow:j.workflow.name,
   native:!!awaitingACC(j),denied:j.failure==='reviewDenied',
-  ...(awaitingACC(j)?{attempt:j.created,recap:recap(j),files:j.files.map(f=>f.name),
+  ...(awaitingACC(j)?{attempt:j.created,editable:!j.directUncertain,recap:recap(j),files:j.files.map(f=>f.name),
    approved:j.workflow.copyFilesOptions.enabled?accLink(j.files[0].target):null,
    targetPath:j.workflow.copyFilesOptions.enabled?j.routes[1].actual.concat(j.files[0].type).join(' › '):null}:{} )};
 }
@@ -367,18 +423,48 @@ export async function packageRoute(env,request,actor=null){
   }
   if(request.method==='GET'){
    if(op==='status'){
+    if(actor&&prior?.state==='editing')return json({job:null,draft:draftView(prior),personalPilot:canDirect(env,actor),mail:progressMailConfigured(env),senderMail:senderMailEnabled(env),connected:true,account:actor.name});
     const ready=readyPackage(store.get(KEY),actor);
     if(ready?.native&&canDirect(env,actor)){
      ready.direct=!prior.directUncertain;ready.directMessage=prior.directMessage;
      ready.directNumber=prior.directNumber;
     }
-    return json({job:ready?.native?null:visible(prior),ready,personalPilot:canDirect(env,actor),mail:progressMailConfigured(env),senderMail:senderMailEnabled(env),connected:!!actor,account:actor?.name});
+    return json({job:ready?.native?null:await jobView(prior,actor,env),ready,personalPilot:canDirect(env,actor),mail:progressMailConfigured(env),senderMail:senderMailEnabled(env),connected:!!actor,account:actor?.name});
    }
    if(op==='workflows')return json((await api(env).workflows()).filter(w=>w.status==='ACTIVE').map(w=>({id:w.id,name:w.name,rfi:isRfiWorkflow(w)})));
    if(op==='members')return json(await api(env).managers());
    return json({error:'Unknown operation.'},404);
   }
-  if(op==='check'){await pilotTick(env,true);return json({job:visible(reservedJob(store))});}
+  if(op==='check'){
+   await pilotTick(env,true);
+   const latest=reservedJob(store);
+   if(actor&&latest&&latest.actor!==actor.id)return json({error:'Reload the current package.'},409);
+   return json({job:await jobView(latest,actor,env)});
+  }
+  if(actor&&(op==='edit-package'||op==='cancel-edit')){
+   const p=JSON.parse(new TextDecoder().decode(await body(request,1024)));
+   const stale=()=>json({error:'This package has changed or cannot be edited. Reload to check its status.'},409);
+   const j=store.get(KEY);
+   if(!j||j.actor!==actor.id)return stale();
+   if(op==='cancel-edit'){
+    if(!ownsDraft(j,actor,p))return stale();
+    store.put(originalPackage(j));
+    return json({cancelled:true});
+   }
+   if(!j.created||j.created!==p.attempt||j.directUncertain)return stale();
+   if(!awaitingACC(j)){
+    if(!(legacyStop(j)||j.state==='voided')||!j.reviewId||!j.files.every(f=>f.version&&f.source))return stale();
+    if(!await confirmedVoid(j,api(env)))return json({error:'ACC has not confirmed this review as voided. Check ACC before starting another review.'},409);
+    const latest=store.get(KEY);
+    if(latest?.actor!==actor.id||latest.created!==j.created||latest.state!==j.state||latest.reviewId!==j.reviewId||latest.signature!==j.signature)return stale();
+    markVoided(j);
+   }
+   // Retire any outstanding sign-in callback. A draft cannot submit or link the old package.
+   delete j.directAuth;
+   j.previousState=j.state;j.state='editing';j.editId=crypto.randomUUID();
+   store.put(j);
+   return json({draft:draftView(j)});
+  }
   if(op==='link-review'&&actor){
    const p=JSON.parse(new TextDecoder().decode(await body(request)));
    const j=store.get(KEY);
@@ -397,9 +483,11 @@ export async function packageRoute(env,request,actor=null){
    return json({job:visible(latest)});
   }
   if(op==='preview'||op==='begin'){
-   if(reservedJob(store))throw Error('The one-package pilot is already reserved.');
    const p=JSON.parse(new TextDecoder().decode(await body(request)));
-   const plan=await prepare(env,client(false),p,null,actor);
+   const slot=reservedJob(store);
+   const editing=ownsDraft(slot,actor,p)?slot:null;
+   if((slot||p.editId)&&!editing)throw Error('The pilot package changed or is already reserved. Reload before continuing.');
+   const plan=await prepare(env,client(false),p,null,actor,editing);
    if(op==='preview'){
     if(!actor||plan.blocked)return json(plan);
     const {workflow,recipients,files,folder,actor:identity,...display}=plan;
@@ -407,12 +495,16 @@ export async function packageRoute(env,request,actor=null){
      workflow:{name:workflow.name,steps:workflow.steps.map(s=>({name:s.name})),copyFilesOptions:{enabled:workflow.copyFilesOptions.enabled,condition:workflow.copyFilesOptions.condition}}});
    }
    const previous=store.get(KEY);
-   if(plan.blocked||p.confirm!==true||p.signature!==plan.signature||plan.plan.issues.length||(previous&&!unstarted(previous)))throw Error('The package changed or needs attention. Review it again.');
+   if(plan.blocked||p.confirm!==true||p.signature!==plan.signature||plan.plan.issues.length||(editing?!ownsDraft(previous,actor,p):previous&&!unstarted(previous)))throw Error('The package changed or needs attention. Review it again.');
    const hasWarnings=!!plan.plan.warnings?.length;
    if(hasWarnings&&p.acknowledgeWarnings!==plan.signature)return json({error:'Read the MIDP warnings and confirm this package again before submitting.'},409);
    const warningAcceptance=hasWarnings?{signature:plan.signature,actor:plan.actor||'owner',at:Date.now()}:null;
    const j={...plan,warningAcceptance,id:KEY,email:actor?.email||env.M1_UPLOADER_EMAIL||'owner',kind:'reviewPilot',state:'busy',created:Date.now()};
-   if(previous)store.put({...previous,id:KEY+'-failed-'+crypto.randomUUID(),kind:'reviewPilotAttempt'});
+    if(editing){
+     store.put({...originalPackage(previous),id:KEY+'-history-'+editing.editId,kind:'reviewPilotAttempt'});
+     delete j.editId;
+     j.previousAttempt=editing.created;
+    }else if(previous)store.put({...previous,id:KEY+'-failed-'+crypto.randomUUID(),kind:'reviewPilotAttempt'});
    store.put(j);
    let location='4.1';
    try{
