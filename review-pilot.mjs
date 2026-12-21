@@ -69,11 +69,22 @@ export async function prepare(env,a,p,preview=null,actor=null,editing=null,fresh
    return match;
   });
  }
+ // A folder selection can only narrow the sender's freshly read ACC contents.
+ if(folder&&p.sourceVersions!==undefined){
+  const keep=p.sourceVersions;
+  if(!Array.isArray(keep)||!keep.length||keep.length>100||new Set(keep).size!==keep.length)throw Error('Choose 1–100 different ACC files.');
+  const options=new Map(files.map(f=>[f.sourceVersion,f]));
+  files=keep.map(id=>{
+   if(typeof id!=='string'||!options.has(id))throw Error('A selected ACC file changed. Restore the folder selection and check again.');
+   return options.get(id);
+  });
+ }
  if(!files?.length||files.length>100)throw Error('Select 1–100 files.');
+ const listed=folder?files.map(({name,sourceVersion})=>({name,sourceVersion})):undefined;
  const snapshot=rfi?null:env.readProject?await env.readProject('midp'):await tidpSnapshot(env);
  if(!rfi&&!snapshot?.entries?.length)throw Error('Refresh the MIDP before submitting.');
  const checks=rfi?[]:fileChecks(snapshot.entries,files);
- if(checks.some(c=>c.issue==='Duplicate file format'))return {blocked:true,checks,reason:'Keep one file per document and format, then check again.'};
+ if(checks.some(c=>c.issue==='Duplicate file format'))return {blocked:true,listed,checks,reason:'Keep one file per document and format, then check again.'};
  const voided=editing?.previousState==='voided'?{reviewId:editing.reviewId,number:editing.number}:editing?.voided;
  let plan,checkedAt,generatedName,selection;
  try{
@@ -83,7 +94,7 @@ export async function prepare(env,a,p,preview=null,actor=null,editing=null,fresh
   generatedName=name;
   const choice=workflowChoice(active,plan,p,discipline);
   selection={options:choice.options,suggested:choice.suggested,selected:choice.id||null};
-  if(!choice.id)return {blocked:true,checks,name,...selection,reason:choice.invalid?'That workflow is no longer available for this package. Choose another workflow.':choice.options.length?'Choose the approval workflow for this package.':'No suitable active approval workflow is available for this company.'};
+  if(!choice.id)return {blocked:true,listed,checks,name,...selection,reason:choice.invalid?'That workflow is no longer available for this package. Choose another workflow.':choice.options.length?'Choose the approval workflow for this package.':'No suitable active approval workflow is available for this company.'};
   const workflow=await catalog.workflow(choice.id);
   if(isRfiWorkflow(workflow)!==rfi||!active.some(w=>w.id===choice.id&&w.name===workflow.name))throw Error('ACC workflow changed. Check again.');
   if(preview){
@@ -131,7 +142,7 @@ export async function prepare(env,a,p,preview=null,actor=null,editing=null,fresh
  if(freshId)summary.freshId=freshId;
  if(voided)summary.voided=voided;
  return {...summary,checks,checkedAt,...selection,signature:await digest(canonical(summary))};
- }catch(e){return {blocked:true,checks,name:generatedName,...selection,destinations:e.destinations,reason:e.message};}
+ }catch(e){return {blocked:true,listed,checks,name:generatedName,...selection,destinations:e.destinations,reason:e.message};}
 }
 function actionLock(store,j){
  if(!store.claim(KEY,j.state,'busy'))throw Error('This package is already processing.');
@@ -220,6 +231,31 @@ async function advance(a,j,p,request,env){
   j.reviewId=r.id;j.number=r.sequenceId;j.state='review';j.message='Awaiting the final decision in ACC.';
  }else throw Error('Complete each file before starting the review.');
 }
+// Give the workflow one polling interval to finish. If ACC hasn't copied a file,
+// verify the actual project tree and the approved version before writing to 4.2.
+async function fillMissingCopies(j,a,r,missing,save){
+ const approvedAt=Date.parse(r.finishedAt||r.approvedAt);
+ j.waitStarted??=Number.isFinite(approvedAt)&&approvedAt<=Date.now()?approvedAt:Date.now();
+ if(Date.now()-j.waitStarted<120000)return;
+ const route=j.routes?.[1],path=route?.actual;
+ if(!r.id||r.id!==j.reviewId||r.sequenceId!==j.number||r.workflowId!==j.workflow.id||
+    path?.length!==6||path[0]!=='4.0_Review'||path[1]!=='4.2_Approved_Review'||path[5]!==j.plan?.revision||
+    new Set(j.files.map(f=>f.target)).size!==1)throw Error('Review or approved destination could not be confirmed.');
+ const dest=await a.route(path,j.plan.aliases,false);
+ if(!dest.id||dest.id!==j.target||dest.actual.join('/')!==path.join('/'))throw Error('The approved revision folder changed.');
+ const first=missing[0];
+ const type=await a.typeFolder(dest.id,first.type,false);
+ if(!type?.id||!first.target||type.id!==first.target||!j.files.every(f=>f.type===first.type&&f.source===first.source))throw Error('The approved file-type folder changed.');
+ const source=await a.contents(first.source);
+ for(const f of missing.slice(0,5)){
+  if(f.copied)continue;
+  if(!source.some(x=>x.version===f.version&&eq(x.name,f.name)))throw Error('The 4.1 version changed. Check the approved version in ACC.');
+  // copy() checks for a name conflict immediately before creating an item.
+  const result=await a.copy(type.id,f.version,f.name);
+  if(!result?.version)throw Error('ACC did not return a destination version.');
+  f.copied=result.version;save();
+ }
+}
 export async function checkDecision(j,a,save){
  const r=await a.review(j.reviewId);
  if(r.status==='OPEN'&&!r.archived){
@@ -242,27 +278,48 @@ export async function checkDecision(j,a,save){
  updateSender(j,'approved');
  const grouped=new Map();
  for(const id of new Set(j.files.map(f=>f.target||j.target)))grouped.set(id,await a.contents(id));
- if(j.workflow.copyFilesOptions.enabled){
-  const missing=j.files.filter(f=>!grouped.get(f.target||j.target).some(x=>x.version&&eq(x.name,f.name)));
+ const native=j.workflow.copyFilesOptions.enabled;
+ const receipts=new Map(versions.filter(v=>v.copiedFileVersionUrn).map(v=>[v.urn,v.copiedFileVersionUrn]));
+ const expected=f=>f.copied||receipts.get(f.version);
+ const matches=f=>grouped.get(f.target||j.target).some(x=>x.version&&eq(x.name,f.name)&&(!expected(f)||expected(f)===x.version));
+ if(native){
+  const missing=j.files.filter(f=>!matches(f));
   j.missingCopies=missing.map(f=>f.name);
   if(missing.length){
-   j.message='Approved in ACC. '+(j.files.length-missing.length)+' of '+j.files.length+' files found in 4.2. Waiting for the ACC workflow copy. You can start another package.';
-   return;
+   // A receipt proves that a copy was made. Do not recreate removed, superseded or moved files.
+   const recorded=missing.filter(expected);
+   if(recorded.length){
+    const removed=[];
+    for(const f of recorded.slice(0,6)){
+     const status=await a.copyStatus(expected(f),f.target||j.target,f.name);
+     if(status==='removed')removed.push(f.name);
+     else if(status!=='present')throw Error('An approved copy was moved or changed. Check its location and version in 4.2.');
+    }
+    if(removed.length){
+     j.state='removed';
+     j.message=removed.length===j.files.length?
+      'ACC copied all '+removed.length+' approved files to 4.2. They were later removed. No files were recreated.':
+      'Approved files were copied and later removed from 4.2. Check the missing files before handover.';
+     return;
+    }
+   }
+   const outstanding=missing.filter(f=>!expected(f));
+   if(outstanding.length)await fillMissingCopies(j,a,r,outstanding,save);
   }
- }
- let copied=0;
- for(const f of j.files){
-  const dest=grouped.get(f.target||j.target);
-  const file=dest.find(x=>eq(x.name,f.name));
-  if(!j.workflow.copyFilesOptions.enabled&&!f.copied){
-   if(file)throw Error('Destination has changed. Check 4.2 before handover.');
+ }else{
+  let copied=0;
+  for(const f of j.files){
+   if(f.copied)continue;
+   if(grouped.get(f.target||j.target).some(x=>eq(x.name,f.name)))throw Error('Destination has changed. Check 4.2 before handover.');
    if(copied>=5){j.message='Copying approved versions to their type folders.';return;}
    f.copied=(await a.copy(f.target||j.target,f.version,f.name)).version;copied++;save();
   }
  }
  for(const id of grouped.keys())grouped.set(id,await a.contents(id));
- if(!j.files.every(f=>grouped.get(f.target||j.target).some(t=>t.version&&eq(t.name,f.name)&&(!f.copied||t.version===f.copied)))){
-  j.message='Waiting for confirmation of all versions in 4.2.';return;
+ j.missingCopies=j.files.filter(f=>!matches(f)).map(f=>f.name);
+ if(j.missingCopies.length){
+  j.message='Approved in ACC. '+(j.files.length-j.missingCopies.length)+' of '+j.files.length+' files verified in 4.2. Automatic transfer checks continue.';
+  return;
  }
  j.state='approved';j.message='Approved package verified in 4.2. Ready for Document Control.';updateSender(j,'verified');
  j.notifications=j.recipients.map(email=>({email,status:'pending'}));
@@ -270,7 +327,7 @@ export async function checkDecision(j,a,save){
 function dueForCheck(env,j,force=false){
  if(!j||!force&&Date.now()-(j.checked||0)<120000)return false;
  const pending=senderMailEnabled(env)&&j.updates?.some(x=>x.mail==='pending');
- return ['review','approved'].includes(j.state)||!!(pending&&['complete','attention','returned','voided'].includes(j.state));
+ return force&&j.state==='removed'||['review','approved'].includes(j.state)||!!(pending&&['complete','attention','returned','voided'].includes(j.state));
 }
 export async function pilotTick(env,force=false){
  const store=new OperationsStore(env.SQL);
@@ -286,7 +343,7 @@ async function checkStored(env,store,id,force=false){
  j.checked=Date.now();
  const save=()=>store.put({...j,state:'checking'});
  try{
-  if(j.state==='review')await checkDecision(j,api(env,true),save);
+  if(j.state==='review'||j.state==='removed')await checkDecision(j,api(env,true),save);
   await sendSenderUpdate(env,j,save);
   if(j.state==='approved'){
    if(!progressMailConfigured(env)){j.message='Verified in 4.2. Email pending until the ARX mailbox is connected.';return;}

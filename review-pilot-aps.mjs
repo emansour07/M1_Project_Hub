@@ -151,6 +151,18 @@ export class ReviewAPS extends OperationsAPS {
   }
   return {id,actual,missing,ids};
  }
+ // Resolve the immutable copy receipt before interpreting an empty folder as a failed transfer.
+ async copyStatus(urn,folder,name){
+  const version=(await this.call(this.base+'/versions/'+q(urn))).data;
+  const itemId=version?.relationships?.item?.data?.id;
+  if(!itemId||version.id!==urn)throw Error('The approved copy receipt could not be verified.');
+  const item=(await this.call(this.base+'/items/'+q(itemId))).data;
+  if(item?.id!==itemId)throw Error('ACC did not return the approved item.');
+  if(item.relationships?.parent?.data?.id!==folder)return 'moved';
+  if(item.attributes?.hidden===true)return 'removed';
+  if(tip(item)!==urn||!eq(nameOf(item),name))return 'changed';
+  return 'present';
+ }
  async copy(folder,version,name){
   if(await this.findFile(folder,name))throw Error('A file already exists in the destination. Check ACC before proceeding.');
   const result=await this.call(this.base+'/items?copyFrom='+q(version),'POST',{jsonapi:{version:'1.0'},data:{type:'items',relationships:{tip:{data:{type:'versions',id:'1'}},parent:{data:{type:'folders',id:folder}}}},included:[{type:'versions',id:'1',attributes:{name}}]});

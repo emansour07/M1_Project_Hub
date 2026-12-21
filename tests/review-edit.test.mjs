@@ -86,6 +86,13 @@ test('verified void makes a separate draft, pins selected 4.1 versions and archi
  const preview=await (await call('preview',p)).json();
  assert.equal(preview.name,'ARX_RIBA4_ARC_Changed',preview.reason||preview.error);
  assert.equal(preview.files.length,4);assert.ok(preview.files.every(f=>f.inPlace));
+ const keep=preview.files.slice(1).map(f=>f.sourceVersion);
+ const reduced=await (await call('preview',{...p,sourceVersions:keep})).json();
+ assert.deepEqual(reduced.files.map(f=>f.sourceVersion),keep);
+ assert.notEqual(reduced.signature,preview.signature);
+ for(const sourceVersions of [[],['not-a-version'],[keep[0],keep[0]]]){
+  assert.equal((await call('preview',{...p,sourceVersions})).ok,false);
+ }
  assert.deepEqual(preview.plan.issues,[]);
  reviews.push({...reviews[0],id:'170',autodeskId:'other'});
  assert.match((await (await call('preview',p)).json()).plan.issues[0],/#170/);
@@ -115,7 +122,7 @@ test('approved review 172 keeps checking 4.2 independently of the next package',
  const {job,store,call,status,review,reviews,enablePilot,env}=setup(t);
  enablePilot();
  reviews.length=0;reviews.push({status:'CLOSED'});
- Object.assign(review,{status:'CLOSED',approvedAt:'2026-12-21',sequenceId:172,id:'r172'});
+ Object.assign(review,{status:'CLOSED',approvedAt:new Date().toISOString(),sequenceId:172,id:'r172'});
  const prior={...job,recipients:['a@example.test','b@example.test'],state:'review',reviewId:'r172',number:172,workflow:{...workflow,copyFilesOptions:{enabled:true}}};
  store.put(prior);
  t.mock.method(ReviewAPS.prototype,'versions',async()=>job.files.map(f=>({urn:f.version,approveStatus:{value:'APPROVED'}})));
@@ -183,4 +190,52 @@ test('discard a staged or edited draft only as the pilot sender and invalidate o
  assert.equal((await call('new-package',discard)).status,200);
  assert.ok((await status()).freshId);
  assert.equal(store.list('reviewPilotAttempt').length,2);
+});
+test('after ACC approval only missing versions are copied to the checked 4.2 folder, once',async t=>{
+ const {job}=setup(t);
+ const path=['4.0_Review','4.2_Approved_Review','RIBA 4','Architecture','CRA','R00'];
+ const j={...job,number:172,reviewId:'r172',state:'review',recipients:[],routes:[{}, {actual:path}],
+  workflow:{...workflow,copyFilesOptions:{enabled:true}}};
+ const review={id:'r172',sequenceId:172,workflowId:workflow.id,status:'CLOSED',approvedAt:'2021-01-01T00:00:00Z'};
+ const results=j.files.map(f=>({urn:f.version,approveStatus:{value:'APPROVED'}}));
+ const inTarget=[{name:j.files[0].name,version:'native-v1'}];
+ results[0].copiedFileVersionUrn='native-v1';
+ const copies=[];
+ const a={review:async()=>review,versions:async()=>results,contents:async folder=>folder===source?j.files:inTarget,
+  route:async actual=>({id:j.target,actual}),typeFolder:async()=>({id:'approved'}),
+  copy:async (folder,version,name)=>{
+   assert.equal(folder,'approved');assert.ok(!inTarget.some(f=>f.name===name));
+   copies.push(version);const item={name,version:'copy-'+version};inTarget.push(item);return item;
+  }};
+ const save=()=>{};
+ const wrong={...a,typeFolder:async()=>({id:'wrong'})};
+ await assert.rejects(checkDecision(structuredClone(j),wrong,save),/folder changed/);
+ assert.equal(copies.length,0);
+ const stale={...a,contents:async folder=>folder===source?[]:inTarget};
+ await assert.rejects(checkDecision(structuredClone(j),stale,save),/4.1 version changed/);
+ assert.equal(copies.length,0);
+ await checkDecision(j,a,save);
+ assert.equal(j.state,'approved');
+ assert.deepEqual(copies,j.files.slice(1).map(f=>f.version));
+ assert.deepEqual(j.missingCopies,[]);
+ await checkDecision(j,a,save);
+ assert.equal(copies.length,3);
+});
+test('ACC copy receipts in a deleted folder stop retries without resurrecting files or notifying DC',async t=>{
+ const {job}=setup(t);
+ const j={...job,number:172,state:'review',reviewId:'r172',workflow:{...workflow,copyFilesOptions:{enabled:true}}};
+ const api=new ReviewAPS({});
+ api.review=async()=>({id:'r172',sequenceId:172,status:'CLOSED',approvedAt:'2021-01-01'});
+ api.versions=async()=>j.files.map(f=>({urn:f.version,approveStatus:{value:'APPROVED'},copiedFileVersionUrn:'copy-'+f.version}));
+ api.contents=async()=>[];
+ api.copy=async()=>assert.fail('no duplicate copies');
+ api.call=async path=>{
+  const id=path.split('/').pop();
+  return path.includes('/versions/')?{data:{id,relationships:{item:{data:{id:'item-'+id}}}}}:
+   {data:{id,attributes:{hidden:true},relationships:{parent:{data:{id:'approved'}}}}};
+ };
+ await checkDecision(j,api,()=>{});
+ assert.equal(j.state,'removed');assert.match(j.message,/copied all 4/);
+ assert.equal(j.notifications,undefined);
+ assert.equal(j.missingCopies.length,4);
 });

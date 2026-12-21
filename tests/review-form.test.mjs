@@ -69,6 +69,31 @@ test('local uploads match each checked file by name and size, not by list positi
  assert.doesNotMatch(script,/\$\('files'\)\.files\[i\]/);
 });
 
+test('selected files can be added in batches and removed before transfer without changing originals',()=>{
+ const controls={},element=()=>({
+  children:[],setAttribute(){},focus(){},replaceChildren(){this.children=[]},
+  querySelectorAll(){return []}
+ });
+ const $=key=>controls[key]??=element();
+ let resets=0;
+ const snippet=script.slice(script.indexOf('let localFiles='),script.indexOf("$('restoreFiles').onclick"));
+ const ui=new Script(snippet+';({addLocal,files:()=>localFiles,folder:rows=>{local=false;folderFiles=rows;picked()}})').runInNewContext({
+  $,local:true,busy:false,clear(){resets++},resetInput(){},mb:String,
+  node(parent,tag,text){const el=element();el.textContent=text;parent.children.push(el);return el}
+ });
+ const originals=['model.rvt','drawing.pdf','schedule.xlsx'].map(name=>({name,size:20}));
+ ui.addLocal(originals.slice(0,2));ui.addLocal(originals.slice(2));
+ assert.equal($('selectionRows').children.length,3);
+ $('selectionRows').children[1].children[1].onclick();
+ assert.equal(ui.files().length,2);
+ assert.equal(ui.files()[1],originals[2]);assert.equal(originals.length,3);
+ assert.equal(resets,1);
+ $('selection').hidden=true;
+ const versions=originals.map((f,i)=>({...f,sourceVersion:'v'+i}));
+ ui.folder(versions);$('selectionRows').children[0].children[1].onclick();
+ assert.deepEqual(versions.map(f=>f.sourceVersion),['v1','v2']);
+ assert.equal(resets,2);
+});
 test('the form keeps the hub theme key and offers light and dark',()=>{
  assert.match(html,/localStorage\.getItem\('m1-theme'\)/);
  assert.match(html,/:root\[data-theme=dark\]\{/);
