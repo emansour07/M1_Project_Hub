@@ -24,24 +24,55 @@ test('mixed preview does not need live folder access and signed-in preflight che
 import { workflowChoice } from '../review-routing.mjs';
 import { reviewPayload } from '../review-pilot-core.mjs';
 
-test('any regular workflow with native copying uses one revision destination and verifies DC filing without recopying',async()=>{
+test('normal mixed workflow sorts exact receipts from the revision folder and leaves other files alone',async()=>{
  const files=['Drawings','Models','Reports'].map((type,i)=>({type,target:'revision/'+type,name:type+'-file',version:'v'+i}));
  const j={workflow:{id:'normal',copyFilesOptions:{enabled:true,allowOverride:true}},target:'revision',plan:{sortByDC:true},files,recipients:[],state:'review'};
  const post=reviewPayload(j);
  assert.equal(post.workflowId,'normal');assert.equal(post.workflowOptions.copyFilesOptions.folderUrn,j.target);
  assert.equal(post.fileVersions.length,3);
- let sorted=0;
+ const actual=['4.0_Review','4.2_Approved_Review','RIBA4','Architecture','CRA','R00'];
+ j.plan.revision='R00';j.routes=[null,{actual,types:Object.fromEntries(files.map(f=>[f.type,{}]))}];
+ const folders=files.map(f=>({type:'folders',name:f.type,id:f.target}));
+ const root=[...folders,{name:'unrelated.pdf',version:'other'},...files.map(f=>({name:f.name,version:'copy-'+f.version}))];
+ const moved=new Map();let count=0;
  const a={review:async()=>({status:'CLOSED',approvedAt:'2026-12-20'}),
-  versions:async()=>files.map(f=>({urn:f.version,approveStatus:{value:'APPROVED'},copiedFileVersionUrn:'copy-'+f.version})),
-  contents:async folder=>files.filter((f,i)=>folder===(i<sorted?f.target:j.target)).map(f=>({name:f.name,version:'copy-'+f.version})),
-  copy:()=>assert.fail('No duplicate copy')};
- await checkDecision(j,a,()=>{});assert.match(j.message,/3 file/);assert.equal(j.state,'review');
- sorted=2;await checkDecision(j,a,()=>{});assert.deepEqual(j.missingCopies,['Reports-file']);
- sorted=3;await checkDecision(j,a,()=>{});assert.equal(j.state,'approved');
+  route:async()=>({actual,id:j.target}),
+  versions:async()=>files.map((f,i)=>({urn:f.version,approveStatus:{value:'APPROVED'},copiedFileVersionUrn:i<count?'copy-'+f.version:null})),
+  contents:async folder=>folder===j.target?root:[...moved.values()].filter(x=>x.target===folder),
+  moveApproved:async(item,from,target,receipt,name)=>{
+   assert.equal(from,j.target);assert.equal(receipt,item.version);assert.equal(item.name,name);
+   assert.equal(target,'revision/'+name.split('-')[0]);assert.ok(!moved.has(name));
+   root.splice(root.indexOf(item),1);moved.set(name,{...item,target});
+  },copy:()=>assert.fail('No duplicate copy')};
+ await checkDecision(j,a,()=>{});assert.equal(moved.size,0);assert.equal(j.state,'review');
+ count=2;await checkDecision(j,a,()=>{});assert.deepEqual(j.missingCopies,['Reports-file']);
+ count=3;await checkDecision(j,a,()=>{});assert.equal(j.state,'approved');
+ assert.equal(moved.size,3);assert.equal(root.at(-1).name,'unrelated.pdf');
  j.workflow.copyFilesOptions={enabled:true,allowOverride:false,folderUrn:'wrong'};
  assert.throws(()=>reviewPayload(j),/locked/);
 });
-
+test('move requires the exact new 4.2 copy and a confirmed final parent, with no overwrite or deletion',async()=>{
+ for(const mode of ['ok','wrong tip','collision','not moved','already removed','previous versions']){
+  const api=new ReviewAPS({}),version='urn:test?version='+(mode==='previous versions'?2:1);
+  const item={id:'lineage',name:'plan.pdf',version,type:'items'};
+  let folder='revision',writes=0;
+  api.findFile=async()=>mode==='collision'?{}:null;
+  api.call=async(path,method,body)=>{
+   assert.ok(path.endsWith('/items/lineage'));
+   if(method){
+    assert.equal(method,'PATCH');writes++;
+    assert.deepEqual(body.data.relationships.parent.data,{type:'folders',id:'Drawings'});
+    if(mode==='ok')folder='Drawings';
+    return {};
+   }
+   return {data:{id:item.id,type:'items',attributes:{displayName:item.name,hidden:mode==='already removed'},
+    relationships:{tip:{data:{id:mode==='wrong tip'?'changed':version}},parent:{data:{id:folder}}}}};
+  };
+  const act=()=>api.moveApproved(item,'revision','Drawings',version,item.name);
+  if(mode==='ok')await act();else await assert.rejects(act());
+  assert.equal(writes,['ok','not moved'].includes(mode)?1:0);
+ }
+});
 test('mixed and single packages use the same regular workflow and preserve manual selection',()=>{
  const active=['ARX_ARCH_REVIEW','ARX_ARCH_REVIEW_MIXED','ARX_STR_REVIEW','ATM_ARCH_REVIEW'].map(name=>({name,id:name,status:'ACTIVE'}));
  const choose=(types,discipline='ARC',company='ARX',workflow)=>workflowChoice(active,{documents:types.map(type=>({type}))},{company,workflow},discipline);

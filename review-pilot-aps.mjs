@@ -6,7 +6,7 @@ const nameOf=r=>r.type==='folders'&&r.attributes?.name||r.attributes?.displayNam
 const tip=r=>r.relationships?.tip?.data?.id;
 export const accLink=folder=>'https://acc.autodesk.eu/docs/files/projects/'+PROJECT+'?folderUrn='+q(folder);
 export class ReviewAPS extends OperationsAPS {
- constructor(env,write=false,transport){super(env,write?['data:read','data:write','data:create']:['data:read'],transport);}
+ constructor(env,write=false,transport){super(env,write?['data:read','data:write','data:create']:['data:read'],transport);this.callLimit=96;}
  async call(path,method='GET',body){
   try{return await super.call(path,method,body)}
   catch(e){
@@ -162,6 +162,30 @@ export class ReviewAPS extends OperationsAPS {
   if(item.attributes?.hidden===true)return 'removed';
   if(tip(item)!==urn||!eq(nameOf(item),name))return 'changed';
   return 'present';
+ }
+ // Move only a new native ACC copy. Never move a 4.1 original, a newer tip or a file with earlier versions.
+ async moveApproved(item,revision,destination,receipt,name){
+  if(!revision||!destination||destination===revision||item?.type!=='items'||!item.id||!eq(item.name,name)||
+     !receipt||item.version!==receipt||!/[?&]version=1$/.test(receipt))
+   throw Error('Unverified or versioned ACC copy. Check '+name+' in 4.2.');
+  const path=this.base+'/items/'+q(item.id);
+  const verify=async folder=>{
+   const file=(await this.call(path)).data;
+   return file?.id===item.id&&file.type==='items'&&file.attributes?.hidden!==true&&eq(nameOf(file),name)&&
+    tip(file)===receipt&&file.relationships?.parent?.data?.id===folder;
+  };
+  if(await this.findFile(destination,name))throw Error('A file already exists in the destination for '+name+'.');
+  if(!await verify(revision))throw Error('The approved copy changed. Check '+name+' in the revision folder.');
+  let failed;
+  try{
+   await this.call(path,'PATCH',{jsonapi:{version:'1.0'},data:{type:'items',id:item.id,
+    relationships:{parent:{data:{type:'folders',id:destination}}}}});
+  }catch(e){failed=e}
+  // A timeout or a 200 response alone cannot tell us where the item is.
+  if(!await verify(destination)){
+   const err=Error('ACC did not confirm moving '+name+(failed?.status?' ('+failed.status+')':'')+'. Check the 4.2 revision folder and use Sort now after resolving the issue.');
+   err.status=failed?.status;throw err;
+  }
  }
  async copy(folder,version,name){
   if(await this.findFile(folder,name))throw Error('A file already exists in the destination. Check ACC before proceeding.');

@@ -684,13 +684,13 @@ function show(p){
  for(const [i,r] of p.routes.entries()){
   const make=[...(r.missing||[]),...Object.values(r.types).filter(d=>!d.id).map(d=>d.name)];
   const card=node(dest,'div','','route'+(i?' approved':''));
-  const top=node(card,'div','','route-top');node(top,'strong',i?(p.plan.sortByDC?'4.2 · DC sorting':'4.2 Approved'):'4.1 For review');
+  const top=node(card,'div','','route-top');node(top,'strong',i?(p.plan.sortByDC?'4.2 · Auto-sort':'4.2 Approved'):'4.1 For review');
   node(top,'b',previewOnly?'Planned':make.length?'Creates '+make.join(', '):'Ready',make.length&&!previewOnly?'new':'');
   const path=node(card,'p',r.actual.slice(2).join(' › ')||r.actual.join(' › '));path.title=r.actual.join(' › ');
   const counts=Object.entries(r.types).map(([type,folder])=>folder.name+' × '+p.files.filter(f=>f.type===type).length);
   if(counts.length)node(card,'strong',counts.join(' · '));
  }
- if(p.plan.sortByDC)node(out,'p','One review. ACC copies approved files into the 4.2 revision folder. Document Control moves them into the type folders shown above. M1 checks the final locations.','path');
+ if(p.plan.sortByDC)node(out,'p','ACC places approved files in the revision folder. After full approval, M1 checks every minute and sorts them into the 4.2 folders shown above. You can also select Sort now.','path');
  else if(new Set(p.files.map(f=>f.type).filter(Boolean)).size>1&&!p.workflow.copyFilesOptions.enabled)
   node(out,'p','One ACC review. After full approval, M1 copies the reviewed versions into the matching 4.2 folders. View published markups in the ACC review.','path');
  if(previewOnly)node(out,'p','Sign in with an M1 account authorised to start this workflow.','hint');
@@ -805,7 +805,7 @@ function priorCard(card,j){
  node(card,'summary','#'+j.number+' · '+j.name+' · '+labelFor(j));
  node(card,'p',j.workflow+' · '+(j.message||'Check ACC for the latest status.'));
  const actions=node(card,'div','','links');
- const refresh=node(actions,'button','Check ACC');
+ const refresh=node(actions,'button',j.mixed&&['attention','review'].includes(j.state)?'Sort now':'Check ACC');
  refresh.onclick=async()=>{
   refresh.disabled=true;
   try{priorCard(card,(await req('check-previous',{id:j.id})).previous)}
@@ -828,6 +828,10 @@ function historyView(j){
  if(j.state==='checking'&&checkingRetries++<6){
   checkingTimer=setTimeout(()=>{if(!busy&&!$('job').hidden)status().catch(warn)},3000);
  }else checkingRetries=0;
+ const sorting=j.mixed&&['review','attention'].includes(j.state);
+ $('check').textContent=sorting?'Sort now':'Check ACC';
+ $('check').title=sorting?'Check approval in ACC and sort the approved versions into 4.2 now':'Refresh this review';
+ if(j.mixed&&j.state==='review')checkingTimer=setTimeout(()=>{if(!busy&&!$('job').hidden&&!$('check').disabled)status().catch(warn)},60000);
  editableAttempt=null;voidAttempt=j.newDraft;draft=null;$('draftBanner').hidden=true;
  stageButtons[3].textContent=j.state==='voided'?'Voided':j.approved?'Approved':'In review';
  const [,tone,at]=STATES[j.state]||[j.state,'',3];
@@ -836,7 +840,8 @@ function historyView(j){
  const out=$('history');out.replaceChildren();
  const msg=node(out,'p',j.workflow+' · '+(j.message||'Check the review status before continuing.'));
  if(j.state==='attention')msg.className='problem';
- if(j.state!=='removed'&&j.missing?.length)node(out,'p','Missing in 4.2 · '+j.missing.join(', '),'hint');
+ if(sorting)node(out,'p','M1 checks every minute after submission. Sort now checks ACC immediately. Only fully approved packages can be sorted.','hint');
+ if(j.state!=='removed'&&j.missing?.length)node(out,'p',(j.files.length-j.missing.length)+' of '+j.files.length+' files verified in 4.2.','hint');
  if(voidAttempt)node(out,'button','Use files in a new draft','primary').onclick=()=>startEdit(voidAttempt);
  const links=node(out,'div','','links');
  for(const [key,text] of [['source','4.1 · Review files ↗'],['target','4.2 · Approved files ↗'],['review','Open ACC review #'+j.number+' ↗']]){
@@ -856,7 +861,7 @@ function historyView(j){
   draft.href='mailto:'+j.notifications.map(n=>encodeURIComponent(n.email)).join(',')+'?subject='+encodeURIComponent('M1 · Approved review #'+j.number+' · '+j.name)+'&body='+encodeURIComponent('Dear Kamran and Swarnava,\n\nThe approved package is available in 4.2.\n\n'+j.name+'\n'+j.target+'\n'+j.review);
  }
  const files=node(out,'div','','scroll');
- for(const f of j.files)line(files,f.name,j.state==='removed'&&j.missing?.includes(f.name)?'Copied to 4.2 · later removed':f.staged?'Staged in 4.1':'Pending');
+ for(const f of j.files)line(files,f.name,j.state==='removed'&&j.missing?.includes(f.name)?'Copied to 4.2 · later removed':j.approved&&j.missing?(j.missing.includes(f.name)?'Waiting for 4.2':'Verified in 4.2'):f.staged?'Staged in 4.1':'Pending');
 }
 $('cancelWarning').onclick=()=>$('warningDialog').close();
 $('send').onclick=()=>{
@@ -989,8 +994,9 @@ async function status(){
 $('check').onclick=async()=>{
  if(busy)return;
  $('check').disabled=true;$('startOver').disabled=true;
+ if($('check').textContent==='Sort now')$('check').textContent='Checking 4.2…';
  try{const data=await req('check',{});historyView(data.job);nextButton(data.next)}
- catch(e){warn(e)}
+ catch(e){if($('check').textContent==='Checking 4.2…')$('check').textContent='Sort now';warn(e)}
  finally{$('check').disabled=false;$('startOver').disabled=false}
 };
 async function init(){

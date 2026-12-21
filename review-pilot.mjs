@@ -269,6 +269,33 @@ async function fillMissingCopies(j,a,r,missing,save){
   f.copied=result.version;save();
  }
 }
+// ACC places a mixed workflow's copies in the revision folder. Only the review's
+// receipt IDs may be filed, even if that folder also contains unrelated packages.
+async function sortApproved(j,a,grouped,receipts,missing){
+ const path=j.routes?.[1]?.actual;
+ if(path?.length!==6||path[0]!=='4.0_Review'||path[1]!=='4.2_Approved_Review'||path[5]!==j.plan.revision)
+  throw Error('The 4.2 revision path cannot be verified.');
+ const revision=await a.route(path,j.plan.aliases,false);
+ if(!revision.id||revision.id!==j.target||revision.actual.join('/')!==path.join('/'))
+  throw Error('The approved revision folder changed. Check 4.2.');
+ const root=await a.contents(revision.id),moves=[];
+ for(const f of missing){
+  const receipt=receipts.get(f.version);
+  if(!receipt)continue;
+  if(j.files.some(other=>other.version===receipt))throw Error('The receipt points to an original review file.');
+  const names=root.filter(x=>eq(x.name,f.name));
+  if(!names.length)continue;
+  const folders=root.filter(x=>x.type==='folders'&&(eq(x.name,f.type)||eq(x.name+'s',f.type)));
+  if(!j.routes[1].types?.[f.type]||folders.length!==1||folders[0].id!==f.target||f.target===revision.id)
+   throw Error('The 4.2 '+f.type+' folder changed. Check the destination.');
+  if(names.length!==1||names[0].version!==receipt||grouped.get(f.target).some(x=>eq(x.name,f.name)))
+   throw Error('A different version or duplicate exists in 4.2 for '+f.name+'. No overwrite attempted.');
+  moves.push({f,receipt,item:names[0]});
+ }
+ for(const {f,receipt,item} of moves.slice(0,10)){
+  await a.moveApproved(item,revision.id,f.target,receipt,f.name);
+ }
+}
 export async function checkDecision(j,a,save){
  const r=await a.review(j.reviewId);
  if(r.status==='OPEN'&&!r.archived){
@@ -294,39 +321,34 @@ export async function checkDecision(j,a,save){
  const native=j.workflow.copyFilesOptions.enabled;
  const receipts=new Map(versions.filter(v=>v.copiedFileVersionUrn).map(v=>[v.urn,v.copiedFileVersionUrn]));
  const expected=f=>f.copied||receipts.get(f.version);
- const matches=f=>grouped.get(f.target||j.target).some(x=>x.version&&eq(x.name,f.name)&&(!expected(f)||expected(f)===x.version));
+ const matches=f=>(!j.plan?.sortByDC||receipts.has(f.version))&&grouped.get(f.target||j.target).some(x=>x.version&&eq(x.name,f.name)&&(!expected(f)||expected(f)===x.version));
  if(native){
   const missing=j.files.filter(f=>!matches(f));
   j.missingCopies=missing.map(f=>f.name);
   if(missing.length){
    if(j.plan?.sortByDC){
-    // The native ACC receipt stays attached to the approved file when DC moves it.
-    // Never trigger the single-folder fallback here or create a second copy.
-    const root=await a.contents(j.target);
-    const waiting=missing.filter(f=>root.some(x=>eq(x.name,f.name)&&x.version&&(!expected(f)||expected(f)===x.version)));
-    j.message=waiting.length?'Approved. '+waiting.length+' file(s) in the 4.2 revision folder for Document Control to sort. '+(j.files.length-missing.length)+' of '+j.files.length+' verified in the type folders.':
-     'Approved. Waiting for ACC copies or verification of the 4.2 type folders. No duplicate copies will be created.';
-    return;
-   }
-   // A receipt proves that a copy was made. Do not recreate removed, superseded or moved files.
-   const recorded=missing.filter(expected);
-   if(recorded.length){
-    const removed=[];
-    for(const f of recorded.slice(0,6)){
-     const status=await a.copyStatus(expected(f),f.target||j.target,f.name);
-     if(status==='removed')removed.push(f.name);
-     else if(status!=='present')throw Error('An approved copy was moved or changed. Check its location and version in 4.2.');
+    await sortApproved(j,a,grouped,receipts,missing);
+   }else{
+    // A receipt proves that a copy was made. Do not recreate removed, superseded or moved files.
+    const recorded=missing.filter(expected);
+    if(recorded.length){
+     const removed=[];
+     for(const f of recorded.slice(0,6)){
+      const status=await a.copyStatus(expected(f),f.target||j.target,f.name);
+      if(status==='removed')removed.push(f.name);
+      else if(status!=='present')throw Error('An approved copy was moved or changed. Check its location and version in 4.2.');
+     }
+     if(removed.length){
+      j.state='removed';
+      j.message=removed.length===j.files.length?
+       'ACC copied all '+removed.length+' approved files to 4.2. They were later removed. No files were recreated.':
+       'Approved files were copied and later removed from 4.2. Check the missing files before handover.';
+      return;
+     }
     }
-    if(removed.length){
-     j.state='removed';
-     j.message=removed.length===j.files.length?
-      'ACC copied all '+removed.length+' approved files to 4.2. They were later removed. No files were recreated.':
-      'Approved files were copied and later removed from 4.2. Check the missing files before handover.';
-     return;
-    }
+    const outstanding=missing.filter(f=>!expected(f));
+    if(outstanding.length)await fillMissingCopies(j,a,r,outstanding,save);
    }
-   const outstanding=missing.filter(f=>!expected(f));
-   if(outstanding.length)await fillMissingCopies(j,a,r,outstanding,save);
   }
  }else{
   // Recheck the actual ACC hierarchy before writing approved versions to different folders.
@@ -355,25 +377,27 @@ export async function checkDecision(j,a,save){
  for(const id of grouped.keys())grouped.set(id,await a.contents(id));
  j.missingCopies=j.files.filter(f=>!matches(f)).map(f=>f.name);
  if(j.missingCopies.length){
-  j.message='Approved in ACC. '+(j.files.length-j.missingCopies.length)+' of '+j.files.length+' files verified in 4.2. Automatic transfer checks continue.';
+  j.message='Approved in ACC. '+(j.files.length-j.missingCopies.length)+' of '+j.files.length+' files verified in 4.2. Automatic checks continue.';
   return;
  }
  j.state='approved';j.message='Approved package verified in 4.2. Ready for Document Control.';updateSender(j,'verified');
  j.notifications=j.recipients.map(email=>({email,status:'pending'}));
 }
 function dueForCheck(env,j,force=false){
- if(!j||!force&&Date.now()-(j.checked||0)<120000)return false;
+ if(!j||!force&&Date.now()-(j.checked||0)<50000)return false;
  const pending=senderMailEnabled(env)&&j.updates?.some(x=>x.mail==='pending');
+ if(force&&j.state==='attention'&&j.plan?.sortByDC&&j.reviewId&&!j.notifications)return true;
+ if(!force&&j.state==='approved'&&!progressMailConfigured(env)&&!pending)return false;
  return force&&j.state==='removed'||['review','approved'].includes(j.state)||!!(pending&&['complete','attention','returned','voided'].includes(j.state));
 }
 export async function pilotTick(env,force=false){
  const store=new OperationsStore(env.SQL);
  if(force)return checkStored(env,store,LEGACY_KEY,true);
  // A new package must not stop approval checks for any sender or archived review.
- const queue=store.sql.exec("SELECT body,state FROM operations WHERE kind IN (?,?) AND state IN ('review','approved','attention','returned','voided') ORDER BY updated ASC",'reviewPilot',HISTORY)
+ const queue=store.sql.exec("SELECT body,state FROM operations WHERE kind IN (?,?) AND state IN ('review','approved','attention','returned','voided','complete') ORDER BY updated ASC",'reviewPilot',HISTORY)
   .toArray().map(r=>({...JSON.parse(r.body),state:r.state})).filter(j=>dueForCheck(env,j))
   .sort((a,b)=>(a.checked||0)-(b.checked||0));
- for(const item of queue.slice(0,4))await checkStored(env,store,item.id);
+ for(const item of queue.slice(0,12))await checkStored(env,store,item.id);
 }
 async function checkStored(env,store,id,force=false){
  const j=store.get(id);
@@ -381,7 +405,7 @@ async function checkStored(env,store,id,force=false){
  j.checked=Date.now();
  const save=()=>store.put({...j,state:'checking'});
  try{
-  if(j.state==='review'||j.state==='removed')await checkDecision(j,api(env,true),save);
+  if(j.state==='review'||j.state==='removed'||(force&&j.state==='attention'&&j.plan?.sortByDC&&j.reviewId&&!j.notifications))await checkDecision(j,api(env,true),save);
   await sendSenderUpdate(env,j,save);
   if(j.state==='approved'){
    if(!progressMailConfigured(env)){j.message='Verified in 4.2. Email pending until the ARX mailbox is connected.';return;}
@@ -394,7 +418,13 @@ async function checkStored(env,store,id,force=false){
    }
    j.state='complete';j.message='4.2 verified. Both notifications accepted by the mail service.';
   }
- }catch(e){j.state='attention';j.message=e.message+' Check ACC and the mail log before retrying.';}
+ }catch(e){
+  if(j.plan?.sortByDC&&j.state==='review'&&!j.notifications){
+   const temporary=e.status===429||e.status>=500||['TimeoutError','AbortError','TypeError'].includes(e.name);
+   j.state=temporary?'review':'attention';
+   j.message=e.message+(temporary?' Automatic checks continue.':' Check ACC, then use Sort now.');
+  }else{j.state='attention';j.message=e.message+' Check ACC and the mail log before retrying.';}
+ }
  finally{store.put(j);}
 }
 
@@ -485,6 +515,7 @@ async function jobView(j,actor,env){
  }
  const view=visible(j);
  if(j&&hasApproval(j)){view.approved=true;view.missing=j.missingCopies}
+ if(j?.plan?.sortByDC&&j.reviewId)view.mixed=true;
  if(actor&&j?.actor===actor.id&&j.state==='voided')view.newDraft=j.created;
  return view;
 }
@@ -536,7 +567,7 @@ function historyItem(j){
  const view=visible(j);
  return {id:j.id,number:j.number,name:j.name,state:j.state,workflow:j.workflow.name,
   review:view.review,source:view.source,target:view.target,message:j.message,created:j.created,
-  approved:hasApproval(j),missing:j.missingCopies,files:j.files.map(f=>f.name)};
+  mixed:!!j.plan?.sortByDC,approved:hasApproval(j),missing:j.missingCopies,files:j.files.map(f=>f.name)};
 }
 function hasApproval(j){
  return !!(j.approvalConfirmed||j.updates?.some(u=>u.event==='approved')||j.message?.startsWith('Approved. Waiting for the ACC copy'));
