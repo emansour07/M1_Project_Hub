@@ -30,7 +30,7 @@ function installSubmissionPage(overview){
    <h1>Submit for review</h1>
    <p>Choose local files, an ACC folder or files already in 4.1. Check the package, then follow the submission steps for your account.</p>
    <a id="submit-open" target="_blank" rel="noopener">Open submission form &nbsp; ↗</a>
-   <span id="submit-access">Live ACC pilot</span>
+   <span id="submit-access">Live ACC · M1 team</span>
   </div>
   <div class="submit-route">
    <div><b>4.1</b><div><strong>Issued for review</strong><p>Stage › Discipline › Asset › Revision</p></div></div>

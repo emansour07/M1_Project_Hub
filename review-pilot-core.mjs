@@ -51,7 +51,7 @@ function resolveDestination(entries,byNumber,files,selected){
   if(choices)for(const key of matches.keys())if(!choices.has(key))matches.delete(key);
   choices=matches;
  }
- if(hints.size>1||choices?.size===0)throw Error('Separate the files by asset, stage and discipline. The pilot accepts one package.');
+ if(hints.size>1||choices?.size===0)throw Error('Separate the files by asset, stage and discipline.');
  const unmatched=!choices;
  if(unmatched){
   choices=new Map();
@@ -72,7 +72,7 @@ function resolveDestination(entries,byNumber,files,selected){
  throw error;
 }
 export function packagePlan(entries,files,revision,types={},selected='',checks=fileChecks(entries,files)){
- if(!Array.isArray(files)||!files.length||files.length>100)throw Error('Choose 1–100 files in one package for this pilot.');
+ if(!Array.isArray(files)||!files.length||files.length>100)throw Error('Choose 1–100 files in one package.');
  const inferred=[...new Set(files.map(f=>f.name?.toUpperCase().match(/-(R\d{2})\.[^.]+$/)?.[1]).filter(Boolean))];
  if(inferred.length>1)throw Error('Separate the revisions into different packages.');
  revision=revision||inferred[0];

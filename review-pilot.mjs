@@ -8,7 +8,7 @@ import {PROJECT} from './operations-aps.mjs';
 import {sendSenderUpdate,updateSender,trackOpenReview,senderMailEnabled} from './review-updates.mjs';
 import {reviewDetails,workflowChoice} from './review-routing.mjs';
 import {dasRoute,canDirect} from './review-direct.mjs';
-const KEY='review-pilot-v1',json=(v,status=200)=>Response.json(v,{status,headers:{'Cache-Control':'no-store'}});
+const LEGACY_KEY='review-pilot-v1',json=(v,status=200)=>Response.json(v,{status,headers:{'Cache-Control':'no-store'}});
 const HISTORY='reviewPilotHistory';
 const canonical=value=>JSON.stringify(value,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 const api=(env,write=false)=>new ReviewAPS(env,write);
@@ -149,7 +149,7 @@ export async function prepare(env,a,p,preview=null,actor=null,editing=null,fresh
  }catch(e){return {blocked:true,listed,checks,name:generatedName,...selection,destinations:e.destinations,reason:e.message};}
 }
 function actionLock(store,j){
- if(!store.claim(KEY,j.state,'busy'))throw Error('This package is already processing.');
+ if(!store.claim(j.id,j.state,'busy'))throw Error('This package is already processing.');
 }
 // The service account can move only confirmed files to their verified 4.1 type folders.
 export async function verifyTransfers(service,j,files){
@@ -223,8 +223,8 @@ async function advance(a,j,p,request,env){
    const current=folders.get(file.source),targets=folders.get(file.target);
    if(!current.some(r=>r.version===file.version&&eq(r.name,file.name))||targets.some(r=>eq(r.name,file.name)))throw Error('Destination or file version changed after preview.');
   }
-  // Only the private owner pilot retains its direct API path. The team
-  // initiates in ACC, including when an older form posts to /submit.
+  // Team reviews require a separate personal Autodesk confirmation after staging.
+  // Never post a team review using the service account.
   if(j.actor){
    j.state='awaitingACC';
    j.message='Files ready in 4.1. Open ACC to start your review, then link the review number here.';
@@ -350,11 +350,12 @@ function dueForCheck(env,j,force=false){
 }
 export async function pilotTick(env,force=false){
  const store=new OperationsStore(env.SQL);
- await checkStored(env,store,KEY,force);
- if(force)return;
- // The active form is independent of the queue for earlier reviews and handovers.
- const queue=store.list(HISTORY).filter(j=>dueForCheck(env,j)).sort((a,b)=>(a.checked||0)-(b.checked||0));
- for(const item of queue.slice(0,3))await checkStored(env,store,item.id);
+ if(force)return checkStored(env,store,LEGACY_KEY,true);
+ // A new package must not stop approval checks for any sender or archived review.
+ const queue=store.sql.exec("SELECT body,state FROM operations WHERE kind IN (?,?) AND state IN ('review','approved','attention','returned','voided') ORDER BY updated ASC",'reviewPilot',HISTORY)
+  .toArray().map(r=>({...JSON.parse(r.body),state:r.state})).filter(j=>dueForCheck(env,j))
+  .sort((a,b)=>(a.checked||0)-(b.checked||0));
+ for(const item of queue.slice(0,4))await checkStored(env,store,item.id);
 }
 async function checkStored(env,store,id,force=false){
  const j=store.get(id);
@@ -493,7 +494,13 @@ function readyPackage(j,actor){
    approved:j.workflow.copyFilesOptions.enabled?accLink(j.files[0].target):null,
    targetPath:j.workflow.copyFilesOptions.enabled?j.routes[1].actual.concat(j.files[0].type).join(' › '):null}:{} )};
 }
-function reservedJob(store){
+function submissionKey(store,env,actor){
+ if(!actor||env.M1_TEAM_REVIEWS!=='enabled')return LEGACY_KEY;
+ // Keep the original sender's in-flight job and outstanding OAuth callback intact.
+ if(store.get(LEGACY_KEY)?.actor===actor.id)return LEGACY_KEY;
+ return 'review-member-v1:'+encodeURIComponent(actor.id);
+}
+function reservedJob(store,KEY){
  const job=store.get(KEY);
  return unstarted(job)?null:job;
 }
@@ -504,7 +511,8 @@ function nextAction(j){
  if(awaitingACC(j)||['attention','staging'].includes(j.state))return {action:'discard',attempt:j.created};
 }
 function ownedHistory(store,actor){
- return store.list(HISTORY).filter(j=>j.actor===actor.id&&j.reviewId).sort((a,b)=>b.created-a.created);
+ return store.sql.exec("SELECT body,state FROM operations WHERE kind=? AND json_extract(body,'$.actor')=? ORDER BY updated DESC LIMIT 500",HISTORY,actor.id)
+  .toArray().map(r=>({...JSON.parse(r.body),state:r.state})).filter(j=>j.actor===actor.id&&j.reviewId).sort((a,b)=>b.created-a.created);
 }
 function historyItem(j){
  const view=visible(j);
@@ -526,10 +534,11 @@ export async function packageRoute(env,request,actor=null){
  if(request.method!=='GET'&&(request.method!=='POST'||request.headers.get('Origin')!==url.origin))return json({error:'Request refused.'},403);
  const store=new OperationsStore(env.SQL);
  try{
-  const prior=reservedJob(store);
+  const KEY=submissionKey(store,env,actor);
+  const prior=reservedJob(store,KEY);
   if(actor&&prior&&prior.actor!==actor.id){
    if(op==='status')return json({connected:true,account:actor.name,reserved:true});
-   return json({error:'The live test package is already reserved by another user.'},409);
+   return json({error:'This package belongs to another account.'},409);
   }
   if(actor&&['das-start','das-callback'].includes(op)){
    return await dasRoute({request,actor,env,store,key:KEY,awaiting:awaitingACC,reader:api(env),verify:findNativeReview,
@@ -560,7 +569,7 @@ export async function packageRoute(env,request,actor=null){
    return json({error:'Unknown operation.'},404);
   }
   if(op==='new-package'||op==='check-previous'){
-   if(!canDirect(env,actor))return json({error:'Sign in as the pilot sender.'},403);
+   if(!canDirect(env,actor))return json({error:'Sign in as the package sender.'},403);
    const p=JSON.parse(new TextDecoder().decode(await body(request,1024)));
    if(op==='check-previous'){
     const record=ownedHistory(store,actor).find(r=>r.id===p.id);
@@ -581,8 +590,8 @@ export async function packageRoute(env,request,actor=null){
    return json({started:true});
   }
   if(op==='check'){
-   await pilotTick(env,true);
-   const latest=reservedJob(store);
+   await checkStored(env,store,KEY,true);
+   const latest=reservedJob(store,KEY);
    if(actor&&latest&&latest.actor!==actor.id)return json({error:'Reload the current package.'},409);
    if(latest?.state==='fresh'||latest?.state==='editing')return json({error:'Open the latest draft.'},409);
    return json({job:await jobView(latest,actor,env),next:canDirect(env,actor)?nextAction(latest):undefined});
@@ -630,10 +639,10 @@ export async function packageRoute(env,request,actor=null){
   }
   if(op==='preview'||op==='begin'){
    const p=JSON.parse(new TextDecoder().decode(await body(request)));
-   const slot=reservedJob(store);
+   const slot=reservedJob(store,KEY);
    const editing=ownsDraft(slot,actor,p)?slot:null;
    const fresh=ownsFresh(slot,actor,p,env);
-   if((slot||p.editId||p.freshId)&&!editing&&!fresh)throw Error('The pilot package changed or is already reserved. Reload before continuing.');
+   if((slot||p.editId||p.freshId)&&!editing&&!fresh)throw Error('Your package changed or is already active. Reload before continuing.');
    const plan=await prepare(env,client(false),p,null,actor,editing,fresh?slot.freshId:null);
    if(op==='preview'){
     if(!actor||plan.blocked)return json(plan);
@@ -641,6 +650,7 @@ export async function packageRoute(env,request,actor=null){
     return json({...display,recipients:['Kamran Shabbir','Swarnava Das'],files:files.map(({name,type,size,sourceVersion,inPlace})=>({name,type,size,sourceVersion,inPlace})),
      workflow:{name:workflow.name,steps:workflow.steps.map(s=>({name:s.name})),copyFilesOptions:{enabled:workflow.copyFilesOptions.enabled,condition:workflow.copyFilesOptions.condition}}});
    }
+   if(actor&&env.M1_TEAM_REVIEWS==='enabled')await api(env).activeSender(actor.id,actor.email);
    const previous=store.get(KEY);
    const stale=editing?!ownsDraft(previous,actor,p):fresh?!ownsFresh(previous,actor,p,env):previous&&!unstarted(previous);
    if(plan.blocked||p.confirm!==true||p.signature!==plan.signature||plan.plan.issues.length||stale)throw Error('The package changed or needs attention. Review it again.');

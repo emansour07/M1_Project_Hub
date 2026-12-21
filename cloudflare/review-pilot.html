@@ -279,7 +279,7 @@ button.removeFile:hover{background:#ffdfdf}
 <div><span class="badge" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2z"/><path d="M9 14l2 2 4-4"/></svg></span>
 <p class="eyebrow">M1 · ACC REVIEW</p>
 <h1>Submit for review</h1>
-<span class="pill">Live ACC pilot</span></div>
+<span class="pill">Live ACC · M1 team</span></div>
 <div id="account" hidden><div class="who"><span class="avatar" id="avatar" aria-hidden="true">A</span><div><strong id="identity">Preview local files or sign in to submit</strong><small id="accountInfo">Use your own Autodesk account for ACC folders and live reviews.</small></div></div><a id="connect" href="/api/review-preview/login">Sign in with Autodesk ↗</a><button hidden id="logout">Disconnect</button></div>
 </header>
 
@@ -311,10 +311,10 @@ button.removeFile:hover{background:#ffdfdf}
 <div id="approvedBox" class="path"><small>Copy approved files to</small><br><a id="savedApproved" rel="noopener" target="_blank"></a></div>
 <p role="alert" class="problem" id="directMessage" hidden></p>
 <div id="directPanel" hidden class="path">
-<small>DAS PILOT · PERSONAL SUBMISSION</small>
+<small>SUBMIT WITH YOUR AUTODESK ACCOUNT</small>
 <p>Autodesk will confirm your account. Successful sign-in starts this review in M1 with the files above.</p>
 <label class="check"><input id="directAgree" type="checkbox">I have checked the files and workflow. This review has not been started.</label>
-<button id="directSend" class="primary" type="button" disabled>Submit to ACC as Swarnava Das →</button>
+<button id="directSend" class="primary" type="button" disabled>Submit to ACC →</button>
 </div>
 <a id="savedFolder" rel="noopener" target="_blank">Open files in 4.1 ↗</a>
 <form id="linkForm"><h3>Already started the review in ACC?</h3><div class="line"><label>ACC review number<input id="nativeNumber" type="number" min="1" step="1" required placeholder="Enter the review number"></label>
@@ -692,7 +692,7 @@ function show(p){
  }
  if(new Set(p.files.map(f=>f.type).filter(Boolean)).size>1&&!p.workflow.copyFilesOptions.enabled)
   node(out,'p','One ACC review. After full approval, M1 copies the reviewed versions into the matching 4.2 folders. View published markups in the ACC review.','path');
- if(previewOnly&&/_REVIEW_MIXED$/i.test(p.workflow.name))node(out,'p','Mixed Architecture submissions are currently available to Swarnava Das for testing.','hint');
+ if(previewOnly&&/_REVIEW_MIXED$/i.test(p.workflow.name))node(out,'p','Sign in with an M1 account authorised to start this workflow.','hint');
  const facts=node(out,'dl','','facts');
  row(facts,'Steps',p.workflow.steps.map(s=>s.name).join(' → '));
  if(!previewOnly)row(facts,'Document Control',p.recipients.filter(Boolean).join(', '));
@@ -833,7 +833,7 @@ function historyView(j){
  saved=j.recap;$('editor').hidden=true;$('job').hidden=false;$('jobname').textContent=j.name;step(at);
  $('jobstate').textContent=j.recap?.needsInitiator?'Initiator action required':labelFor(j);$('jobstate').className='state '+(j.recap?.needsInitiator?'red':tone);
  const out=$('history');out.replaceChildren();
- const msg=node(out,'p',j.workflow+' · '+(j.message||'Check the pilot status before continuing.'));
+ const msg=node(out,'p',j.workflow+' · '+(j.message||'Check the review status before continuing.'));
  if(j.state==='attention')msg.className='problem';
  if(j.state!=='removed'&&j.missing?.length)node(out,'p','Missing in 4.2 · '+j.missing.join(', '),'hint');
  if(voidAttempt)node(out,'button','Use files in a new draft','primary').onclick=()=>startEdit(voidAttempt);
@@ -939,6 +939,7 @@ async function status(){
     $('directMessage').textContent=r.directMessage||'';
     if(r.directNumber)$('nativeNumber').value=r.directNumber;
     $('directPanel').hidden=!r.direct;
+    $('directSend').textContent='Submit to ACC'+(accountName?' as '+accountName:'')+' →';
     $('directAgree').checked=false;$('directSend').disabled=true;
     $('directAgree').onchange=()=>$('directSend').disabled=busy||!$('directAgree').checked;
     $('directSend').onclick=async()=>{
@@ -981,7 +982,7 @@ async function status(){
   };
  }
  $('mail').textContent=team&&!connected?'Checking local files sends names and sizes only.':data.mail?'Notifications follow verified approval.':'Automatic email is off. Document Control can be notified manually after approval.';
- if(reserved)warn(Error('Another team member is using the live pilot package. You can check files now and submit once their package finishes.'));
+ if(reserved)warn(Error('Reopen the form with your M1 Autodesk account to continue.'));
  return data.job;
 }
 $('check').onclick=async()=>{

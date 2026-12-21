@@ -3,6 +3,7 @@
   "main":"worker.mjs",
   "compatibility_date":"2026-11-01",
   "workers_dev":false,
+  "vars":{"M1_TEAM_REVIEWS":"enabled"},
   "preview_urls":false,
   "observability":{"enabled":false}
 }

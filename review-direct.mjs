@@ -9,7 +9,8 @@ const path='/api/review-preview/';
 const hex=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
 const back=(status)=>new Response(null,{status:303,headers:{Location:'/submit?pilot='+status,'Referrer-Policy':'no-referrer','Cache-Control':'no-store'}});
 const error=(message,status=409)=>Response.json({error:message},{status,headers:{'Cache-Control':'no-store'}});
-export const canDirect=(env,actor)=>!!env.M1_DAS_REVIEW?.fetch&&env.M1_DAS_PILOT==='enabled'&&!!actor?.email&&actor.email===env.M1_DAS_EMAIL&&!!actor.id;
+export const canDirect=(env,actor)=>!!env.M1_DAS_REVIEW?.fetch&&env.M1_DAS_PILOT==='enabled'&&!!actor?.email&&!!actor.id&&
+ (env.M1_TEAM_REVIEWS==='enabled'||actor.email===env.M1_DAS_EMAIL);
 export async function bridge(env,action,actor,fields){
  const resp=await env.M1_DAS_REVIEW.fetch('https://internal/'+action,{method:'POST',headers:{'Content-Type':'application/json'},
   body:JSON.stringify({...fields,actor:actor.id,email:actor.email,project:PROJECT})});
@@ -19,7 +20,7 @@ export async function bridge(env,action,actor,fields){
 const onFile=(j,actor,awaiting)=>awaiting(j)&&j.actor===actor.id&&j.email===actor.email&&!j.directUncertain;
 export async function dasRoute({request,actor,env,store,key,awaiting,reader,validate,verify}){
  const url=new URL(request.url),callback=url.pathname===path+'das-callback',j=store.get(key);
- const deny=()=>callback?back('expired'):error('Sign in as the pilot sender and reopen the staged package.',403);
+ const deny=()=>callback?back('expired'):error('Sign in with the Autodesk account that prepared this package.',403);
  if(url.origin!==origin||!canDirect(env,actor)||!actor.session||!onFile(j,actor,awaiting))return deny();
  if(!callback){
   if(url.pathname!==path+'das-start'||request.method!=='POST'||request.headers.get('Origin')!==origin)return deny();
@@ -63,7 +64,7 @@ export async function dasRoute({request,actor,env,store,key,awaiting,reader,vali
   const result=await bridge(env,'finish',actor,{code,state,verifier,body:data});
   if(['auth','identity','denied','disabled','refused'].includes(result.result)){
    current.directMessage=result.result==='refused'?'ACC declined this review ('+result.status+'). Check workflow and folder access.'+(result.reference?' Autodesk reference '+result.reference+'.':''):
-    'Autodesk did not verify the pilot account. Sign in as Swarnava Das.';
+    'Autodesk could not verify the sender. Use the same M1 account that prepared this package.';
    return back('declined');
   }
   if(result.result!=='created'||!result.id)throw Error('Unconfirmed result');

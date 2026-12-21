@@ -47,7 +47,7 @@ export class M1State extends DurableObject {
  async ownerPilot(request){
   const env=this.application.env;
   // Read the existing project snapshots through the same project instance.
-  // The isolated pilot stores only its own single submission.
+  // The isolated review store keeps a separate active package per signed-in member.
   env.readProject=async key=>{
    const r=await state(env).fetch(new URL('/api/'+key,request.url).href);
    if(!r.ok)throw Error('M1 '+key+' is unavailable.');

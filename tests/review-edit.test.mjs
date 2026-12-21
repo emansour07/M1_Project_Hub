@@ -42,6 +42,35 @@ function setup(t){
  const enablePilot=()=>Object.assign(env,{M1_DAS_PILOT:'enabled',M1_DAS_EMAIL:actor.email,M1_DAS_REVIEW:{fetch:()=>assert.fail('no new review during reset')}});
  return {job,store,call,status,old,review,contents,reviews,enablePilot,env};
 }
+test('team mode isolates simultaneous senders, checks and history while preserving existing jobs',async t=>{
+ const {call,store,env,status,job,enablePilot}=setup(t);
+ enablePilot();env.M1_TEAM_REVIEWS='enabled';
+ const other={id:'new-user',email:'other@example.test',name:'Second member'};
+ const get=async()=> (await call('status',null,other)).json();
+ assert.equal((await status()).ready.direct,true);
+ const empty=await get();
+ assert.equal(empty.personalPilot,true);assert.equal(empty.job,null);assert.equal(empty.ready,undefined);assert.ok(!empty.reserved);
+ assert.equal((await call('edit-package',{attempt:job.created},other)).status,409);
+ const second={...job,id:'review-member-v1:new-user',actor:other.id,email:other.email,name:'ARX_RIBA4_ARC_New',created:999};
+ store.put(second);
+ assert.equal((await get()).ready.direct,true);
+ assert.equal((await get()).ready.name,second.name);
+ assert.equal((await status()).ready.name,job.name);
+ assert.equal((await call('edit-package',{attempt:999},other)).status,200);
+ assert.equal((await get()).draft.description,job.notes);
+ assert.equal((await status()).ready.name,job.name);
+ const tracked={...second,state:'review',reviewId:'new-review',number:325};
+ store.put(tracked);store.put({...job,state:'review',reviewId:'first-review',number:321});
+ const seen=[];ReviewAPS.prototype.review.mock.mockImplementation(async id=>{seen.push(id);return {status:'OPEN'}});
+ await call('check',{},other);assert.deepEqual(seen,['new-review']);
+ const next=(await get()).next;
+ assert.equal((await call('new-package',{...next,confirm:true},other)).status,200);
+ assert.deepEqual((await get()).earlier.map(h=>h.number),[325]);assert.deepEqual((await status()).earlier,[]);
+ const prior=(await get()).earlier[0];
+ assert.equal((await call('check-previous',{id:prior.id})).status,404);
+ store.put({...store.get(prior.id),checked:1});seen.length=0;
+ await pilotTick(env);assert.deepEqual(seen.sort(),['first-review','new-review']);
+});
 test('editing retires outstanding confirmations and cancel restores the staged package',async t=>{
  const {job,store,call,status}=setup(t);
  const p={attempt:job.created};

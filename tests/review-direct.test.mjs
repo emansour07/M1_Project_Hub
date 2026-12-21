@@ -59,7 +59,24 @@ function setup(mode){
  };
  return {env,start,login,request,posts,read:()=>store.get('job')};
 }
-test('the public endpoint and other project members cannot use the pilot',async()=>{
+test('team mode supports a second verified M1 sender and rejects a different Autodesk login',async()=>{
+ const member={...sample,email:'someone@example.test',actor:'another'};
+ const team={...secrets,M1_TEAM_REVIEWS:'enabled'};
+ for(const [overrides,expected] of [[{},'created'],[{email},'identity'],[{sub:'member'},'identity'],[{email_verified:false},'identity']]){
+  let posts=0;
+  const res=await handle(authReq(member),team,async url=>{
+   if(url.endsWith('/token'))return Response.json({access_token:'fake'});
+   if(url.endsWith('/userinfo'))return Response.json({sub:member.actor,email:member.email,email_verified:true,...overrides});
+   assert.equal(url,'https://developer.api.autodesk.com/construction/reviews/v1/projects/'+PROJECT+'/reviews');
+   posts++;return Response.json({id:crypto.randomUUID()});
+  });
+  assert.equal((await res.json()).result,expected);
+  assert.equal(posts,expected==='created'?1:0);
+ }
+ const wrong=await handle(authReq({...member,project:crypto.randomUUID()}),team,()=>assert.fail('wrong project'));
+ assert.equal((await wrong.json()).result,'denied');
+});
+test('other project members cannot take over an existing sender’s package',async()=>{
  const t=setup();
  assert.equal((await t.start({...actor,email:'member@example.org'})).status,403);
  t.env.M1_DAS_PILOT='disabled';

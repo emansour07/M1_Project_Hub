@@ -1,7 +1,7 @@
 // No public route. Only an authorization-code grant can reach the M1 review endpoint.
 // Never return bearer/refresh tokens, arbitrary provider responses or client secrets.
 const project='e80ed581-2f73-4b70-a8d1-f100b9b95f4d';
-// The allowlisted sender is set independently on both Workers.
+// The private binding supplies the signed-in M1 sender. Verify the Autodesk identity again before posting.
 const callback='https://m1-project-api.eslam-mansour.workers.dev/api/review-preview/das-callback';
 const aps='https://developer.api.autodesk.com';
 const reply=(result,extra={})=>Response.json({result,...extra},{headers:{'Cache-Control':'no-store'}});
@@ -24,10 +24,11 @@ function payload(d){
 export async function handle(request,env,transport=fetch){
  let posted=false;
  try{
-  const sender=env.M1_DAS_EMAIL;
-  if(request.method!=='POST'||!env.CLD_ID||!env.CLD_SECRET||!sender)return reply('disabled');
+  const team=env.M1_TEAM_REVIEWS==='enabled';
+  if(request.method!=='POST'||!env.CLD_ID||!env.CLD_SECRET||(!team&&!env.M1_DAS_EMAIL))return reply('disabled');
   const d=await request.json();
-  if(d.project!==project||d.email!==sender||!d.actor||!hex.test(d.state))return reply('denied');
+  const sender=typeof d.email==='string'?d.email.trim().toLowerCase():'';
+  if(d.project!==project||!sender||(!team&&sender!==env.M1_DAS_EMAIL)||typeof d.actor!=='string'||!d.actor||!hex.test(d.state))return reply('denied');
   if(request.url==='https://internal/start'&&/^[\w-]{43}$/.test(d.challenge)){
    const qs=new URLSearchParams({response_type:'code',client_id:env.CLD_ID,redirect_uri:callback,
     scope:'user-profile:read data:write',state:d.state,code_challenge:d.challenge,code_challenge_method:'S256'});
