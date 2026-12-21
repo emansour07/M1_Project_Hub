@@ -88,7 +88,7 @@ export class TeamPreview{
  }
  async workflows(){
   if(!this.list||this.until<Date.now()){
-   const active=(await new ReviewAPS(this.env).workflows()).filter(w=>w.status==='ACTIVE');
+   const active=(await new ReviewAPS(this.env).workflows()).filter(w=>w.status==='ACTIVE'&&!/_REVIEW_MIXED$/i.test(w.name));
    this.list=active.map(w=>({id:w.id,name:w.name,rfi:isRfiWorkflow(w)}));
    this.until=Date.now()+60000;
   }

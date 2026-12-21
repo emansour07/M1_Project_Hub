@@ -130,9 +130,10 @@ export function reviewPayload(job){
  const result={name:job.name,workflowId:job.workflow.id,notes:job.notes,fileVersions:job.files.map(f=>({urn:f.version}))};
  if(options?.enabled){
   const targets=[...new Set(job.files.map(f=>f.target||job.target))];
-  if(targets.length!==1)throw Error('Choose a workflow with automatic copying off for a mixed package.');
-  if(options.allowOverride)result.workflowOptions={copyFilesOptions:{folderUrn:targets[0]}};
-  else if(options.folderUrn!==targets[0])throw Error('This workflow is locked to a different approved folder.');
+  const destination=targets.length===1?targets[0]:job.plan?.sortByDC&&job.target;
+  if(!destination)throw Error('Check the 4.2 destination for this mixed package.');
+  if(options.allowOverride)result.workflowOptions={copyFilesOptions:{folderUrn:destination}};
+  else if(options.folderUrn!==destination)throw Error('This workflow is locked to a different approved folder.');
  }
  return result;
 }

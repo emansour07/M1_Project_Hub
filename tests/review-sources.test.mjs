@@ -5,12 +5,32 @@ import { Script } from 'node:vm';
 import { ReviewAPS } from '../review-pilot-aps.mjs';
 import { stageFile, checkDecision } from '../review-pilot.mjs';
 import { workflowChoice } from '../review-routing.mjs';
+import { reviewPayload } from '../review-pilot-core.mjs';
 
-test('suggest the pilot only for mixed Architecture reviews and preserve a manual choice',()=>{
+test('any regular workflow with native copying uses one revision destination and verifies DC filing without recopying',async()=>{
+ const files=['Drawings','Models','Reports'].map((type,i)=>({type,target:'revision/'+type,name:type+'-file',version:'v'+i}));
+ const j={workflow:{id:'normal',copyFilesOptions:{enabled:true,allowOverride:true}},target:'revision',plan:{sortByDC:true},files,recipients:[],state:'review'};
+ const post=reviewPayload(j);
+ assert.equal(post.workflowId,'normal');assert.equal(post.workflowOptions.copyFilesOptions.folderUrn,j.target);
+ assert.equal(post.fileVersions.length,3);
+ let sorted=0;
+ const a={review:async()=>({status:'CLOSED',approvedAt:'2026-12-20'}),
+  versions:async()=>files.map(f=>({urn:f.version,approveStatus:{value:'APPROVED'},copiedFileVersionUrn:'copy-'+f.version})),
+  contents:async folder=>files.filter((f,i)=>folder===(i<sorted?f.target:j.target)).map(f=>({name:f.name,version:'copy-'+f.version})),
+  copy:()=>assert.fail('No duplicate copy')};
+ await checkDecision(j,a,()=>{});assert.match(j.message,/3 file/);assert.equal(j.state,'review');
+ sorted=2;await checkDecision(j,a,()=>{});assert.deepEqual(j.missingCopies,['Reports-file']);
+ sorted=3;await checkDecision(j,a,()=>{});assert.equal(j.state,'approved');
+ j.workflow.copyFilesOptions={enabled:true,allowOverride:false,folderUrn:'wrong'};
+ assert.throws(()=>reviewPayload(j),/locked/);
+});
+
+test('mixed and single packages use the same regular workflow and preserve manual selection',()=>{
  const active=['ARX_ARCH_REVIEW','ARX_ARCH_REVIEW_MIXED','ARX_STR_REVIEW','ATM_ARCH_REVIEW'].map(name=>({name,id:name,status:'ACTIVE'}));
  const choose=(types,discipline='ARC',company='ARX',workflow)=>workflowChoice(active,{documents:types.map(type=>({type}))},{company,workflow},discipline);
- assert.equal(choose(['Models','Drawings','Reports']).id,'ARX_ARCH_REVIEW_MIXED');
- assert.equal(choose(['Models','Drawings'],'ARC','ARX','ARX_ARCH_REVIEW').id,'ARX_ARCH_REVIEW');
+ assert.equal(choose(['Models','Drawings','Reports']).id,'ARX_ARCH_REVIEW');
+ assert.equal(choose(['Models','Drawings'],'ARC','ARX','ARX_STR_REVIEW').id,'ARX_STR_REVIEW');
+ assert.ok(choose(['Models','Drawings'],'ARC','ARX','ARX_ARCH_REVIEW_MIXED').invalid);
  assert.equal(choose(['Models','Models']).id,'ARX_ARCH_REVIEW');
  assert.equal(choose(['Drawings','Models'],'STR').id,'ARX_STR_REVIEW');
  assert.equal(choose(['Drawings','Models'],'ARC','ATM').id,'ATM_ARCH_REVIEW');

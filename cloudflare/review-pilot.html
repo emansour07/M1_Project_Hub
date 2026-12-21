@@ -684,15 +684,16 @@ function show(p){
  for(const [i,r] of p.routes.entries()){
   const make=[...(r.missing||[]),...Object.values(r.types).filter(d=>!d.id).map(d=>d.name)];
   const card=node(dest,'div','','route'+(i?' approved':''));
-  const top=node(card,'div','','route-top');node(top,'strong',i?'4.2 Approved':'4.1 For review');
+  const top=node(card,'div','','route-top');node(top,'strong',i?(p.plan.sortByDC?'4.2 · DC sorting':'4.2 Approved'):'4.1 For review');
   node(top,'b',previewOnly?'Planned':make.length?'Creates '+make.join(', '):'Ready',make.length&&!previewOnly?'new':'');
   const path=node(card,'p',r.actual.slice(2).join(' › ')||r.actual.join(' › '));path.title=r.actual.join(' › ');
   const counts=Object.entries(r.types).map(([type,folder])=>folder.name+' × '+p.files.filter(f=>f.type===type).length);
   if(counts.length)node(card,'strong',counts.join(' · '));
  }
- if(new Set(p.files.map(f=>f.type).filter(Boolean)).size>1&&!p.workflow.copyFilesOptions.enabled)
+ if(p.plan.sortByDC)node(out,'p','One review. ACC copies approved files into the 4.2 revision folder. Document Control moves them into the type folders shown above. M1 checks the final locations.','path');
+ else if(new Set(p.files.map(f=>f.type).filter(Boolean)).size>1&&!p.workflow.copyFilesOptions.enabled)
   node(out,'p','One ACC review. After full approval, M1 copies the reviewed versions into the matching 4.2 folders. View published markups in the ACC review.','path');
- if(previewOnly&&/_REVIEW_MIXED$/i.test(p.workflow.name))node(out,'p','Sign in with an M1 account authorised to start this workflow.','hint');
+ if(previewOnly)node(out,'p','Sign in with an M1 account authorised to start this workflow.','hint');
  const facts=node(out,'dl','','facts');
  row(facts,'Steps',p.workflow.steps.map(s=>s.name).join(' → '));
  if(!previewOnly)row(facts,'Document Control',p.recipients.filter(Boolean).join(', '));
@@ -712,7 +713,7 @@ function show(p){
  else{
   const steps=[];
   if(team)steps.push(personalPilot?'Prepare the files in 4.1, then confirm the submission from this form with your Autodesk account.':'M1 prepares the files in 4.1. You start the review in ACC and enter its number here.');
-  steps.push('After full approval, M1 checks the copies in 4.2 and transfers any missing files.');
+  if(!p.plan.sortByDC)steps.push('After full approval, M1 checks the copies in 4.2 and transfers any missing files.');
   node(out,'p',steps.join(' '),'hint');
   $('confirm').hidden=!!p.plan.issues.length||reserved||team&&!connected;if(!$('confirm').hidden)step(3)
  }

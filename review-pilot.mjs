@@ -49,7 +49,7 @@ export async function prepare(env,a,p,preview=null,actor=null,editing=null,fresh
  const folder=p.link?sourceFolder(p.link):null;
  // Preview the sender's folder access. Only workflow definitions and the DC directory are read centrally.
  const catalog=actor?api(env):a;
- const active=(await catalog.workflows()).filter(w=>!/_REVIEW_MIXED$/i.test(w.name)||preview||canDirect(env,actor));
+ const active=await catalog.workflows();
  const rfi=p.rfi===true;
  if(rfi&&!active.some(isRfiWorkflow))throw Error('There is no active RFI workflow in M1.');
  const sourceInfo=folder?await (preview?preview.reader:a).sourceInfo(folder):{};
@@ -98,14 +98,17 @@ export async function prepare(env,a,p,preview=null,actor=null,editing=null,fresh
   const workflow=await catalog.workflow(choice.id);
   if(isRfiWorkflow(workflow)!==rfi||!active.some(w=>w.id===choice.id&&w.name===workflow.name))throw Error('ACC workflow changed. Check again.');
   const types=[...new Set(files.map(f=>f.type).filter(Boolean))];
-  const incompatible=workflow.copyFilesOptions.enabled&&types.length>1;
-  if(incompatible){
-   const alternative=choice.options.find(w=>w.id===choice.suggested&&/_REVIEW_MIXED$/i.test(w.name));
-   plan.issues.push(workflow.name+' would put all approved files in one folder. '+(alternative?'Choose '+alternative.name+' to sort them in 4.2.':'A matching workflow with ACC copying off is needed for automatic sorting. Contact Document Control.'));
-  }
+  if(workflow.copyFilesOptions.enabled&&types.length>1)plan.sortByDC=true;
   if(preview){
    try{checkedAt=rfi?null:await verifyOpen(env,files);}catch(e){plan.issues.push(e.message)}
-
+ if(plan.sortByDC){
+  const options=workflow.copyFilesOptions;
+  if(!options.allowOverride&&(!target.id||options.folderUrn!==target.id))plan.issues.push('This workflow has a fixed destination outside the approved revision folder. Ask Document Control to check the target.');
+  if(target.id){
+   const root=await a.contents(target.id);
+   if(files.some(f=>root.some(row=>eq(row.name,f.name))))plan.issues.push('A file with the same name already exists in the 4.2 revision folder. Check the revision.');
+  }
+ }
    return {
     name,checks,checkedAt,plan,...selection,
     workflow:{name:workflow.name,steps:workflow.steps.map(s=>({name:s.name})),copyFilesOptions:{enabled:workflow.copyFilesOptions.enabled}},
@@ -125,7 +128,7 @@ export async function prepare(env,a,p,preview=null,actor=null,editing=null,fresh
    const dest=await a.typeFolder(r.id,type);
    r.types[type]=dest||{name:type};
    const contents=dest?await a.contents(dest.id):[];
-   if(!incompatible&&i===1&&workflow.copyFilesOptions.enabled&&!workflow.copyFilesOptions.allowOverride&&workflow.copyFilesOptions.folderUrn!==dest?.id)plan.issues.push('Workflow copies to a different fixed folder. Choose a workflow with a selectable destination.');
+   if(!plan.sortByDC&&i===1&&workflow.copyFilesOptions.enabled&&!workflow.copyFilesOptions.allowOverride&&workflow.copyFilesOptions.folderUrn!==dest?.id)plan.issues.push('Workflow copies to a different fixed folder. Choose a workflow with a selectable destination.');
    for(const f of files.filter(f=>f.type===type)){
     if(i===0&&f.sourceId&&dest&&f.sourceFolder===dest.id)f.inPlace=true;
     if(i===0&&sourceInfo.inReview&&!f.inPlace&&f.sourceFolder!==source.id)throw Error('The 4.1 folder for '+f.name+' differs from its destination. Check the asset, revision and '+type+' folder before submitting.');
@@ -217,6 +220,13 @@ async function advance(a,j,p,request,env){
   if(j.actor)await catalog.activeSender(j.actor,j.email);
   const workflow=await catalog.workflow(j.workflow.id);
   if(canonical(workflow)!==canonical(j.workflow))throw Error('The workflow changed after preview.');
+  if(j.plan.sortByDC){
+   const path=j.routes[1].actual;
+   const dest=await a.route(path,j.plan.aliases,false);
+   if(!dest.id||dest.id!==j.target||dest.actual.join('/')!==path.join('/'))throw Error('The approved revision folder changed.');
+   const root=await a.contents(dest.id);
+   if(j.files.some(f=>root.some(x=>eq(x.name,f.name))))throw Error('A file already exists in the approved revision folder. Check 4.2.');
+  }
   const folders=new Map();
   for(const id of new Set(j.files.flatMap(f=>[f.source,f.target])))folders.set(id,await a.contents(id));
   for(const file of j.files){
@@ -290,6 +300,15 @@ export async function checkDecision(j,a,save){
   const missing=j.files.filter(f=>!matches(f));
   j.missingCopies=missing.map(f=>f.name);
   if(missing.length){
+   if(j.plan?.sortByDC){
+    // The native ACC receipt stays attached to the approved file when DC moves it.
+    // Never trigger the single-folder fallback here or create a second copy.
+    const root=await a.contents(j.target);
+    const waiting=missing.filter(f=>root.some(x=>eq(x.name,f.name)&&x.version&&(!expected(f)||expected(f)===x.version)));
+    j.message=waiting.length?'Approved. '+waiting.length+' file(s) in the 4.2 revision folder for Document Control to sort. '+(j.files.length-missing.length)+' of '+j.files.length+' verified in the type folders.':
+     'Approved. Waiting for ACC copies or verification of the 4.2 type folders. No duplicate copies will be created.';
+    return;
+   }
    // A receipt proves that a copy was made. Do not recreate removed, superseded or moved files.
    const recorded=missing.filter(expected);
    if(recorded.length){
@@ -439,7 +458,7 @@ export async function findNativeReview(a,j,number){
   throw Error('The review must contain exactly the same 4.1 file versions as the checked package.');
  const config=await a.call('/construction/reviews/v1/projects/'+PROJECT+'/reviews/'+encodeURIComponent(r.id)+'/workflow');
  if(config.copyFilesOptions?.enabled!==j.workflow.copyFilesOptions.enabled||
-    (config.copyFilesOptions.enabled&&!j.files.every(f=>f.target===config.copyFilesOptions.folderUrn)))
+    (config.copyFilesOptions.enabled&&(j.plan?.sortByDC?j.target!==config.copyFilesOptions.folderUrn:!j.files.every(f=>f.target===config.copyFilesOptions.folderUrn))))
   throw Error('The approved folder differs from the checked 4.2 destination. Check the review in ACC.');
  return r;
 }
@@ -491,8 +510,8 @@ function readyPackage(j,actor){
   name:j.name,link:accLink(folder),count:j.files.length,workflow:j.workflow.name,
   native:!!awaitingACC(j),denied:j.failure==='reviewDenied',
   ...(awaitingACC(j)?{attempt:j.created,editable:!j.directUncertain,recap:recap(j),files:j.files.map(f=>f.name),
-   approved:j.workflow.copyFilesOptions.enabled?accLink(j.files[0].target):null,
-   targetPath:j.workflow.copyFilesOptions.enabled?j.routes[1].actual.concat(j.files[0].type).join(' › '):null}:{} )};
+   approved:j.workflow.copyFilesOptions.enabled?accLink(j.plan.sortByDC?j.target:j.files[0].target):null,
+   targetPath:j.workflow.copyFilesOptions.enabled?j.routes[1].actual.concat(j.plan.sortByDC?[]:j.files[0].type).join(' › '):null}:{} )};
 }
 function submissionKey(store,env,actor){
  if(!actor||env.M1_TEAM_REVIEWS!=='enabled')return LEGACY_KEY;
@@ -564,7 +583,7 @@ export async function packageRoute(env,request,actor=null){
     }
     return json({...context,job:ready?.native?null:await jobView(prior,actor,env),ready});
    }
-   if(op==='workflows')return json((await api(env).workflows()).filter(w=>w.status==='ACTIVE').map(w=>({id:w.id,name:w.name,rfi:isRfiWorkflow(w)})));
+   if(op==='workflows')return json((await api(env).workflows()).filter(w=>w.status==='ACTIVE'&&!/_REVIEW_MIXED$/i.test(w.name)).map(w=>({id:w.id,name:w.name,rfi:isRfiWorkflow(w)})));
    if(op==='members')return json(await api(env).managers());
    return json({error:'Unknown operation.'},404);
   }
