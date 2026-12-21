@@ -28,53 +28,15 @@
   top.onclick=()=>scrollTo({top:0,behavior:motion()?'smooth':'auto'});document.body.append(top);
   let ticking=false;
   const onScroll=()=>{ticking=false;const y=scrollY,max=document.documentElement.scrollHeight-innerHeight;
-   root.style.setProperty('--pm-scroll',max>0?Math.min(1,y/max).toFixed(4):0);root.classList.toggle('pm-scrolled',y>24);top.classList.toggle('show',y>900);};
+   bar.style.setProperty('--pm-scroll',max>0?Math.min(1,y/max).toFixed(4):0);root.classList.toggle('pm-scrolled',y>24);top.classList.toggle('show',y>900);};
   addEventListener('scroll',()=>{if(!ticking){ticking=true;requestAnimationFrame(onScroll);}},{passive:true});onScroll();
 
-  // ---- Animate only on load and right after the user acts, not on the 30-second refresh ----
-  let animTimer;const animateFor=ms=>{if(!motion())return;root.classList.add('pm-animate');clearTimeout(animTimer);animTimer=setTimeout(()=>root.classList.remove('pm-animate'),ms);};
-  animateFor(4500);
-  const userActed=e=>{if(e.target.closest&&e.target.closest('main,.workspace-nav,.topbar nav'))animateFor(1400);};
-  addEventListener('pointerdown',userActed,true);addEventListener('keydown',e=>{if(['Enter',' '].includes(e.key))userActed(e);},true);
-
-  // ---- Reveal on scroll ----
-  const REVEAL='.pm-fig,.pm-fig-head,.page-heading,.m1-project-cover,.dm-head,.kpi-strip,.panel,.dm-card,.dm-region,.charts>*,.duty-card,.guide,.models-bottom>*,.masterplan-pending article,footer';
-  const io='IntersectionObserver' in window?new IntersectionObserver(list=>{for(const en of list)if(en.isIntersecting){en.target.classList.add('is-in');io.unobserve(en.target);}},{rootMargin:'0px 0px -6% 0px',threshold:.04}):null;
-  const seen=new WeakSet(),loadedAt=performance.now();
-  function prepare(scope){
-   if(!motion()||!io)return;
-   const items=[...(scope.querySelectorAll?scope.querySelectorAll(REVEAL):[])];if(scope.matches?.(REVEAL))items.unshift(scope);
-   let i=0;for(const el of items){if(seen.has(el))continue;seen.add(el);
-    const r=el.getBoundingClientRect();
-    if(!el.offsetParent&&el.tagName!=='FOOTER'){el.classList.add('is-in');continue;} // hidden pages: shown instantly when opened
-    const inView=r.top<innerHeight&&r.bottom>0;
-    // After the first load, content redrawn in view (filters, the 30-second refresh) stays put instead of fading again.
-    if(inView&&performance.now()-loadedAt>2500){el.classList.add('is-in');continue;}
-    el.dataset.reveal='';el.style.setProperty('--pm-delay',Math.min(i++,6)*60+'ms');
-    if(inView)requestAnimationFrame(()=>requestAnimationFrame(()=>el.classList.add('is-in')));else io.observe(el);}
+  // Keep the entry animation on first load. Leave refreshed figures and interactive
+  // charts still, so clicking or scrolling doesn't restart every bar in the hub.
+  if(motion()){
+   root.classList.add('pm-animate');
+   setTimeout(()=>root.classList.remove('pm-animate'),1800);
   }
-
-  // ---- Numbers count up the first time they appear ----
-  const lastValue=new Map();
-  const NUM=/^([^\d\-]*)(-?[\d,]*\.?\d+)(\s*%?[^\d]*)$/;
-  function countUp(el){
-   if(!motion()||el.dataset.pmCounted)return;const text=el.textContent.trim(),m=NUM.exec(text);if(!m)return;
-   const key=(el.closest('[title],.kpi,.dm-kpis>div,.pm-glance>div')?.querySelector('span')?.textContent||'')+'|'+(el.closest('section,[id]')?.id||'');
-   const target=parseFloat(m[2].replace(/,/g,'')),decimals=(m[2].split('.')[1]||'').length,commas=m[2].includes(',')||target>=1000;
-   el.dataset.pmCounted='1';const seen=lastValue.has(key);lastValue.set(key,target);
-   // Count up once, from zero, the first time a figure appears; later updates show at once.
-   const from=0;if(seen||!isFinite(target)||target<=0)return;
-   const fmt=v=>m[1]+(commas?v.toLocaleString('en-US',{minimumFractionDigits:decimals,maximumFractionDigits:decimals}):v.toFixed(decimals))+m[3];
-   const ease=p=>1-Math.pow(1-p,4),t0=performance.now(),dur=Math.min(1400,600+Math.log10(Math.abs(target-from)+1)*220);
-   // Stops at once if app.js writes a new value into the same element.
-   const step=now=>{if(el.textContent!==el.dataset.pmTick)return;const p=Math.min(1,(now-t0)/dur);el.textContent=p<1?fmt(Math.max(0,Math.min(target,target*ease(p)))):text;el.dataset.pmTick=el.textContent;if(p<1)requestAnimationFrame(step);};
-   el.textContent=fmt(from);el.dataset.pmTick=el.textContent;requestAnimationFrame(step);
-  }
-  const COUNT='.pm-fig strong,.kpi strong,.dm-kpis strong,.pm-glance strong,.dc-series strong';
-  function counters(scope){if(!root.classList.contains('pm-animate'))return;for(const el of scope.querySelectorAll?scope.querySelectorAll(COUNT):[])countUp(el);}
-
-  // ---- Cursor spotlight on cards ----
-  document.addEventListener('pointermove',e=>{const c=e.target.closest?.('.panel,.dm-card,.kpi-strip,.dm-region');if(!c)return;if(!c.classList.contains('pm-spot'))c.classList.add('pm-spot');const r=c.getBoundingClientRect();c.style.setProperty('--mx',(e.clientX-r.left)+'px');c.style.setProperty('--my',(e.clientY-r.top)+'px');},{passive:true});
 
   // ---- Sliding indicator in the section bar ----
   function pill(){
@@ -100,12 +62,10 @@
    if(!g){g=document.createElement('div');g.className='pm-glance';g.setAttribute('aria-label','Delivery at a glance');cover.append(g);}
    g.dataset.sig=sig;const esc=s=>String(s).replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[ch]);
    g.innerHTML=items.map(([l,v,s,m])=>'<div><span>'+esc(l)+'</span><strong>'+esc(v)+'</strong><small>'+esc(s)+'</small>'+(m===null?'':'<div class="pm-meter"><i style="transform:scaleX('+Math.max(.015,m)+')"></i></div>')+'</div>').join('');
-   counters(g);
+
   }
 
-  // ---- Page change: soft entrance ----
-  function enterPage(){const page=[...document.querySelectorAll('main > .page, main > section.page')].find(p=>!p.hidden&&p.offsetParent);if(!page||!motion())return;page.classList.remove('pm-enter');void page.offsetWidth;page.classList.add('pm-enter');animateFor(1600);requestAnimationFrame(()=>{prepare(page);counters(page);pill();});}
-  addEventListener('hashchange',()=>setTimeout(enterPage,30));
+  addEventListener('hashchange',()=>requestAnimationFrame(pill));
 
   // ---- Live state for the connection dot ----
   const conn=document.getElementById('connection');
@@ -117,12 +77,18 @@
    b.innerHTML='<svg class="pm-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></svg><svg class="pm-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg>';
    host.prepend(b);setTheme(root.dataset.theme||'light',false);}
 
-  // ---- Watch what app.js renders ----
-  let queued=false;const pending=new Set();
-  const flush=()=>{queued=false;for(const n of pending){prepare(n);counters(n);}pending.clear();toggle();glance();pill();live();};
-  new MutationObserver(list=>{for(const m of list){if(m.type==='childList')for(const n of m.addedNodes){if(n.nodeType===1)pending.add(n);}else if(m.target.nodeType===1&&m.target.matches('[aria-current],[aria-pressed],#connection'))pending.add(m.target);}
-   if(!queued){queued=true;requestAnimationFrame(flush);}}).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['aria-current','aria-pressed','hidden']});
-  toggle();prepare(document.body);counters(document.body);glance();pill();live();
+  // Navigation only changes when the header or the current section changes.
+  let queued=false;
+  function refreshNav(){
+   if(queued)return;
+   queued=true;requestAnimationFrame(()=>{queued=false;toggle();pill();live()});
+  }
+  const headerObserver=new MutationObserver(refreshNav);
+  for(const header of document.querySelectorAll('.topbar,.workspace-nav')){
+   headerObserver.observe(header,{childList:true,subtree:true,attributes:true,attributeFilter:['aria-current','aria-pressed','hidden']});
+  }
+  document.addEventListener('m1-monitor-summary',glance);
+  toggle();glance();pill();live();
   // Fonts and the injected header can shift the section bar after load.
   setTimeout(pill,400);document.fonts?.ready?.then(pill);
  });
@@ -183,7 +149,23 @@
  document.addEventListener('click',e=>{const f=e.target.closest?.('.pm-fig');if(!f)return;const b=document.querySelector('#monitor-legend button[data-monitor-state="'+CSS.escape(f.dataset.state)+'"]');if(b){b.click();document.getElementById('monitor-legend')?.closest('.dm-card')?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});}});
 
  function menus(){for(const m of document.querySelectorAll('.dm-menu')){if(m.dataset.pmFit)continue;const r=m.getBoundingClientRect();if(!r.width)continue;m.dataset.pmFit='1';const over=r.left+m.offsetWidth-(innerWidth-10);if(over>0)m.style.left=(-Math.min(over,r.left-10))+'px';}}
- let q=false;const run=()=>{q=false;defs();icons();figures();menus();};
- const start=()=>{run();new MutationObserver(()=>{if(!q){q=true;requestAnimationFrame(run);}}).observe(document.body,{childList:true,subtree:true});};
+ const start=()=>{
+  defs();icons();figures();menus();
+  let queued=false;
+  // Large tables and animated numbers don't change headings. Only refresh icons
+  // when the app adds a heading or a new panel, once per frame.
+  new MutationObserver(records=>{
+   if(queued)return;
+   for(const record of records){
+    if(record.target.nodeName==='H2'||[...record.addedNodes].some(n=>
+      n.nodeType===1&&/^(SECTION|DIV|ARTICLE|HEADER|H2|MAIN)$/.test(n.nodeName)&&
+      (n.matches('.page-heading,.dm-cardhead,.panel-title,h2')||n.querySelector('.page-heading,.dm-cardhead,.panel-title')))){
+     queued=true;requestAnimationFrame(()=>{queued=false;icons()});break;
+    }
+   }
+  }).observe(document.querySelector('main')||document.body,{childList:true,subtree:true});
+  document.addEventListener('m1-monitor-summary',figures);
+  document.addEventListener('m1-monitor-menu',()=>requestAnimationFrame(menus));
+ };
  document.readyState==='loading'?document.addEventListener('DOMContentLoaded',start,{once:true}):start();
 })();

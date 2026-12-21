@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {ReviewAPS} from '../review-pilot-aps.mjs';
-import {packageRoute,checkDecision} from '../review-pilot.mjs';
+import {packageRoute,checkDecision,pilotTick} from '../review-pilot.mjs';
 import {OperationsStore} from '../operations.mjs';
 
 const key='review-pilot-v1',origin='https://example.test';
@@ -39,7 +39,8 @@ function setup(t){
  t.mock.method(ReviewAPS.prototype,'workflows',async()=>[workflow]);
  t.mock.method(ReviewAPS.prototype,'workflow',async()=>workflow);
  t.mock.method(ReviewAPS.prototype,'managers',async()=>['a','b'].map(key=>({key,options:[{email:key+'@example.test'}]})));
- return {job,store,call,status,old,review,contents,reviews};
+ const enablePilot=()=>Object.assign(env,{M1_DAS_PILOT:'enabled',M1_DAS_EMAIL:actor.email,M1_DAS_REVIEW:{fetch:()=>assert.fail('no new review during reset')}});
+ return {job,store,call,status,old,review,contents,reviews,enablePilot,env};
 }
 test('editing retires outstanding confirmations and cancel restores the staged package',async t=>{
  const {job,store,call,status}=setup(t);
@@ -109,4 +110,77 @@ test('a void stops handover immediately',async t=>{
  const active={...job,state:'review',reviewId:'rev',number:169};
  await checkDecision(active,{review:async()=>review},()=>assert.fail('no transfer'));
  assert.equal(active.state,'voided');assert.equal(active.needsInitiator,false);
+});
+test('approved review 172 keeps checking 4.2 independently of the next package',async t=>{
+ const {job,store,call,status,review,reviews,enablePilot,env}=setup(t);
+ enablePilot();
+ reviews.length=0;reviews.push({status:'CLOSED'});
+ Object.assign(review,{status:'CLOSED',approvedAt:'2026-12-21',sequenceId:172,id:'r172'});
+ const prior={...job,recipients:['a@example.test','b@example.test'],state:'review',reviewId:'r172',number:172,workflow:{...workflow,copyFilesOptions:{enabled:true}}};
+ store.put(prior);
+ t.mock.method(ReviewAPS.prototype,'versions',async()=>job.files.map(f=>({urn:f.version,approveStatus:{value:'APPROVED'}})));
+ let found=1;
+ t.mock.method(ReviewAPS.prototype,'contents',async()=>job.files.slice(0,found));
+ t.mock.method(ReviewAPS.prototype,'copy',async()=>assert.fail('ACC handles its own copies'));
+ const checked=await (await call('check',{})).json();
+ assert.equal(checked.job.approved,true);
+ assert.equal(checked.job.missing.length,3);
+ assert.equal(checked.next.action,'next');
+ const request={...checked.next,confirm:true};
+ assert.equal((await call('new-package',request)).status,200);
+ assert.equal((await call('new-package',request)).status,409);
+ const fresh=await status();
+ assert.equal(fresh.earlier[0].number,172);
+ assert.equal(fresh.job,null);
+ assert.ok(fresh.freshId);
+ assert.equal((await call('check-previous',{id:key})).status,404);
+ const sourceLink='https://acc.autodesk.eu/docs/files/projects/e80ed581-2f73-4b70-a8d1-f100b9b95f4d?folderUrn='+encodeURIComponent(source);
+ const p={company:'ARX',workflow:'a',description:'Next',link:sourceLink,freshId:fresh.freshId};
+ assert.equal((await call('preview',{...p,freshId:'stale'})).ok,false);
+ const local={...p,link:'',files:[{name:doc.replace('900001','900002')+'-R00.ifc',size:12}]};
+ const preview=await (await call('preview',local)).json();
+ assert.ok(preview.signature,preview.reason||preview.error);
+ const record=store.get(fresh.earlier[0].id);
+ assert.equal(record.directAuth,undefined);
+ found=4;store.put({...record,checked:1});
+ await pilotTick(env);
+ const after=await status();
+ assert.equal(after.earlier[0].state,'approved');
+ assert.deepEqual(after.earlier[0].missing,[]);
+ assert.equal(after.freshId,fresh.freshId);
+ assert.equal((await call('check-previous',{id:record.id})).status,200);
+ const confirm={...local,confirm:true,signature:preview.signature,acknowledgeWarnings:preview.signature};
+ t.mock.method(ReviewAPS.prototype,'activeSender',async()=>({id:'u'}));
+ t.mock.method(ReviewAPS.prototype,'route',async actual=>({id:actual[1],actual}));
+ t.mock.method(ReviewAPS.prototype,'typeFolder',async()=>({id:source}));
+ t.mock.method(ReviewAPS.prototype,'folderActions',async()=>new Set(['VIEW','DOWNLOAD','PUBLISH']));
+ const next=await call('begin',confirm);
+ assert.equal(next.status,200,JSON.stringify(await next.json()));
+ assert.equal(store.get(key).state,'staging');
+ assert.equal(store.get(key).reviewId,undefined);
+ assert.equal((await status()).earlier[0].number,172);
+ assert.equal((await call('begin',confirm)).ok,false);
+});
+test('discard a staged or edited draft only as the pilot sender and invalidate old callbacks',async t=>{
+ const {job,store,call,status,enablePilot}=setup(t);
+ const discard={action:'discard',attempt:job.created,confirm:true};
+ assert.equal((await call('new-package',discard)).status,403);
+ enablePilot();
+ assert.equal((await call('new-package',discard,{id:'other'})).status,409);
+ for(const state of ['checking','busy']){
+  store.put({...job,state});assert.equal((await call('new-package',discard)).status,409);
+ }
+ store.put({...job,directUncertain:true});assert.equal((await call('new-package',discard)).status,409);
+ store.put(job);
+ assert.equal((await call('edit-package',{attempt:job.created})).status,200);
+ assert.equal((await call('new-package',discard)).status,409);
+ const editing=await status();
+ assert.equal((await call('new-package',{...editing.next,confirm:true})).status,200);
+ assert.equal((await status()).earlier.length,0);
+ assert.equal(store.get(key).directAuth,undefined);
+ assert.equal((await call('cancel-edit',{editId:editing.next.editId})).status,409);
+ store.put(job);
+ assert.equal((await call('new-package',discard)).status,200);
+ assert.ok((await status()).freshId);
+ assert.equal(store.list('reviewPilotAttempt').length,2);
 });

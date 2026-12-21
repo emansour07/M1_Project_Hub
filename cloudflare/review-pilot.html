@@ -253,6 +253,15 @@ dialog .line button{flex:1}
 #savedFiles{overflow-wrap:anywhere;max-height:200px;overflow:auto}
 #savedFolder{display:inline-flex;padding:11px 16px;border-radius:12px;background:var(--teal-soft);font-weight:700;margin:8px 0}
 #linkForm{margin-top:14px;border-top:1px solid var(--line)}
+.packageTools{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px}
+.packageTools #backSteps{margin:0}
+#startOver{margin-left:auto;color:#fff;background:#116c62;border-color:transparent}
+#startOver.discard{background:transparent;border-color:currentColor;color:var(--ink)}
+#earlier{margin-top:18px}
+#earlier details{padding:12px 0;overflow-wrap:anywhere;border-top:1px solid var(--line)}
+#earlier summary{cursor:pointer;font-weight:650}
+#earlier .links{align-items:center}
+#discardDraft{background:#ac3044;color:white}
 
 </style></head><body><main>
 <div class="topbar"><div class="brand"><i aria-hidden="true">M1</i>ENGINEERING DELIVERY</div>
@@ -262,12 +271,18 @@ dialog .line button{flex:1}
 <div><span class="badge" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2z"/><path d="M9 14l2 2 4-4"/></svg></span>
 <p class="eyebrow">M1 · ACC REVIEW</p>
 <h1>Submit for review</h1>
-<span class="pill">Live pilot · One package</span></div>
+<span class="pill">Live ACC pilot</span></div>
 <div id="account" hidden><div class="who"><span class="avatar" id="avatar" aria-hidden="true">A</span><div><strong id="identity">Preview local files or sign in to submit</strong><small id="accountInfo">Use your own Autodesk account for ACC folders and live reviews.</small></div></div><a id="connect" href="/api/review-preview/login">Sign in with Autodesk ↗</a><button hidden id="logout">Disconnect</button></div>
 </header>
 
 <ol class="steps" id="steps" aria-label="Submission progress"><li data-step="1"><button type="button">Details</button></li><li data-step="2"><button type="button">Check</button></li><li data-step="3"><button type="button" id="stepSubmit">Submit</button></li><li data-step="4"><button type="button">In review</button></li></ol>
-<div id="backSteps" hidden><button type="button" id="backStep"></button><button type="button" id="currentStep" hidden></button></div>
+<div class="packageTools"><div id="backSteps" hidden><button type="button" id="backStep"></button><button type="button" id="currentStep" hidden></button></div>
+<button id="startOver" type="button" hidden>New package ＋</button></div>
+<dialog id="discardDialog" aria-labelledby="discardTitle">
+<h2 id="discardTitle">Cancel this draft?</h2>
+<p>This clears your draft and opens a blank package. Files already in 4.1 and submitted ACC reviews stay unchanged.</p>
+<div class="line"><button type="button" id="keepDraft" autofocus>Keep editing</button><button type="button" id="discardDraft">Cancel draft &amp; start new</button></div>
+</dialog>
 <dialog id="pastStep" aria-labelledby="pastTitle">
 <div class="jobhead"><h2 id="pastTitle"></h2><button type="button" id="closePast">Return to package</button></div>
 <p class="hint" id="pastHint">Submitted package · Read only</p><div id="pastBody"></div>
@@ -340,7 +355,10 @@ dialog .line button{flex:1}
 <div id="summary"></div>
 <div id="confirm" hidden><label class="check"><input id="agree" type="checkbox"> I checked the files, recipients, workflow and both folders. <span id="confirmAction">I will start the review in ACC.</span></label><button id="send" class="primary" disabled>Prepare files in 4.1</button></div>
 <p id="progress" role="status"></p><progress hidden id="bar" aria-label="Files sent"></progress>
-</section></div></main>
+</section></div>
+<section hidden id="earlier"><h2>My previous submissions</h2>
+<p class="hint">Approval and 4.2 checks continue while you prepare the next package.</p>
+<div id="earlierList"></div></section></main>
 <dialog id="warningDialog" aria-labelledby="warningTitle">
 <div class="alert"><h3 id="warningTitle"><span aria-hidden="true">⚠</span> Submit with warnings?</h3>
 <p id="warningPackage"></p><ul id="warningList"></ul>
@@ -372,6 +390,7 @@ paintTheme();
 // 1 details · 2 check · 3 submit · 4 in review · 5 all done.
 let current=1,viewing=1,saved=null,senderMail=false,personalPilot=false;
 let draft=null,editableAttempt=null,voidAttempt=null;
+let nextPackage=null,freshId=null,checkingTimer,checkingRetries=0;
 const stageButtons=Array.from($('steps').children,li=>li.querySelector('button'));
 const titleAt=k=>stageButtons[k-1].textContent;
 function paintSteps(){
@@ -488,7 +507,7 @@ $('link').addEventListener('input',syncSelection);
 $('wholeFolder').onchange=()=>{$('selectedFiles').hidden=$('wholeFolder').checked;clear()};
 function inputs(){
  const edit=draft?{editId:draft.editId,useWholeFolder:!$('selection').hidden&&$('wholeFolder').checked,selectedFiles:Array.from($('selectedFiles').querySelectorAll('input:checked'),el=>el.value)}:{};
- return {...edit,company:$('company').value,description:$('description').value,workflow:$('workflow').value,destination:$('destination').value,rfi:$('isRfi').checked,asset:$('asset').value,stage:$('stage').value,types:Object.fromEntries(Array.from($('unknown').querySelectorAll('select'),s=>[s.dataset.number,s.value])),revision:$('revision').value,link:local?'':$('link').value,files:local?Array.from($('files').files,f=>({name:f.name,size:f.size})):[]};
+ return {...edit,freshId,company:$('company').value,description:$('description').value,workflow:$('workflow').value,destination:$('destination').value,rfi:$('isRfi').checked,asset:$('asset').value,stage:$('stage').value,types:Object.fromEntries(Array.from($('unknown').querySelectorAll('select'),s=>[s.dataset.number,s.value])),revision:$('revision').value,link:local?'':$('link').value,files:local?Array.from($('files').files,f=>({name:f.name,size:f.size})):[]};
 }
 function resetWorkflow(){
  $('choose').hidden=true;$('workflow').replaceChildren();$('workflow').required=false;clear();
@@ -507,7 +526,7 @@ function resetInput(){
  if(local&&$('files').files.length&&$('company').value&&$('description').value.trim()&&!busy&&!$('isRfi').checked)$('form').requestSubmit();
 }
 $('files').onchange=()=>{picked();resetInput()};$('link').onchange=resetInput;
-function lock(v){busy=v;paintSteps();$('reuse').disabled=v;for(const el of $('form').elements)el.disabled=v;$('link').disabled=v||local;syncAccount()}
+function lock(v){busy=v;$('startOver').disabled=v;paintSteps();$('reuse').disabled=v;for(const el of $('form').elements)el.disabled=v;$('link').disabled=v||local;syncAccount()}
 function warningItems(list,warnings){
  list.replaceChildren();
  for(const w of warnings){
@@ -631,6 +650,7 @@ async function startEdit(attempt,k=1){
  try{
   const result=await req('edit-package',{attempt});
   showDraft(result.draft);
+  nextButton({action:'discard',attempt,editId:result.draft.editId});
   lock(false);
   if(k===2)$('form').requestSubmit();
   else $('description').focus();
@@ -645,16 +665,69 @@ $('cancelEdit').onclick=async()=>{
  catch(e){lock(false);warn(e)}
 };
 const STATES={voided:['Voided','orange',4],busy:['Preparing','amber',3],staging:['Sending files to 4.1','amber',3],review:['In ACC review','',4],checking:['Checking ACC','',4],approved:['Approved','green',5],complete:['Complete','green',5],returned:['Returned','orange',4],attention:['Needs attention','red',3]};
+function nextButton(next,canReset=false){
+ nextPackage=next||null;
+ $('startOver').hidden=!personalPilot||(!next&&!canReset);
+ const discard=next?.action!=='next';
+ $('startOver').classList.toggle('discard',discard);
+ $('startOver').textContent=discard?'Cancel draft & start new':'New package ＋';
+}
+async function startOver(){
+ if(busy||!personalPilot)return;
+ lock(true);
+ try{
+  if(nextPackage)await req('new-package',{...nextPackage,confirm:true});
+  try{sessionStorage.removeItem('reviewDraft')}catch{}
+  location.replace('/submit');
+ }catch(e){lock(false);warn(e)}
+}
+$('startOver').onclick=()=>{
+ if(busy)return;
+ if(nextPackage?.action==='next')return startOver();
+ $('discardDialog').showModal();
+};
+$('keepDraft').onclick=()=>$('discardDialog').close();
+$('discardDraft').onclick=()=>{$('discardDialog').close();startOver()};
+function labelFor(j){
+ return j.approved&&j.state==='review'?'Approved · 4.2 pending':(STATES[j.state]?.[0]||j.state);
+}
+function priorCard(card,j){
+ card.replaceChildren();
+ node(card,'summary','#'+j.number+' · '+j.name+' · '+labelFor(j));
+ node(card,'p',j.workflow+' · '+(j.message||'Check ACC for the latest status.'));
+ const actions=node(card,'div','','links');
+ const refresh=node(actions,'button','Check ACC');
+ refresh.onclick=async()=>{
+  refresh.disabled=true;
+  try{priorCard(card,(await req('check-previous',{id:j.id})).previous)}
+  catch(e){warn(e)}finally{refresh.disabled=false}
+ };
+ for(const [link,title] of [[j.review,'Review ↗'],[j.source,'4.1 ↗'],[j.target,'4.2 ↗']]){
+  if(!link)continue;
+  const a=node(actions,'a',title);a.href=link;a.target='_blank';a.rel='noopener';
+ }
+ for(const f of j.files)line(card,f,j.missing?.includes(f)?'Waiting for 4.2':'');
+}
+function listPrevious(items=[]){
+ $('earlier').hidden=!items.length;
+ $('earlierList').replaceChildren();
+ for(const j of items)priorCard(node($('earlierList'),'details',''),j);
+}
 function historyView(j){
  if(!j)return;
+ clearTimeout(checkingTimer);
+ if(j.state==='checking'&&checkingRetries++<6){
+  checkingTimer=setTimeout(()=>{if(!busy&&!$('job').hidden)status().catch(warn)},3000);
+ }else checkingRetries=0;
  editableAttempt=null;voidAttempt=j.newDraft;draft=null;$('draftBanner').hidden=true;
- stageButtons[3].textContent=j.state==='voided'?'Voided':'In review';
- const [label,tone,at]=STATES[j.state]||[j.state,'',3];
+ stageButtons[3].textContent=j.state==='voided'?'Voided':j.approved?'Approved':'In review';
+ const [,tone,at]=STATES[j.state]||[j.state,'',3];
  saved=j.recap;$('editor').hidden=true;$('job').hidden=false;$('jobname').textContent=j.name;step(at);
- $('jobstate').textContent=j.recap?.needsInitiator?'Initiator action required':label;$('jobstate').className='state '+(j.recap?.needsInitiator?'red':tone);
+ $('jobstate').textContent=j.recap?.needsInitiator?'Initiator action required':labelFor(j);$('jobstate').className='state '+(j.recap?.needsInitiator?'red':tone);
  const out=$('history');out.replaceChildren();
  const msg=node(out,'p',j.workflow+' · '+(j.message||'Check the pilot status before continuing.'));
  if(j.state==='attention')msg.className='problem';
+ if(j.missing?.length)node(out,'p','Missing in 4.2 · '+j.missing.join(', '),'hint');
  if(voidAttempt)node(out,'button','Use files in a new draft','primary').onclick=()=>startEdit(voidAttempt);
  const links=node(out,'div','','links');
  for(const [key,text] of [['source','4.1 · Review files ↗'],['target','4.2 · Approved files ↗'],['review','Open ACC review #'+j.number+' ↗']]){
@@ -724,6 +797,9 @@ async function status(){
  const data=await req('status');
  connected=!!data.connected;accountName=data.account||'';reserved=!!data.reserved;
  personalPilot=!!data.personalPilot;
+ freshId=data.freshId||null;
+ listPrevious(data.earlier);
+ nextButton(data.next,!data.job&&!data.ready&&!data.draft&&!reserved);
  if(personalPilot)$('stepSubmit').textContent='Submit';
  senderMail=!!data.senderMail;syncAccount();historyView(data.job);
  $('ready').hidden=!data.ready;
@@ -777,7 +853,7 @@ async function status(){
     $('linkError').textContent='';$('linkReview').disabled=true;lock(true);
     try{
      const data=await req('link-review',{number:$('nativeNumber').valueAsNumber,attempt:r.attempt});
-     $('notice').textContent='';$('ready').hidden=true;historyView(data.job);
+     $('notice').textContent='';$('ready').hidden=true;historyView(data.job);nextButton(data.next);
     }catch(err){$('linkError').textContent=err.message}
     finally{$('linkReview').disabled=false;lock(false)}
    };
@@ -796,7 +872,13 @@ async function status(){
  if(reserved)warn(Error('Another team member is using the live pilot package. You can check files now and submit once their package finishes.'));
  return data.job;
 }
-$('check').onclick=async()=>{$('check').disabled=true;try{historyView((await req('check',{})).job)}catch(e){warn(e)}finally{$('check').disabled=false}};
+$('check').onclick=async()=>{
+ if(busy)return;
+ $('check').disabled=true;$('startOver').disabled=true;
+ try{const data=await req('check',{});historyView(data.job);nextButton(data.next)}
+ catch(e){warn(e)}
+ finally{$('check').disabled=false;$('startOver').disabled=false}
+};
 async function init(){
  empty();step(1);
  const job=await status();

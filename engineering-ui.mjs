@@ -28,9 +28,9 @@ function installSubmissionPage(overview){
  section.innerHTML=`<div class="submit-banner">
   <div><small>M1 &nbsp; / &nbsp; ENGINEERING DELIVERY</small>
    <h1>Submit for review</h1>
-   <p>Check local files or paste an ACC folder link. Prepare the package in 4.1, start the review in ACC, then link its review number here.</p>
+   <p>Choose local files, an ACC folder or files already in 4.1. Check the package, then follow the submission steps for your account.</p>
    <a id="submit-open" target="_blank" rel="noopener">Open submission form &nbsp; ↗</a>
-   <span id="submit-access">Live ACC pilot · One package</span>
+   <span id="submit-access">Live ACC pilot</span>
   </div>
   <div class="submit-route">
    <div><b>4.1</b><div><strong>Issued for review</strong><p>Stage › Discipline › Asset › Revision</p></div></div>
