@@ -101,14 +101,6 @@ export async function prepare(env,a,p,preview=null,actor=null,editing=null,fresh
   if(workflow.copyFilesOptions.enabled&&types.length>1)plan.sortByDC=true;
   if(preview){
    try{checkedAt=rfi?null:await verifyOpen(env,files);}catch(e){plan.issues.push(e.message)}
- if(plan.sortByDC){
-  const options=workflow.copyFilesOptions;
-  if(!options.allowOverride&&(!target.id||options.folderUrn!==target.id))plan.issues.push('This workflow has a fixed destination outside the approved revision folder. Ask Document Control to check the target.');
-  if(target.id){
-   const root=await a.contents(target.id);
-   if(files.some(f=>root.some(row=>eq(row.name,f.name))))plan.issues.push('A file with the same name already exists in the 4.2 revision folder. Check the revision.');
-  }
- }
    return {
     name,checks,checkedAt,plan,...selection,
     workflow:{name:workflow.name,steps:workflow.steps.map(s=>({name:s.name})),copyFilesOptions:{enabled:workflow.copyFilesOptions.enabled}},
@@ -121,7 +113,14 @@ export async function prepare(env,a,p,preview=null,actor=null,editing=null,fresh
  for(const path of plan.paths)routes.push(await a.route(path,plan.aliases));
  const [source,target]=routes;
  if(folder&&folder===target.id)throw Error('Approved files cannot be the submission source.');
-
+ if(plan.sortByDC){
+  const options=workflow.copyFilesOptions;
+  if(!options.allowOverride&&(!target.id||options.folderUrn!==target.id))plan.issues.push('This workflow has a fixed destination outside the approved revision folder. Ask Document Control to check the target.');
+  if(target.id){
+   const root=await a.contents(target.id);
+   if(files.some(f=>root.some(row=>eq(row.name,f.name))))plan.issues.push('A file with the same name already exists in the 4.2 revision folder. Check the revision.');
+  }
+ }
  for(const [i,r] of routes.entries()){
   r.types={};
   for(const type of types){

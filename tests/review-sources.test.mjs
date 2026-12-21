@@ -3,7 +3,24 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Script } from 'node:vm';
 import { ReviewAPS } from '../review-pilot-aps.mjs';
-import { stageFile, checkDecision } from '../review-pilot.mjs';
+import { stageFile, checkDecision, prepare } from '../review-pilot.mjs';
+
+test('mixed preview does not need live folder access and signed-in preflight checks the revision root',async()=>{
+ const entries=['AR000-DWG-XX-000001','BM010-BNM-XX-900001'].map((part,i)=>({
+  name:'M1-102-SAP-CRA-42-'+part,scopeId:'Island-A48',discipline:'ARCH',formats:[i?'.rvt':'.pdf']
+ }));
+ const env={readProject:async k=>k==='midp'?{entries}:{current:{reviews:[{status:'CLOSED'}]}}};
+ const p={company:'ARX',description:'Preview',files:entries.map(e=>({name:e.name+'-R00'+e.formats[0],size:100}))};
+ const workflow={id:'a',name:'ARX_ARCH_REVIEW',status:'ACTIVE',steps:[],copyFilesOptions:{enabled:true,allowOverride:true}};
+ const a={workflows:async()=>[workflow],workflow:async()=>workflow};
+ const preview=await prepare(env,a,p,{});
+ assert.equal(preview.plan?.sortByDC,true,preview.reason);assert.deepEqual(preview.plan.issues,[]);
+ Object.assign(a,{route:async parts=>({actual:parts,id:parts[1],missing:[]}),typeFolder:async()=>null,
+  contents:async id=>id.startsWith('4.2')?[{name:p.files[0].name}]:[],
+  managers:async()=>['a','b'].map(key=>({key,options:[{email:key+'@example.test'}]}))});
+ const checked=await prepare(env,a,p);
+ assert.match(checked.plan.issues[0],/4.2 revision folder/);
+});
 import { workflowChoice } from '../review-routing.mjs';
 import { reviewPayload } from '../review-pilot-core.mjs';
 
