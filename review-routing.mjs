@@ -9,8 +9,11 @@ const folders={
 const stageCodes={'22':2,'32':3,'42':4,'05':5};
 export function folderInfo(names){
  const result={};
+ const inUtilities=names.some(n=>/^(?:[\d.]+[_ -]+)?Utilities$/i.test(n.trim()));
  for(const raw of names){
   const name=raw.toUpperCase().trim().replace(/^[\d.]+[ _-]+/,'').replace(/[^A-Z0-9]+/g,'_');
+  // Fire Fighting is also a network inside Utilities. It is not a second discipline there.
+  if(inUtilities&&name==='FIRE_FIGHTING')continue;
   const stage=/^RIBA_?([2345])(?:_|$)/.exec(name)?.[1];
   const revision=/^R\d{2}$/.test(name)?name:null;
   for(const [k,v] of Object.entries({stage,revision,discipline:folders[name]})){

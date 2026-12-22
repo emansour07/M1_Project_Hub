@@ -1,4 +1,5 @@
 import {ReviewAPS,accLink} from './review-pilot-aps.mjs';
+import {verifiedRevision} from './review-utilities.mjs';
 import {sourceFolder,packagePlan,reviewPayload,approvalResult,eq,fileChecks,isRfiWorkflow,rfiPlan,packageKey} from './review-pilot-core.mjs';
 import {OperationsStore,body,MAX_FILE,CHUNK} from './operations.mjs';
 import {tidpSnapshot} from './tidp-sync.mjs';
@@ -16,7 +17,7 @@ const api=(env,write=false)=>new ReviewAPS(env,write);
 // Read-only summary for the package sender. Never return transfer state or storage credentials.
 function recap(j){
  const route=i=>j.routes?.[i]?.actual?.join(' › ');
- return {company:j.name?.split('_')[0],description:j.notes,revision:j.plan?.revision,
+ return {company:j.name?.split('_')[0],description:j.notes,revision:j.plan?.revision,utility:j.plan?.utility,
   asset:j.plan?.asset,stage:j.plan?.stage,discipline:j.plan?.discipline,
   name:j.name,workflow:j.workflow.name,source:route(0),target:route(1),
   files:j.files.map(f=>({name:f.name,type:f.type,staged:!!f.version})),
@@ -90,7 +91,7 @@ export async function prepare(env,a,p,preview=null,actor=null,editing=null,fresh
  let plan,checkedAt,generatedName,selection;
  try{
   const revision=p.revision||sourceInfo.revision;
-  plan=rfi?rfiPlan(files,{...p,revision}):packagePlan(snapshot.entries,files,revision,p.types,p.destination,checks);
+  plan=rfi?rfiPlan(files,{...p,revision}):packagePlan(snapshot.entries,files,revision,p.types,p.destination,checks,p.utility);
   const {name,description:notes,discipline}=reviewDetails(plan,p,sourceInfo);
   generatedName=name;
   const choice=workflowChoice(active,plan,p,discipline);
@@ -131,7 +132,7 @@ export async function prepare(env,a,p,preview=null,actor=null,editing=null,fresh
    if(!plan.sortByDC&&i===1&&workflow.copyFilesOptions.enabled&&!workflow.copyFilesOptions.allowOverride&&workflow.copyFilesOptions.folderUrn!==dest?.id)plan.issues.push('Workflow copies to a different fixed folder. Choose a workflow with a selectable destination.');
    for(const f of files.filter(f=>f.type===type)){
     if(i===0&&f.sourceId&&dest&&f.sourceFolder===dest.id)f.inPlace=true;
-    if(i===0&&sourceInfo.inReview&&!f.inPlace&&f.sourceFolder!==source.id)throw Error('The 4.1 folder for '+f.name+' differs from its destination. Check the asset, revision and '+type+' folder before submitting.');
+    if(i===0&&sourceInfo.inReview&&!f.inPlace&&f.sourceFolder!==source.id)throw Error('The 4.1 folder for '+f.name+' differs from its destination. '+(plan.utility?'Use '+source.actual.slice(3).concat(type).join(' › ')+'.':'Check the asset, revision and '+type+' folder before submitting.'));
     if(dest&&i===1&&dest.id===f.sourceFolder)throw Error('Approved files cannot be the submission source.');
     if(contents.some(row=>eq(row.name,f.name)&&(!f.sourceId||row.id!==f.sourceId||i===1)))plan.issues.push(f.name+' already exists in '+(i?'4.2':'4.1')+'. Check the revision.');
    }
@@ -149,7 +150,7 @@ export async function prepare(env,a,p,preview=null,actor=null,editing=null,fresh
  if(freshId)summary.freshId=freshId;
  if(voided)summary.voided=voided;
  return {...summary,checks,checkedAt,...selection,signature:await digest(canonical(summary))};
- }catch(e){return {blocked:true,listed,checks,name:generatedName,...selection,destinations:e.destinations,reason:e.message};}
+ }catch(e){return {blocked:true,listed,checks,name:generatedName,...selection,destinations:e.destinations,utilities:e.utilities,reason:e.message};}
 }
 function actionLock(store,j){
  if(!store.claim(j.id,j.state,'busy'))throw Error('This package is already processing.');
@@ -157,7 +158,7 @@ function actionLock(store,j){
 // The service account can move only confirmed files to their verified 4.1 type folders.
 export async function verifyTransfers(service,j,files){
  const path=j.routes?.[0]?.actual;
- if(path?.length!==6||path[0]!=='4.0_Review'||path[1]!=='4.1_Issued_For_Review'||path[5]!==j.plan.revision)throw Error('Unverified 4.1 destination.');
+ if(!verifiedRevision(j.plan,path,0))throw Error('Unverified 4.1 destination.');
  const member=await service.activeSender(j.actor,j.email);
  const revision=await service.route(j.routes[0].actual,j.plan.aliases,false);
  if(!revision.id||revision.id!==j.source||revision.actual.join('/')!==j.routes[0].actual.join('/'))throw Error('The 4.1 revision folder changed. Check the package again.');
@@ -212,8 +213,8 @@ async function advance(a,j,p,request,env){
   if(!j.plan.rfi){
    await verifyOpen(env,j.files,j.voided);
    const snapshot=env.readProject?await env.readProject('midp'):await tidpSnapshot(env);
-   const plan=packagePlan(snapshot.entries,j.files.map(f=>({...f})),j.plan.revision,Object.fromEntries(j.plan.documents.map(d=>[d.number,d.type])),j.plan.key);
-   if(plan.issues.length||plan.key!==j.plan.key||canonical(plan.documents)!==canonical(j.plan.documents)||canonical(plan.warnings)!==canonical(j.plan.warnings||[])||
+   const plan=packagePlan(snapshot.entries,j.files.map(f=>({...f})),j.plan.revision,Object.fromEntries(j.plan.documents.map(d=>[d.number,d.type])),j.plan.key,undefined,j.plan.utility);
+   if(plan.issues.length||plan.key!==j.plan.key||plan.utility!==j.plan.utility||canonical(plan.documents)!==canonical(j.plan.documents)||canonical(plan.warnings)!==canonical(j.plan.warnings||[])||
       (plan.warnings.length&&j.warningAcceptance?.signature!==j.signature))throw Error('The MIDP or warnings changed. Recheck the package.');
   }
   const catalog=j.actor?api(env):a;
@@ -253,7 +254,7 @@ async function fillMissingCopies(j,a,r,missing,save){
  if(Date.now()-j.waitStarted<120000)return;
  const route=j.routes?.[1],path=route?.actual;
  if(!r.id||r.id!==j.reviewId||r.sequenceId!==j.number||r.workflowId!==j.workflow.id||
-    path?.length!==6||path[0]!=='4.0_Review'||path[1]!=='4.2_Approved_Review'||path[5]!==j.plan?.revision||
+    !verifiedRevision(j.plan,path,1)||
     new Set(j.files.map(f=>f.target)).size!==1)throw Error('Review or approved destination could not be confirmed.');
  const dest=await a.route(path,j.plan.aliases,false);
  if(!dest.id||dest.id!==j.target||dest.actual.join('/')!==path.join('/'))throw Error('The approved revision folder changed.');
@@ -274,7 +275,7 @@ async function fillMissingCopies(j,a,r,missing,save){
 // receipt IDs may be filed, even if that folder also contains unrelated packages.
 async function sortApproved(j,a,grouped,receipts,missing){
  const path=j.routes?.[1]?.actual;
- if(path?.length!==6||path[0]!=='4.0_Review'||path[1]!=='4.2_Approved_Review'||path[5]!==j.plan.revision)
+ if(!verifiedRevision(j.plan,path,1))
   throw Error('The 4.2 revision path cannot be verified.');
  const revision=await a.route(path,j.plan.aliases,false);
  if(!revision.id||revision.id!==j.target||revision.actual.join('/')!==path.join('/'))
@@ -356,7 +357,7 @@ export async function checkDecision(j,a,save){
   // Recheck the actual ACC hierarchy before writing approved versions to different folders.
   if(j.routes?.[1]&&j.files.some(f=>!f.copied)){
    const path=j.routes[1].actual;
-   if(path[0]!=='4.0_Review'||path[1]!=='4.2_Approved_Review'||path.length!==6||path[5]!==j.plan.revision)
+   if(!verifiedRevision(j.plan,path,1))
     throw Error('The approved revision path cannot be verified.');
    const revision=await a.route(path,j.plan.aliases,false);
    if(!revision.id||revision.id!==j.target||revision.actual.join('/')!==path.join('/'))
@@ -444,10 +445,9 @@ export async function pilotRoute(app,request,owner){
 export async function ensureReviewFolders(service,plan,index,expected){
  const path=expected.actual;
  const side=['4.1_Issued_For_Review','4.2_Approved_Review'][index];
- if(!side||path.length!==6||path[0]!=='4.0_Review'||path[1]!==side||
+ if(!side||!verifiedRevision(plan,path,index)||
     path.some((name,i)=>!name||!eq(name,plan.paths[index][i])&&!(i===4&&plan.aliases.some(a=>eq(a,name)||name.toUpperCase().startsWith(a.toUpperCase()+'_'))))||
-    !/^R\d{2}$/.test(path[5])||path[5]!==plan.revision||
-    expected.missing.length>4||expected.missing.some((name,i)=>path[path.length-expected.missing.length+i]!==name))
+    expected.missing.length>path.length-2||expected.missing.some((name,i)=>path[path.length-expected.missing.length+i]!==name))
   throw Error('Unverified M1 review folder. Check the package again.');
  const types=Object.entries(expected.types);
  for(const [type,entry] of types){
@@ -526,7 +526,7 @@ async function jobView(j,actor,env){
 }
 function draftView(j){
  const d=recap(j);
- return {editId:j.editId,company:d.company,description:d.description,revision:d.revision,
+ return {editId:j.editId,company:d.company,description:d.description,revision:d.revision,utility:d.utility,
   asset:d.asset,stage:d.stage,rfi:d.rfi,files:d.files,workflow:j.workflow.name,workflowId:j.workflow.id,
   link:accLink(stagedFolder(j)),review:visible(j).review,number:j.number};
 }

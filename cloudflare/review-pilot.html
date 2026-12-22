@@ -232,6 +232,27 @@ progress::-moz-progress-bar{background:linear-gradient(90deg,#3fe0c8,#13857a);bo
 #ready small{display:block;font-size:10.5px;font-weight:700;letter-spacing:.2em;color:var(--gold)}
 #ready>b{display:block;font-size:18px;margin-top:4px}
 details summary{cursor:pointer;font-weight:650}
+.fold{border:1px solid var(--line);background:var(--card);border-radius:12px;margin:8px 0;min-width:0}
+.fold>summary{padding:9px 12px;color:var(--teal);font-size:13px;overflow-wrap:anywhere}
+.fold[open]>summary{border-bottom:1px solid var(--line-2);margin-bottom:8px}
+.fold>div,.fold>ul{margin:0 12px 10px;padding:0;min-width:0}
+.fold>div>.dests{grid-template-columns:1fr;gap:6px;margin:0 0 8px}
+.fold .dests .route p{white-space:normal;overflow-wrap:anywhere}
+.fold .facts{margin:6px 0;overflow-wrap:anywhere}
+#summary .fig{padding:9px 10px;display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 6px}
+#summary .fig strong{font-size:19px}
+#summary .figures{margin-bottom:8px}
+#editor .review-title{padding:9px 12px;margin-bottom:8px}
+#history>.links{margin-bottom:6px}
+#savedFiles{max-height:210px;overflow:auto}
+#history .fold .scroll,#pastBody .fold .scroll{max-height:195px}
+#summary .fold .path{padding:8px 10px;font-size:13px}
+#editor .drop{padding:14px}
+#utilityField select{width:100%}
+#togglePackage{margin-left:auto;padding:5px 11px;min-height:32px;color:var(--teal);font:600 13px var(--ui)}
+#packageBrief{margin:0;overflow-wrap:anywhere;color:var(--muted);font-size:13px}
+#editor:has(#form[hidden])>section:first-child h2{margin-bottom:6px}
+@media(min-width:960px){#editor:has(#form[hidden]){grid-template-columns:minmax(230px,1fr) minmax(0,2.6fr)}}
 .line{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .line label{flex:1;min-width:200px}
 .line .primary{width:auto;margin-top:0}
@@ -320,7 +341,7 @@ button.removeFile:hover{background:#ffdfdf}
 <button type="button" id="copyName">Copy review name</button>
 <p>Workflow &nbsp; <strong id="savedWorkflow"></strong></p></div>
 <div id="native" hidden>
-<details open><summary>Files in 4.1</summary><ul id="savedFiles"></ul></details>
+<details class="fold"><summary id="stagedCount">Files in 4.1</summary><ul id="savedFiles"></ul></details>
 <p id="manualHelp">Select these files and choose <strong>Submit for review</strong> in ACC. Use the exact review name and workflow shown above.</p>
 <div id="approvedBox" class="path"><small>Copy approved files to</small><br><a id="savedApproved" rel="noopener" target="_blank"></a></div>
 <p role="alert" class="problem" id="directMessage" hidden></p>
@@ -331,9 +352,9 @@ button.removeFile:hover{background:#ffdfdf}
 <button id="directSend" class="primary" type="button" disabled>Submit to ACC →</button>
 </div>
 <a id="savedFolder" rel="noopener" target="_blank">Open files in 4.1 ↗</a>
-<form id="linkForm"><h3>Already started the review in ACC?</h3><div class="line"><label>ACC review number<input id="nativeNumber" type="number" min="1" step="1" required placeholder="Enter the review number"></label>
+<details class="fold" id="existingReview"><summary>Already started a review in ACC?</summary><div><form id="linkForm"><div class="line"><label>ACC review number<input id="nativeNumber" type="number" min="1" step="1" required placeholder="Enter the review number"></label>
 <button type="submit" id="linkReview" class="primary">Verify &amp; link review</button></div>
-<p class="hint">Links an existing review for approval tracking. No second review will be created.</p></form>
+<p class="hint">Links an existing review for approval tracking. No second review will be created.</p></form></div></details>
 <p class="problem" role="alert" id="linkError"></p>
 </div>
 <button type="button" id="reuse">Check existing files in 4.1</button></section>
@@ -344,7 +365,7 @@ button.removeFile:hover{background:#ffdfdf}
 <p>Edit the details, file selection or workflow. Check the package again before submitting. Files already in 4.1 stay there.</p>
 <a id="previousReview" hidden target="_blank" rel="noopener"></a></section>
 <div class="grid" id="editor">
-<section><h2><span class="ico gold" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></span>Package</h2>
+<section><h2><span class="ico gold" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></span>Package<button type="button" id="togglePackage" aria-controls="form" aria-expanded="true">Minimize</button></h2><p hidden id="packageBrief"></p>
 <form id="form">
 <div class="fields"><div><label for="company">Company</label><select id="company" required><option value="">Choose company</option><option>ARX</option><option>ATM</option></select></div>
 <div><label for="description">Description</label><input id="description" maxlength="220" required placeholder="e.g. Gatehouse structural drawings" autocomplete="off"></div></div>
@@ -367,6 +388,7 @@ button.removeFile:hover{background:#ffdfdf}
 <p class="hint">Remove only excludes the file from this package. The original file stays in place.</p>
 </div>
 <div id="destinationField" hidden><label for="destination">Confirm asset, stage and discipline</label><select id="destination"></select></div>
+<div id="utilityField" hidden><label for="utility">Utility network</label><select id="utility"></select></div>
 
 <p class="hint" id="sourceHint">One asset, discipline, stage and revision per package.</p>
 <div id="unknown"></div>
@@ -438,6 +460,10 @@ function step(n){
  current=viewing=Math.min(n,4);
  paintSteps();
 }
+function fold(parent,title,open=false){
+ const box=node(parent,'details','','fold');box.open=open;
+ node(box,'summary',title);return node(box,'div','');
+}
 function revisit(k){
  if(busy||k<1||k>current)return;
  if(saved&&k<current&&editableAttempt)return startEdit(editableAttempt,k);
@@ -446,7 +472,7 @@ function revisit(k){
   const d=saved,out=$('pastBody'),dialog=$('pastStep');
   $('pastTitle').textContent=titleAt(k);out.replaceChildren();
   const facts=node(out,'dl','','facts');
-  const pairs=k===1?[['Company',d.company],['Description',d.description],['Asset',d.asset],['Stage',d.stage],['Discipline',d.discipline],['Revision',d.revision]]:
+  const pairs=k===1?[['Company',d.company],['Description',d.description],['Asset',d.asset],['Stage',d.stage],['Discipline',d.discipline],['Utility',d.utility],['Revision',d.revision]]:
    [['Review name',d.name],['Workflow',d.workflow],['4.1',d.source],['4.2',d.target],['Review number',d.reviewNumber]];
   for(const [label,value] of pairs)if(value)row(facts,label,value);
   if(k===2){
@@ -455,8 +481,9 @@ function revisit(k){
     node(out,'strong','MIDP warnings');warningItems(node(out,'ul','','problem'),d.warnings);
    }else node(out,'p','No MIDP warnings recorded.');
   }
-  node(out,'h3',d.files.length+' files');
-  for(const f of d.files)line(out,f.name,[f.type,f.staged?'In 4.1':'Pending'].filter(Boolean).join(' · '));
+  const details=fold(out,d.files.length+' files');
+  const list=node(details,'div','','scroll');
+  for(const f of d.files)line(list,f.name,[f.type,f.staged?'In 4.1':'Pending'].filter(Boolean).join(' · '));
   if(voidAttempt)node(out,'button','Use files in a new draft','primary').onclick=()=>{dialog.close();startEdit(voidAttempt,k)};
   $('olderStep').hidden=k===1;
   $('olderStep').textContent=k>1?'← '+titleAt(k-1):'';
@@ -468,6 +495,7 @@ function revisit(k){
   return;
  }
  viewing=k;paintSteps();
+ if(k===1&&!saved&&$('form').hidden)compactPackage(false);
  const target=saved?(!$('job').hidden?$('job'):$('ready')):k===1?$('form').closest('section'):k===2?$('summary').closest('section'):$('confirm');
  target.tabIndex=-1;target.focus({preventScroll:true});target.scrollIntoView({block:'start'});
 }
@@ -544,6 +572,9 @@ async function readDrop(entries){
  if(!files.length)throw Error('The folder contains no files.');
  return files;
 }
+function resetUtility(){
+ $('utilityField').hidden=true;$('utility').replaceChildren();$('utility').required=false;
+}
 function removeControl(parent,name,action){
  const button=node(parent,'button','Remove','removeFile');
  button.type='button';button.setAttribute('aria-label','Remove '+name+' from this package');
@@ -558,7 +589,7 @@ function removeFile(f){
  if(!local&&!$('selection').hidden&&!$('wholeFolder').checked){
   for(const box of $('selectedFiles').querySelectorAll('input'))if(box.value===f.name)box.checked=false;
  }
- clear();picked();
+ resetUtility();clear();picked();
  $('notice').textContent='Removed '+f.name+' from this package. '+(files.length?'Check the remaining files again.':'Select files to continue.');
  const buttons=$('selectionRows').querySelectorAll('button');
  (buttons[Math.min(index,buttons.length-1)]||$('preview')).focus();
@@ -587,11 +618,19 @@ function addLocal(files){
  picked();resetInput();
 }
 $('restoreFiles').onclick=()=>{
- folderFiles=null;clear();picked();$('notice').textContent='';$('form').requestSubmit();
+ folderFiles=null;resetUtility();clear();picked();$('notice').textContent='';$('form').requestSubmit();
 };
 $('logout').onclick=async()=>{try{await req('logout',{});location.replace('/submit')}catch(e){warn(e)}};
 $('connect').onclick=()=>{try{sessionStorage.setItem('reviewDraft',JSON.stringify({link:$('link').value,local,company:$('company').value,description:$('description').value,hadFiles:local&&localFiles.length>0}))}catch{}};
 $('local').onclick=()=>mode(true);$('acc').onclick=()=>mode(false);$('link').disabled=true;
+function compactPackage(compact){
+ $('form').hidden=compact;$('packageBrief').hidden=!compact;
+ $('togglePackage').textContent=compact?'Expand':'Minimize';
+ $('togglePackage').setAttribute('aria-expanded',String(!compact));
+ $('packageBrief').textContent=[$('company').value,$('description').value.trim(),$('selectionCount').textContent].filter(Boolean).join(' · ')||'Package details';
+}
+$('togglePackage').onclick=()=>compactPackage(!$('form').hidden);
+$('form').addEventListener('invalid',()=>compactPackage(false),true);
 $('form').oninput=clear;
 $('drop').ondragover=e=>{e.preventDefault();if(!busy)$('drop').classList.add('over')};
 $('drop').ondragleave=()=>$('drop').classList.remove('over');
@@ -616,7 +655,7 @@ $('selectedFiles').onchange=()=>{folderFiles=null;picked();clear()};
 $('wholeFolder').onchange=()=>{folderFiles=null;picked();$('selectedFiles').hidden=$('wholeFolder').checked;clear()};
 function inputs(){
  const edit=draft?{editId:draft.editId,useWholeFolder:!$('selection').hidden&&$('wholeFolder').checked,selectedFiles:Array.from($('selectedFiles').querySelectorAll('input:checked'),el=>el.value)}:{};
- return {...edit,freshId,sourceVersions:local?undefined:folderFiles?.map(f=>f.sourceVersion),company:$('company').value,description:$('description').value,workflow:$('workflow').value,destination:$('destination').value,rfi:$('isRfi').checked,asset:$('asset').value,stage:$('stage').value,types:Object.fromEntries(Array.from($('unknown').querySelectorAll('select'),s=>[s.dataset.number,s.value])),revision:$('revision').value,link:local?'':$('link').value,files:local?localFiles.map(f=>({name:f.name,size:f.size})):[]};
+ return {...edit,utility:$('utility').value,freshId,sourceVersions:local?undefined:folderFiles?.map(f=>f.sourceVersion),company:$('company').value,description:$('description').value,workflow:$('workflow').value,destination:$('destination').value,rfi:$('isRfi').checked,asset:$('asset').value,stage:$('stage').value,types:Object.fromEntries(Array.from($('unknown').querySelectorAll('select'),s=>[s.dataset.number,s.value])),revision:$('revision').value,link:local?'':$('link').value,files:local?localFiles.map(f=>({name:f.name,size:f.size})):[]};
 }
 function resetWorkflow(){
  $('choose').hidden=true;$('workflow').replaceChildren();$('workflow').required=false;clear();
@@ -627,8 +666,10 @@ $('workflow').onchange=()=>{
  if(!busy&&$('workflow').value)$('form').requestSubmit();
 };
 $('isRfi').onchange=resetInput;
-$('destination').onchange=()=>{resetWorkflow();if(!busy&&$('destination').value)$('form').requestSubmit()};
+$('destination').onchange=()=>{resetUtility();resetWorkflow();if(!busy&&$('destination').value)$('form').requestSubmit()};
+$('utility').onchange=()=>{clear();if(!busy&&$('utility').value)$('form').requestSubmit()};
 function resetInput(){
+ resetUtility();
  resetWorkflow();$('unknown').replaceChildren();
  $('destinationField').hidden=true;$('destination').replaceChildren();$('destination').required=false;
  $('rfi').hidden=$('rev').hidden=!$('isRfi').checked;$('revision').value='';
@@ -660,6 +701,10 @@ function show(p){
   warningItems(node(box,'ul',''),warnings);
   $('send').classList.add('caution');$('send').textContent='Review warnings before submission';
  }
+ if(p.utilities?.length){
+  $('utilityField').hidden=false;$('utility').required=true;
+  $('utility').replaceChildren(new Option('Choose utility',''),...p.utilities.map(u=>new Option(u,u)));
+ }
  if(p.destinations?.length){
   $('destinationField').hidden=false;$('destination').required=true;
   $('destination').replaceChildren(new Option('Choose destination',''),...p.destinations.map(d=>new Option(d.label,d.key)));
@@ -675,7 +720,7 @@ function show(p){
  const checks=new Map((p.checks||[]).map(c=>[c.name,c])),bad=p.checks?.filter(c=>c.issue).length||0;
  if(p.name){
   const head=node(out,'div','','review-title');node(head,'small','REVIEW NAME');node(head,'b',p.name);
-  if(p.plan&&!p.blocked)node(head,'p',[p.plan.area,p.plan.parcel,p.plan.codes?.label,p.plan.discipline,p.plan.stage&&'Stage '+p.plan.stage,p.plan.revision].filter(Boolean).join(' · '),'meta');
+  if(p.plan&&!p.blocked)node(head,'p',[p.plan.area,p.plan.parcel,p.plan.codes?.label,p.plan.discipline,p.plan.utility,p.plan.stage&&'Stage '+p.plan.stage,p.plan.revision].filter(Boolean).join(' · '),'meta');
   if(p.workflow&&!p.options?.length)node(head,'p',p.workflow.name,'meta');
  }
  if(!p.blocked&&p.plan){
@@ -686,6 +731,7 @@ function show(p){
   else fig(figs,p.plan.issues.length,'Issues',p.plan.issues.length?'red':'green');
  }
  if(p.blocked){
+  compactPackage(false);
   if(p.checks?.length){const list=node(out,'div','','scroll');for(const c of [...p.checks].sort((a,b)=>Number(!!b.issue)-Number(!!a.issue))){const el=line(list,c.name,c.issue||'In MIDP');if(c.issue)el.classList.add('problem')}}
   node(out,'p',p.reason||'This package needs attention.','problem');if(p.reason?.startsWith('Enter the package revision')){$('rev').hidden=false;$('revision').focus()}return
  }
@@ -695,7 +741,8 @@ function show(p){
   const field=node($('unknown'),'label','Type · '+d.number);const sel=node(field,'select','');sel.dataset.number=d.number;
   sel.add(new Option('Choose type',''));for(const v of ['Drawings','Models','Reports','Calculations','Specifications','Lists','Presentations','Quantities','Other'])sel.add(new Option(v,v))
  }
- const dest=node(out,'div','','dests');
+ const filing=fold(out,'Submission details · 4.1 and 4.2 folders');
+ const dest=node(filing,'div','','dests');
  for(const [i,r] of p.routes.entries()){
   const make=[...(r.missing||[]),...Object.values(r.types).filter(d=>!d.id).map(d=>d.name)];
   const card=node(dest,'div','','route'+(i?' approved':''));
@@ -705,15 +752,15 @@ function show(p){
   const counts=Object.entries(r.types).map(([type,folder])=>folder.name+' × '+p.files.filter(f=>f.type===type).length);
   if(counts.length)node(card,'strong',counts.join(' · '));
  }
- if(p.plan.sortByDC)node(out,'p','ACC places approved files in the revision folder. After full approval, M1 checks every minute and sorts them into the 4.2 folders shown above. You can also select Sort now.','path');
+ if(p.plan.sortByDC)node(filing,'p','ACC places approved files in the revision folder. After full approval, M1 checks every minute and sorts them into the 4.2 folders shown above. You can also select Sort now.','path');
  else if(new Set(p.files.map(f=>f.type).filter(Boolean)).size>1&&!p.workflow.copyFilesOptions.enabled)
-  node(out,'p','One ACC review. After full approval, M1 copies the reviewed versions into the matching 4.2 folders. View published markups in the ACC review.','path');
+  node(filing,'p','One ACC review. After full approval, M1 copies the reviewed versions into the matching 4.2 folders. View published markups in the ACC review.','path');
  if(previewOnly)node(out,'p','Sign in with an M1 account authorised to start this workflow.','hint');
- const facts=node(out,'dl','','facts');
+ const facts=node(filing,'dl','','facts');
  row(facts,'Steps',p.workflow.steps.map(s=>s.name).join(' → '));
  if(!previewOnly)row(facts,'Approval alerts','DC specialist');
  if(p.checkedAt)row(facts,'Checked',new Date(p.checkedAt).toLocaleString([], {dateStyle:'medium',timeStyle:'short'}));
- const existing=p.files.filter(f=>f.inPlace).length,list=node(out,'div','','scroll files');
+ const existing=p.files.filter(f=>f.inPlace).length,list=node(fold(out,'Files in this package ('+p.files.length+')',!!bad),'div','','scroll files');
  for(const f of [...p.files].sort((a,b)=>Number(!!checks.get(b.name)?.issue)-Number(!!checks.get(a.name)?.issue))){
   const c=checks.get(f.name),bits=[f.type||'Type pending',f.sourceVersion?'ACC v'+f.sourceVersion.split('version=').pop():mb(f.size)];
   if(f.sourceVersion&&!previewOnly)bits.push(f.inPlace?'in 4.1':'copy to 4.1');
@@ -729,7 +776,7 @@ function show(p){
   const steps=[];
   if(team)steps.push(personalPilot?'Prepare the files in 4.1, then confirm the submission from this form with your Autodesk account.':'M1 prepares the files in 4.1. You start the review in ACC and enter its number here.');
   if(!p.plan.sortByDC)steps.push('After full approval, M1 checks the copies in 4.2 and transfers any missing files.');
-  node(out,'p',steps.join(' '),'hint');
+  node(filing,'p',steps.join(' '),'hint');
   $('confirm').hidden=!!p.plan.issues.length||reserved||team&&!connected;if(!$('confirm').hidden)step(3)
  }
 }
@@ -741,7 +788,7 @@ $('form').onsubmit=async e=>{
 };
 $('agree').onchange=()=>$('send').disabled=!$('agree').checked||busy;
 function showDraft(data){
- draft=data;saved=editableAttempt=voidAttempt=null;
+ compactPackage(false);draft=data;saved=editableAttempt=voidAttempt=null;
  $('job').hidden=$('ready').hidden=true;$('editor').hidden=$('draftBanner').hidden=false;
  $('draftHeading').textContent=data.number?'New draft from voided review #'+data.number:'Edit package';
  $('previousReview').hidden=!data.review;
@@ -830,7 +877,8 @@ function priorCard(card,j){
   if(!link)continue;
   const a=node(actions,'a',title);a.href=link;a.target='_blank';a.rel='noopener';
  }
- for(const f of j.files)line(card,f,j.missing?.includes(f)?(j.state==='removed'?'Copied to 4.2 · later removed':'Waiting for 4.2'):'');
+ const list=fold(card,j.files.length+' files');
+ for(const f of j.files)line(list,f,j.missing?.includes(f)?(j.state==='removed'?'Copied to 4.2 · later removed':'Waiting for 4.2'):'');
 }
 function listPrevious(items=[]){
  $('earlier').hidden=!items.length;
@@ -852,6 +900,7 @@ function historyView(j){
  const [,tone,at]=STATES[j.state]||[j.state,'',3];
  saved=j.recap;$('editor').hidden=true;$('job').hidden=false;$('jobname').textContent=j.name;step(at);
  $('jobstate').textContent=j.recap?.needsInitiator?'Initiator action required':labelFor(j);$('jobstate').className='state '+(j.recap?.needsInitiator?'red':tone);
+ const keepOpen=$('history').querySelector('.fold')?.open;
  const out=$('history');out.replaceChildren();
  const msg=node(out,'p',j.workflow+' · '+(j.message||'Check the review status before continuing.'));
  if(j.state==='attention')msg.className='problem';
@@ -863,19 +912,20 @@ function historyView(j){
   if(key==='target'&&j.state==='removed')continue;
   if(!j[key])continue;const a=node(links,'a',text);a.href=j[key];a.target='_blank';a.rel='noopener';
  }
+ const detail=fold(out,'Submission details · '+j.files.length+' files',!!keepOpen);
  if(j.recap?.updates?.length){
-  node(out,'h3','Your review updates');
+  node(detail,'h3','Your review updates');
   for(const u of [...j.recap.updates].reverse()){
    const status={accepted:'Email accepted by mail service',unconfirmed:'Email unconfirmed',sending:'Email being processed',pending:senderMail?'Email queued':'Dashboard only · email off',superseded:'Newer update available'};
-   line(out,u.title,new Date(u.at).toLocaleString()+' · '+(status[u.mail]||'Dashboard only'));
+   line(detail,u.title,new Date(u.at).toLocaleString()+' · '+(status[u.mail]||'Dashboard only'));
   }
  }
- if(j.notifications?.length)line(out,'DC specialist','Email · '+[...new Set(j.notifications.map(n=>n.status))].join(' / '));
+ if(j.notifications?.length)line(detail,'DC specialist','Email · '+[...new Set(j.notifications.map(n=>n.status))].join(' / '));
  if(j.state==='approved'&&j.notifications?.every(n=>n.status==='pending')&&j.target){
-  const draft=node(node(out,'p',''),'a','Prepare email to DC specialist');
+  const draft=node(node(detail,'p',''),'a','Prepare email to DC specialist');
   draft.href='mailto:'+j.notifications.map(n=>encodeURIComponent(n.email)).join(',')+'?subject='+encodeURIComponent('M1 · Approved review #'+j.number+' · '+j.name)+'&body='+encodeURIComponent('Dear DC specialist,\n\nThe approved package is available in 4.2.\n\n'+j.name+'\n'+j.target+'\n'+j.review);
  }
- const files=node(out,'div','','scroll');
+ const files=node(detail,'div','','scroll');
  for(const f of j.files)line(files,f.name,j.state==='removed'&&j.missing?.includes(f.name)?'Copied to 4.2 · later removed':j.approved&&j.missing?(j.missing.includes(f.name)?'Waiting for 4.2':'Verified in 4.2'):f.staged?'Staged in 4.1':'Pending');
 }
 $('cancelWarning').onclick=()=>$('warningDialog').close();
@@ -1050,6 +1100,8 @@ async function status(){
     };
    }
    saved=r.recap;$('editor').hidden=true;step(3);
+   $('stagedCount').textContent='Files in 4.1 ('+r.files.length+')';
+   $('existingReview').open=!r.direct||!!r.directNumber;
    $('savedFiles').replaceChildren();
    for(const file of r.files){
     const row=node($('savedFiles'),'li','','pickRow');node(row,'span',file);

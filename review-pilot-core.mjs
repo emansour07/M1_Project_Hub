@@ -1,7 +1,8 @@
 import {assetCodes} from './asset-names.mjs';
+import {networks,utilityName} from './review-utilities.mjs';
 import {reviewFolders} from './acc-folders-data.mjs';
 import {PROJECT} from './operations-aps.mjs';
-const routes={ARCH:'Architecture',STR:'Structure',MECH:'Mechanical',ELE:'Electrical',PLU:'Plumbing',FFI:'Fire_Fighting',FLS:'Fire_&_Life_Safety',BMS:'BMS',WUT:'Utilities',CHW:'Utilities',DRT:'Roads',SWD:'Utilities',GEO:'Geotechnical',EWK:'Earthworks',LAN:'Landscaping',LAND:'Landscaping',ELV:'Low_Current_ICT_Security',MAR:'Marine',GEN:'General_Reports'};
+const routes={ARCH:'Architecture',STR:'Structure',MECH:'Mechanical',ELE:'Electrical',PLU:'Plumbing',FFI:'Fire_Fighting',FLS:'Fire_&_Life_Safety',BMS:'BMS',WUT:'Utilities',CHW:'Utilities',DRT:'Roads',DUT:'Utilities',SWD:'Utilities',GEO:'Geotechnical',EWK:'Earthworks',LAN:'Landscaping',LAND:'Landscaping',ELV:'Low_Current_ICT_Security',MAR:'Marine',GEN:'General_Reports'};
 const stages={'22':2,'32':3,'42':4,'05':5};
 export const eq=(x,y)=>String(x).toUpperCase()===String(y).toUpperCase();
 import {packageKey,fileChecks} from './review-file-checks.mjs';
@@ -39,6 +40,7 @@ function resolveDestination(entries,byNumber,files,selected){
  const hints=new Set();
  for(const {name} of files){
   const n=packageKey(name),hits=byNumber.get(n)||[];
+  if(/^M1-[A-Z0-9]{3}-[A-Z0-9]{3}-ESU-\d{2}-/.test(n)&&!prefix.test(n))throw Error('Invalid utility stage '+n.split('-')[4]+'. Check the document number against the MIDP before submitting.');
   const parts=prefix.exec(n);
   if(parts)hints.add(parts[1]+'/'+parts[2]+'/'+parts[3]);
   if(!hits.length)continue;
@@ -68,10 +70,10 @@ function resolveDestination(entries,byNumber,files,selected){
  if(!matches.length)throw Error('No matching M1 folder for this parcel, asset and stage. Check the file codes and split mixed packages.');
  if(selected&&matches.some(r=>r.key===selected))return choices.get(selected);
  const error=Error('Select the package destination and check again.');
- error.destinations=matches.map(r=>({key:r.key,label:[r.area,r.codes.label,'RIBA '+stages[r.stage],routes[r.discipline]+' ('+r.discipline+')'].join(' · ')})).sort((a,b)=>a.label.localeCompare(b.label));
+ error.destinations=matches.map(r=>({key:r.key,label:[r.area,r.codes.label,'RIBA '+stages[r.stage],networks(r)?(['DRT','DUT'].includes(r.discipline)?'Dry utilities':'Wet utilities'):routes[r.discipline]+' ('+r.discipline+')'].join(' · ')})).sort((a,b)=>a.label.localeCompare(b.label));
  throw error;
 }
-export function packagePlan(entries,files,revision,types={},selected='',checks=fileChecks(entries,files)){
+export function packagePlan(entries,files,revision,types={},selected='',checks=fileChecks(entries,files),selectedUtility){
  if(!Array.isArray(files)||!files.length||files.length>100)throw Error('Choose 1–100 files in one package.');
  const inferred=[...new Set(files.map(f=>f.name?.toUpperCase().match(/-(R\d{2})\.[^.]+$/)?.[1]).filter(Boolean))];
  if(inferred.length>1)throw Error('Separate the revisions into different packages.');
@@ -111,19 +113,21 @@ export function packagePlan(entries,files,revision,types={},selected='',checks=f
   if(missing.length)warnings.push({name:d.number,issue:'Missing '+missing.join(', '),fix:'Add the missing format(s) for the same document number and revision.'});
  }
  const {codes,stage,area,scopeId,discipline,asset}=group;
+ const utility=utilityName(group,numbers.values(),selectedUtility,byNumber);
  const root='4.1_Issued_For_Review',tree=reviewFolders.tree[root];
  const folder=Object.keys(tree).find(k=>k.includes('_RIBA_'+stages[stage]));
- const branch=Object.keys(tree[folder]||{}).find(k=>k.endsWith('_'+routes[discipline]));
+ const branch=Object.keys(tree[folder]||{}).find(k=>k.endsWith('_'+(utility?'Utilities':routes[discipline])));
  if(!branch)throw Error('The M1 folder guide has no confirmed discipline path for this stage.');
  const external=scopeId.includes('-EW-');
- const aliases=external?[area]:[codes.contract,scopeId.split('-').at(-1),asset].filter(Boolean);
+ const aliases=utility?[]:external?[area]:[codes.contract,scopeId.split('-').at(-1),asset].filter(Boolean);
  const paths=[root,'4.2_Approved_Review'].map((side,i)=>{
   const twin=k=>i?k.replace(/^4\.1/,'4.2'):k;
+  if(utility)return ['4.0_Review',side,twin(folder),twin(branch),area,utility,revision];
   const parent=Object.keys(reviewFolders.tree[side][twin(folder)]?.[twin(branch)]||{});
   const route=aliases.map(a=>parent.find(k=>eq(k,a)||k.toUpperCase().startsWith(a.toUpperCase()+'_'))).find(Boolean)||(external?area:asset);
   return ['4.0_Review',side,twin(folder),twin(branch),route,revision];
  });
- return {...group,aliases,paths,revision,issues,warnings,documents:[...numbers.values()],suggested:'RIBA '+stages[stage]+' · '+codes.label+' · '+discipline+' · '+revision};
+ return {...group,...(utility?{utility}:{}),aliases,paths,revision,issues,warnings,documents:[...numbers.values()],suggested:'RIBA '+stages[stage]+' · '+codes.label+' · '+discipline+' · '+revision};
 }
 export function reviewPayload(job){
  const options=job.workflow.copyFilesOptions;

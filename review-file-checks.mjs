@@ -2,6 +2,8 @@
 export function packageKey(name){
  const p=name.toUpperCase().replace(/\.[^.]+$/,'').replace(/-R\d{2}$/,'').split('-');
  if(p.length===9&&p[0]==='M1'){
+  // A wrapped sequence cell in the utility TIDP can start with an Excel line break.
+  if(p[3]==='ESU'&&/^[\r\n]+\d{6}$/.test(p[8]))p[8]=p[8].trimStart();
   if(p[6]==='PDF')p[6]='DWG';
   if(/^BM\d{3}$/.test(p[5])&&p[6]==='BGM')p[6]='BNM';
  }
