@@ -82,7 +82,8 @@ export async function prepare(env,a,p,preview=null,actor=null,editing=null,fresh
  ]);
  if(rfi&&!active.some(isRfiWorkflow))throw Error('There is no active RFI workflow in M1.');
  if(sourceInfo.approved)throw Error('This link is in 4.2 Approved Review. Paste the 4.1 revision or file-type folder link.');
- let files=folder?await (preview?preview.reader:a).inputs(folder,rfi):p.files?.map(({name,size})=>{
+ const sourceParents=new Map();
+ let files=folder?await reader.inputs(folder,rfi,sourceParents,sourceInfo.reviewRoot):p.files?.map(({name,size})=>{
   if(typeof name!=='string'||!Number.isSafeInteger(size)||size<=0||size>MAX_FILE)throw Error('Use files up to 512 MB each.');
   return {name,size};
  });
@@ -107,8 +108,9 @@ export async function prepare(env,a,p,preview=null,actor=null,editing=null,fresh
    return options.get(id);
   });
  }
- if(!files?.length||files.length>100)throw Error('Select 1–100 files.');
- const listed=folder?files.map(({name,sourceVersion})=>({name,sourceVersion})):undefined;
+ if(!files?.length||(!folder&&files.length>100))throw Error(folder?'No files found in this ACC folder or its subfolders.':'Select 1–100 files.');
+ const listed=folder?files.map(({name,sourceVersion,sourcePath})=>({name,sourceVersion,sourcePath})):undefined;
+ if(files.length>100)return {blocked:true,listed,reason:'Found '+files.length+' files. Remove files to keep up to 100 for one package or link a smaller folder.'};
 
  if(!rfi&&!snapshot?.entries?.length)throw Error('Refresh the MIDP before submitting.');
  const checks=rfi?[]:fileChecks(snapshot.entries,files);
@@ -148,6 +150,13 @@ export async function prepare(env,a,p,preview=null,actor=null,editing=null,fresh
   rfi?null:verifyOpen(env,files).then(result=>{checkedAt=addOpenWarnings(plan,result)},e=>{plan.issues.push(e.message)})
  ]);
  const [source,target]=routes;
+ // Confirm the revision by ACC ID, whether the link is above or below it.
+ function underRevision(id){
+  if(!source.id)return false;
+  if(folder===source.id||sourceInfo.ancestorIds?.includes(source.id))return true;
+  for(let parent=id;parent;parent=sourceParents.get(parent))if(parent===source.id)return true;
+  return false;
+ }
  if(folder&&folder===target.id)throw Error('Approved files cannot be the submission source.');
  if(plan.sortByDC){
   const options=workflow.copyFilesOptions;
@@ -170,7 +179,7 @@ export async function prepare(env,a,p,preview=null,actor=null,editing=null,fresh
    if(!plan.sortByDC&&i===1&&workflow.copyFilesOptions.enabled&&!workflow.copyFilesOptions.allowOverride&&workflow.copyFilesOptions.folderUrn!==dest?.id)plan.issues.push('Workflow copies to a different fixed folder. Choose a workflow with a selectable destination.');
    for(const f of files.filter(f=>f.type===type)){
     if(i===0&&f.sourceId&&dest&&f.sourceFolder===dest.id)f.inPlace=true;
-    if(i===0&&sourceInfo.inReview&&!f.inPlace&&f.sourceFolder!==source.id)throw Error('The 4.1 folder for '+f.name+' differs from its destination. '+(plan.utility?'Use '+source.actual.slice(3).concat(type).join(' › ')+'.':'Check the asset, revision and '+type+' folder before submitting.'));
+    if(i===0&&sourceInfo.inReview&&!f.inPlace&&!underRevision(f.sourceFolder))throw Error('The 4.1 folder for '+f.name+' differs from its destination. '+(plan.utility?'Use '+source.actual.slice(3).concat(type).join(' › ')+'.':'Check the asset, revision and '+type+' folder before submitting.'));
     if(dest&&i===1&&dest.id===f.sourceFolder)throw Error('Approved files cannot be the submission source.');
     const collision=contents.find(row=>eq(row.name,f.name)&&(!f.sourceId||row.id!==f.sourceId||i===1));
     if(collision){
@@ -818,7 +827,7 @@ export async function packageRoute(env,request,actor=null){
    if(op==='preview'){
     if(!actor||plan.blocked||plan.needsDestination)return json(plan);
     const {workflow,recipients,files,folder,actor:identity,...display}=plan;
-    return json({...display,recipients:['DC specialist'],files:files.map(({name,type,size,sourceVersion,inPlace})=>({name,type,size,sourceVersion,inPlace,midpTitle:stagedTitle(plan.plan,name)})),
+    return json({...display,recipients:['DC specialist'],files:files.map(({name,type,size,sourceVersion,sourcePath,inPlace})=>({name,type,size,sourceVersion,sourcePath,inPlace,midpTitle:stagedTitle(plan.plan,name)})),
      workflow:{name:workflow.name,steps:workflow.steps.map(s=>({name:s.name})),copyFilesOptions:{enabled:workflow.copyFilesOptions.enabled,condition:workflow.copyFilesOptions.condition}}});
    }
    if(actor&&env.M1_TEAM_REVIEWS==='enabled')await api(env).activeSender(actor.id,actor.email);

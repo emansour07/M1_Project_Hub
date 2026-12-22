@@ -19,7 +19,7 @@ test('the submission form script parses and every element it uses is on the page
 });
 
 test('upload and submission alerts need confirmed states, respect mute and send no review details to the desktop',async()=>{
- const controls={},chimes=[],notes=[],settings=new Map();
+ const controls={alertMenu:{dataset:{}}},chimes=[],notes=[],settings=new Map();
  const $=id=>controls[id]??={hidden:false,focus(){this.focused=true},scrollIntoView(){}};
  const document={hidden:true,title:'M1',hasFocus:()=>false,addEventListener(){}};
  class Notification{
@@ -44,7 +44,7 @@ test('upload and submission alerts need confirmed states, respect mute and send 
  ui.submissionDone({state:'review',name:'No number'});
  assert.equal($('milestone').hidden,true);
  assert.equal(chimes.length,0);
- assert.equal($('packageDesktop').checked,false);
+ assert.equal($('packageDesktop').checked,true);
  $('packageDesktop').checked=true;
  await $('packageDesktop').onchange();
  ui.filesReady({count:14,native:true,direct:true});
@@ -54,6 +54,7 @@ test('upload and submission alerts need confirmed states, respect mute and send 
  assert.match(document.title,/Files ready in 4.1/);
  assert.equal(notes.length,1);
  assert.equal(notes[0].options.silent,true);
+ assert.equal(notes[0].options.requireInteraction,true);
  notes[0].onclick();
  assert.ok($('ready').focused);
  assert.equal(document.title,'M1');
@@ -74,6 +75,20 @@ test('upload and submission alerts need confirmed states, respect mute and send 
  await Promise.resolve();
  assert.equal(notes.length,2);
  assert.equal($('milestoneTitle').textContent,'ACC review linked');
+ await $('testDesktop').onclick();
+ assert.equal(notes[2].title,'M1 · Test alert');
+ notes[2].onclick();
+ assert.equal(notes[2].closed,true);
+ assert.equal($('milestone').hidden,false);
+ document.hasFocus=()=>false;
+ ui.submissionDone({state:'review',number:185,name:'Other app in front',review:'url'});
+ await Promise.resolve();
+ assert.equal(notes[3].title,'M1 · Submitted to ACC');
+ $('packageDesktop').checked=false;await $('packageDesktop').onchange();
+ assert.equal(notes[3].closed,true);
+ ui.filesReady({count:2,native:true,direct:true});
+ await Promise.resolve();
+ assert.equal(notes.length,4);
 });
 test('back and return preserve the selection and never submit or reload a package',()=>{
  const controls={},element=()=>({

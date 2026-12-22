@@ -329,6 +329,9 @@ button.removeFile:hover{background:#ffdfdf}
 #packageAlerts[open] summary{color:var(--teal);border-color:var(--teal)}
 #packageAlerts>div{position:absolute;right:0;top:calc(100% + 8px);width:min(282px,86vw);padding:16px;border-radius:16px;border:1px solid var(--line);background:var(--card);box-shadow:0 14px 42px #001c2530}
 #packageAlerts label{margin:0 0 12px;font-size:14px}
+#packageAlerts summary[data-enabled="true"]{color:var(--teal);border-color:var(--teal)}
+#testDesktop{margin-top:12px;width:100%}
+@media(max-width:620px){#packageAlerts .wideAlert{display:none}}
 #alertHelp{font-size:12px;line-height:1.45;margin:0;color:var(--muted)}
 #milestone{position:fixed;z-index:20;bottom:max(18px,env(safe-area-inset-bottom));right:18px;width:min(390px,calc(100vw - 36px));background:var(--card);color:var(--ink);border:1px solid var(--line);border-left:5px solid var(--teal);border-radius:18px;padding:18px;box-shadow:0 14px 56px #02172142}
 #milestone strong{display:block;font:700 19px var(--ui);padding-right:28px}
@@ -339,10 +342,11 @@ button.removeFile:hover{background:#ffdfdf}
 </style></head><body><main>
 <div class="topbar"><div class="brand"><i aria-hidden="true">M1</i>ENGINEERING DELIVERY</div>
 <details id="packageAlerts">
- <summary class="theme-toggle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 5-2 6-2 8h16c0-2-2-3-2-8M10 21a3 3 0 0 0 4 0"/></svg>Alerts</summary>
+ <summary id="alertMenu" aria-label="Alert settings" class="theme-toggle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 5-2 6-2 8h16c0-2-2-3-2-8M10 21a3 3 0 0 0 4 0"/></svg><span class="wideAlert" id="alertLabel">Desktop alerts</span></summary>
  <div><label class="check"><input type="checkbox" id="packageSound" checked>Play a chime</label>
- <label class="check"><input type="checkbox" id="packageDesktop">Desktop notifications</label>
- <p id="alertHelp" role="status">Get notified when files are ready and when ACC confirms your review. Keep this tab open.</p></div>
+ <label class="check"><input type="checkbox" id="packageDesktop">Show alerts over other apps</label>
+ <p id="alertHelp" role="status">Allow desktop notifications for uploads and submissions. Keep this tab open.</p>
+ <button type="button" id="testDesktop" class="secondary">Enable &amp; test desktop alert</button></div>
 </details>
 <button type="button" class="theme-toggle" id="theme" aria-label="Dark theme" aria-pressed="false"><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><span id="themeLabel" aria-hidden="true">Light</span></button></div>
 
@@ -436,7 +440,7 @@ button.removeFile:hover{background:#ffdfdf}
 <div class="path" id="selection" hidden><strong>Include from 4.1</strong><div id="selectedFiles"></div>
 <p class="hint">Untick files to leave them out of this review.</p>
 <label class="check"><input type="checkbox" id="wholeFolder">Use every current file in this folder instead, including any new versions</label></div>
-<p id="folderHint" hidden class="path"><strong>One M1 package</strong> Link a 4.1 revision folder with its type folders, a single type folder, or another M1 folder containing loose files. Files already in the correct 4.1 folders stay there. Other originals stay in their source folder.</p>
+<p id="folderHint" hidden class="path"><strong>One M1 package</strong> The link includes all subfolders, whatever their names or depth. Check the list and keep up to 100 files. Files already in the correct 4.1 folders stay there. M1 sorts the rest by type in 4.1 and files approved copies in 4.2.</p>
 <div id="reviewFiles" hidden>
 <div class="jobhead"><strong id="selectionCount" aria-live="polite"></strong><button type="button" id="restoreFiles" hidden>Restore folder selection</button></div>
 <div id="selectionRows" class="scroll"></div>
@@ -511,21 +515,38 @@ function saveAlertPref(key,value){
 $('packageSound').checked=alertPref('sound','on')==='on';
 const desktopSupported='Notification' in window&&'requestPermission' in Notification;
 $('packageDesktop').disabled=!desktopSupported;
-$('packageDesktop').checked=desktopSupported&&Notification.permission==='granted'&&alertPref('desktop','off')==='on';
-if(!desktopSupported)$('alertHelp').textContent='This browser supports in-page alerts only. Keep the tab open.';
+$('packageDesktop').checked=desktopSupported&&Notification.permission==='granted'&&alertPref('desktop','on')==='on';
+function desktopControls(){
+ const enabled=$('packageDesktop').checked;
+ $('alertMenu').dataset.enabled=String(enabled);
+ $('alertLabel').textContent=enabled?'Desktop alerts on':'Desktop alerts';
+ $('testDesktop').hidden=!desktopSupported;
+ $('testDesktop').textContent=enabled?'Test desktop alert':'Enable & test desktop alert';
+ $('alertHelp').textContent=!desktopSupported?'This browser supports in-page alerts only.':
+  enabled?'Keep this tab open. You can switch to another app. If the test banner is missing, check Windows notifications for your browser and Do not disturb.':
+  Notification.permission==='denied'?'Allow notifications for this site in your browser settings, then try again.':
+  'Allow desktop notifications for uploads and submissions. Keep this tab open.';
+}
+desktopControls();
 $('packageDesktop').onchange=async()=>{
  const box=$('packageDesktop');
  if(box.checked){
-  box.disabled=true;
+  box.disabled=$('testDesktop').disabled=true;
   try{
    box.checked=Notification.permission==='granted'||await Notification.requestPermission()==='granted';
-  }catch{box.checked=false}finally{box.disabled=false}
-  $('alertHelp').textContent=box.checked?'Desktop alerts are on for this form. Keep the tab open.':'Allow notifications in your browser settings. In-page alerts still work.';
- }else{
-  closeDesktopNotice();
-  $('alertHelp').textContent='You will still see updates on this page.';
- }
+  }catch{box.checked=false}finally{box.disabled=$('testDesktop').disabled=false}
+ }else closeDesktopNotice();
  saveAlertPref('desktop',box.checked);
+ desktopControls();
+};
+$('testDesktop').onclick=async()=>{
+ if(!$('packageDesktop').checked||Notification.permission!=='granted'){
+  $('packageDesktop').checked=true;
+  await $('packageDesktop').onchange();
+ }
+ if(!$('packageDesktop').checked)return;
+ enableChime();
+ notifyDesktop('Test alert','Return to the M1 submission form',null,await ring(),true);
 };
 document.addEventListener('click',event=>{if(!$('packageAlerts').contains(event.target))$('packageAlerts').open=false});
 document.addEventListener('keydown',event=>{if(event.key==='Escape')$('packageAlerts').open=false});
@@ -588,21 +609,29 @@ function showMilestone(title,body,action,target){
  if(document.hidden||!document.hasFocus())document.title='● '+title+' · M1';
  ring().then(sounded=>notifyDesktop(title,action,target,sounded)).catch(()=>{});
 }
-function notifyDesktop(title,action,target,sounded){
- if(alertTarget!==target||(!document.hidden&&document.hasFocus())||!$('packageDesktop').checked||!desktopSupported||Notification.permission!=='granted')return;
+function notifyDesktop(title,action,target,sounded,test=false){
+ if(!test&&(alertTarget!==target||(!document.hidden&&document.hasFocus())))return;
+ if(!$('packageDesktop').checked||!desktopSupported||Notification.permission!=='granted')return;
  // Keep document names and project details off the lock screen.
- const options={body:action+' in the M1 submission form.',tag:'m1-package-update',silent:sounded||!$('packageSound').checked};
+ const options={body:test?action:action+' in the M1 submission form.',tag:test?'m1-alert-test':'m1-package-update',requireInteraction:!test,silent:sounded||!$('packageSound').checked};
+ const fallback=()=>{
+  const failed=()=>{$('alertHelp').textContent='Desktop alert unavailable. Check browser and Windows notification settings.'};
+  if(typeof team==='undefined'||!team||!('serviceWorker' in navigator))return failed();
+  deviceRegistration().then(reg=>{
+   if((test||alertTarget===target)&&$('packageDesktop').checked)
+    return reg.showNotification('M1 · '+title,{...options,data:{packageUpdate:true}});
+  }).catch(failed);
+ };
  try{
   const notice=new Notification('M1 · '+title,options);
-  notice.onclick=()=>{if(notice===desktopNotice){window.focus();goToMilestone()}};
-  desktopNotice=notice;
- }catch{
-  // Mobile browsers may only support notifications from a service worker.
-  if(team&&'serviceWorker' in navigator)deviceRegistration().then(reg=>{
-   if(alertTarget===target&&$('packageDesktop').checked&&document.hidden)
-    return reg.showNotification('M1 · '+title,{...options,data:{packageUpdate:true}});
-  }).catch(()=>{});
- }
+  notice.onerror=fallback;
+  notice.onclick=()=>{
+   window.focus();
+   if(test)notice.close();
+   else if(notice===desktopNotice)goToMilestone();
+  };
+  if(!test)desktopNotice=notice;
+ }catch{fallback()}
 }
 function filesReady(r){
  if(!r?.native||!r.count||r.directMessage||r.directNumber)return;
@@ -785,6 +814,7 @@ function picked(){
   const row=node(rows,'div','','pickRow'),title=node(row,'span',file.name);
   const path=local&&(file.webkitRelativePath||localPaths.get(file));
   if(path&&path.includes('/'))node(title,'small',path.slice(0,path.lastIndexOf('/')));
+  if(!local&&file.sourcePath)node(title,'small',file.sourcePath);
   node(title,'small',local?mb(file.size):'ACC · v'+file.sourceVersion.split('version=').pop());
   removeControl(row,file.name,()=>removeFile(file));
  }
@@ -1007,6 +1037,7 @@ function show(p){
  const existing=p.files.filter(f=>f.inPlace).length,list=node(fold(filing,'Files in this package ('+p.files.length+')'),'div','','scroll files');
  for(const f of [...p.files].sort((a,b)=>Number(!!checks.get(b.name)?.issue)-Number(!!checks.get(a.name)?.issue))){
   const c=checks.get(f.name),bits=[f.type||'Type pending',f.sourceVersion?'ACC v'+f.sourceVersion.split('version=').pop():mb(f.size)];
+  if(f.sourcePath)bits.push(f.sourcePath);
   if(f.sourceVersion&&!previewOnly)bits.push(f.inPlace?'in 4.1':'copy to 4.1');
   const el=line(list,f.name,bits.join(' · '));
   if(f.midpTitle!==undefined)node(el,'small',f.midpTitle?'4.1 Description · '+f.midpTitle:'4.1 Description unchanged · no unique MIDP title');

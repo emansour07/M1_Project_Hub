@@ -9,6 +9,18 @@ const tip=r=>r.relationships?.tip?.data?.id;
 export const accLink=folder=>'https://acc.autodesk.eu/docs/files/projects/'+PROJECT+'?folderUrn='+q(folder);
 export class ReviewAPS extends OperationsAPS {
  constructor(env,write=false,transport){super(env,write?['data:read','data:write','data:create']:['data:read'],transport);this.callLimit=96;}
+ // Tree reads are bounded by the selected M1 hierarchy, not the operation
+ // budget. Writes and all other operations keep their existing limits.
+ withinBudget(path,method){
+  const prefix=this.base+'/folders/';
+  if(method==='GET'&&path.startsWith(prefix)&&/^[^/?]+(?:\/contents\?page\[limit\]=200&page\[number\]=\d+)?$/.test(path.slice(prefix.length)))return true;
+  // Up to 100 distinct source folders, plus 4.1 destinations.
+  if(method==='GET'&&path.startsWith('/bim360/docs/v1/projects/'+PROJECT+'/folders/')&&path.endsWith('/permissions')){
+   this.permissionReads=(this.permissionReads||0)+1;
+   return this.permissionReads<=200;
+  }
+  return super.withinBudget(path,method);
+ }
  // Readers are scoped to one request and one identity. Share concurrent reads
  // only, never a completed folder listing or a response across a mutation.
  async token(){
@@ -103,14 +115,16 @@ export class ReviewAPS extends OperationsAPS {
   });
  }
  async contents(folder){
-  const results=[];
-  for(let page=0;page<10;page++){
+  const results=[],pages=new Set();
+  for(let page=0;;page++){
    const d=await this.call(this.base+'/folders/'+q(folder)+'/contents?page[limit]=200&page[number]='+page);
    if(!Array.isArray(d.data))throw Error('Could not read the ACC folder.');
+   const first=d.data[0]?.id;
+   if((d.links?.next&&!first)||(first&&pages.has(first)))throw Error('ACC returned an incomplete folder listing. Check the folder again.');
+   pages.add(first);
    results.push(...d.data.map(r=>({id:r.id,name:nameOf(r),type:r.type,version:tip(r)})));
    if(!d.links?.next)return results;
   }
-  throw Error('Choose a smaller folder.');
  }
  async projectFiles(){
   if(this.root)return this.root;
@@ -125,9 +139,11 @@ export class ReviewAPS extends OperationsAPS {
   throw Error('Cannot verify the M1 Project Files folder.');
  }
  async sourceInfo(folder){
-  const path=[];
+  const path=[],ancestors=new Set();
   let id=folder;
-  for(let i=0;i<16&&id&&id!==this.root;i++){
+  while(id&&id!==this.root){
+   if(ancestors.has(id))throw Error('ACC returned a circular source folder path.');
+   ancestors.add(id);
    const d=(await this.call(this.base+'/folders/'+q(id))).data;
    if(d?.id!==id)throw Error('Could not confirm the M1 source folder.');
    const name=nameOf(d);
@@ -136,20 +152,47 @@ export class ReviewAPS extends OperationsAPS {
    if(/^4\.[12]\.\d+[_ ]RIBA/i.test(name))break;
    id=d.relationships?.parent?.data?.id;
   }
-  return {...folderInfo(path),inReview:path.some(name=>/^4\.1(?:\.\d+[_ ]RIBA|[_ ]Issued)/i.test(name)),approved:path.some(name=>/^4\.2(?:\.\d+[_ ]RIBA|[_ ]Approved)/i.test(name))};
+  const inReview=path.some(name=>/^4\.1(?:\.\d+[_ ]RIBA|[_ ]Issued)/i.test(name));
+  const approved=path.some(name=>/^4\.2(?:\.\d+[_ ]RIBA|[_ ]Approved)/i.test(name));
+  // The sender may link a folder below R00. Its own labels are not routing instructions.
+  const revision=inReview?path.findLastIndex(name=>/^R\d{2}$/i.test(name)):-1;
+  return {...folderInfo(revision<0?path:path.slice(revision)),inReview,approved,ancestorIds:[...ancestors],reviewRoot:path[0]==='4.0_Review'};
  }
  // The sender's own source folder. A team client reads it with the sender's
  // Autodesk sign-in, so a member can only submit files they can open in ACC.
  sourceContents(folder){return this.contents(folder);}
- async inputs(folder,rfi=false,depth=0){
-  const list=await this.sourceContents(folder);
-  const files=[];
-  for(const f of list){
-   if(f.type==='folders'&&(rfi?depth<8:depth===0&&/^(drawings?|models?|reports?|calculations?|specifications?|lists?|presentations?|quantities|other|pdf|dwg)$/i.test(f.name)))files.push(...await this.inputs(f.id,rfi,depth+1));
-   else if(f.type==='items'&&f.version)files.push({name:f.name,sourceId:f.id,sourceVersion:f.version,sourceFolder:folder});
-   else throw Error('Select a revision folder containing only this package and its file-type folders.');
+ async inputs(folder,rfi=false,parents=new Map(),reviewRoot=false){
+  // RFI and standard packages use the same sender-only scan. Names are for
+  // display only. Record real parents separately from the signed file data.
+  const queue=[{id:folder,path:'',reviewRoot}],seen=new Set([folder]),files=[];
+  for(let cursor=0;cursor<queue.length;){
+   const batch=queue.slice(cursor,cursor+4);
+   cursor+=batch.length;
+   const pages=await Promise.all(batch.map(async dir=>{
+    try{return await this.sourceContents(dir.id)}
+    catch(error){
+     if(!dir.path||error.status===401||error.code==='M1_SIGNIN')throw error;
+     const advice=error.status===403?'Check your ACC access to this folder.':'Check the folder and try again.';
+     throw Object.assign(Error('Could not read ACC subfolder “'+dir.path+'”. '+advice+' No partial package was accepted.'),{status:error.status,code:error.code});
+    }
+   }));
+   for(const [index,list] of pages.entries()){
+    const dir=batch[index];
+    for(const f of list){
+     if(f.type==='folders'){
+      if(!f.id||seen.has(f.id))throw Error('ACC returned an invalid or repeated folder. Check the source link.');
+      if(dir.reviewRoot&&f.name==='4.2_Approved_Review')throw Error('The selection includes 4.2 Approved Review. Link a source package folder instead.');
+      seen.add(f.id);
+      parents.set(f.id,dir.id);
+      const path=dir.path?dir.path+' / '+f.name:f.name;
+      queue.push({id:f.id,reviewRoot:dir.id===(this.root||M1_ROOT)&&f.name==='4.0_Review',path:path.length>500?'…'+path.slice(-496):path});
+     }else if(f.type==='items'&&f.id&&f.name&&f.version){
+      files.push({name:f.name,sourceId:f.id,sourceVersion:f.version,sourceFolder:dir.id,...dir.path&&{sourcePath:dir.path}});
+     }else throw Error('ACC could not verify a file or version in '+(dir.path||'the linked folder')+'. Check the source before continuing.');
+    }
+   }
   }
-  return files.sort((a,b)=>a.name.localeCompare(b.name));
+  return files.sort((a,b)=>a.name.localeCompare(b.name)||a.sourceVersion.localeCompare(b.sourceVersion));
  }
  async typeFolder(parent,type,create=false){
   if(!type||!parent)return null;

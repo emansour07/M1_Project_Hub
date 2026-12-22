@@ -135,7 +135,7 @@ test('only active ACC RFI workflows exempt arbitrary attachments',async()=>{
  assert.equal(isRfiWorkflow({name:'ARX_STR_REVIEW',status:'ACTIVE'}),false);
  const a=new ReviewAPS({});
  a.contents=async id=>id==='top'?[{type:'folders',name:'Site notes',id:'sub'}]:[{type:'items',name:'Site photo.jpg',version:'v1',id:'pic'}];
- await assert.rejects(a.inputs('top'),/revision folder/);
+ assert.equal((await a.inputs('top'))[0].sourcePath,'Site notes');
  const f=await a.inputs('top',true);
  assert.equal(fileChecks(entries,f)[0].issue,'Not in the MIDP');
  assert.equal(rfiPlan(f,{stage:'42',asset:'USA',revision:'R00'}).rfi,true);
