@@ -51,23 +51,29 @@ test('model coverage is advisory, grouped by number and distinct from drawing fo
  const next=base.replace('900001','900002');
  const fed=base.replace('BM012-BNM','BM100-BFM');
  const doc=(number,formats,discipline='STR')=>({...entries[0],name:number,formats,discipline});
- const formats=['.rvt','.ifc','.nwc','.dwg'];
+ const formats=['.rvt','.ifc','.nwc','.dwfx'];
  const rows=[...entries,doc(base,formats),doc(next,formats),doc(fed,['.nwd'],'GBD')];
  const of=(number,...exts)=>exts.map(ext=>({name:number+'-R00.'+ext}));
  const plan=(...files)=>packagePlan(rows,files);
  assert.deepEqual(plan(...of(name,'pdf','dwg')).warnings,[]);
- const partial=plan(...of(base,'rvt','dwfx'),...of(next,'nwc','ifc','dwg'),...of(name,'pdf','dwg'));
+ const partial=plan(...of(base,'rvt','dwg'),...of(next,'nwc','ifc','dwfx'),...of(name,'pdf','dwg'));
  assert.deepEqual(partial.issues,[]);
- assert.deepEqual(partial.warnings.filter(w=>w.rule==='model').map(w=>[w.name,w.missing]),[[base,['NWC','IFC','DWG']],[next,['native RVT']]]);
+ assert.deepEqual(partial.warnings.filter(w=>w.rule==='model').map(w=>[w.name,w.missing]),[[base,['NWC','IFC','DWFx']],[next,['native RVT']]]);
  assert.equal(partial.warnings.filter(w=>w.rule==='federation').length,1);
- const complete=plan(...of(base.replace('BNM','BGM'),'rvt'),...of(base,'nwc','IFC','dwg'),...of(next,'rvt','nwc','IFC','dwg'),...of(fed,'nwd'));
+ const complete=plan(...of(base.replace('BNM','BGM'),'rvt'),...of(base,'nwc','IFC','DWFx'),...of(next,'rvt','nwc','IFC','dwfx'),...of(fed,'nwd'));
  assert.deepEqual(complete.warnings,[]);
  assert.equal(complete.discipline,'STR');
  assert.equal(complete.documents.length,3);
  assert.throws(()=>plan(...of(base,'rvt'),...of(fed.replace('USA','USB'),'nwd')),/Separate/);
  assert.throws(()=>plan(...of(base,'rvt'),{name:fed+'-R01.nwd'}),/revisions/);
- const civil=packagePlan([doc(base,['.dwg','.nwc','.ifc'],'EWK')],of(base,'dwg','nwc','ifc'));
- assert.deepEqual(civil.warnings.map(w=>w.rule),['federation']);
+ const civil=(...exts)=>packagePlan([doc(base,['.dwg','.nwc','.ifc','.dwfx'],'EWK')],of(base,...exts));
+ assert.deepEqual(civil('dwg','nwc','ifc','dwfx').warnings.map(w=>w.rule),['federation']);
+ const noExport=civil('dwg','nwc','ifc');
+ assert.deepEqual(noExport.issues,[]);
+ assert.deepEqual(noExport.warnings.map(w=>w.issue),['Missing DWFx','Missing federated model']);
+ assert.deepEqual(civil('dwfx','nwc','ifc').warnings[0].missing,['native DWG']);
+ const unlisted=packagePlan(entries,of(base,'dwg','nwc','ifc','dwfx'),'R00',{},'Island-A33/42/EWK');
+ assert.ok(!unlisted.warnings.some(w=>w.rule==='model'));
 });
 test('the Roads C3D exports have separate MIDP numbers and share one model check',()=>{
  const rows=['C3D','NWC','IFC','DWFx'].map((part,i)=>({
@@ -81,6 +87,7 @@ test('the Roads C3D exports have separate MIDP numbers and share one model check
  assert.match(plan.paths[0][3],/_Roads$/);
  assert.deepEqual(plan.warnings.map(w=>w.rule),['federation']);
  assert.deepEqual(packagePlan(rows,files.slice(1)).warnings[0].missing,['native DWG']);
+ assert.deepEqual(packagePlan(rows,files.slice(0,3)).warnings[0].missing,['DWFx']);
 });
 test('ES2 models use the discipline named by the MEP schedule',()=>{
  for(const [title,discipline] of [['ARCHITECTURAL','ARCH'],['LIGHTING','ELE'],['ELECTRICAL','ELE'],['PLUMBING & DRAINAGE','PLU'],['HVAC','MECH']]){

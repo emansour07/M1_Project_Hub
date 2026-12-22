@@ -50,7 +50,7 @@ const modelFile=name=>/\.(?:rvt|nwc|nwd|ifc)$/i.test(name);
 const inferredType=file=>kindFor(packageKey(file.name))||(modelFile(file.name)?'Models':undefined);
 
 // File coverage is per model number. One asset federation covers the package.
-// Civil 3D uses DWG itself as its native format. A DWFx is never a DWG.
+// Civil 3D uses native DWG, Revit uses native RVT. Both also need DWFx.
 function modelWarnings(documents){
  const models=documents.filter(d=>!isFederation(d.number)&&(d.type==='Models'||d.included.some(modelFile)));
  if(!models.length)return [];
@@ -61,10 +61,12 @@ function modelWarnings(documents){
  const groups=models.filter(d=>!roads.includes(d));
  if(roads.length)groups.push({number:'Roads · Civil 3D',title:'C3D MODEL FOR ROADS',formats:[],included:roads.flatMap(d=>d.included)});
  for(const d of groups){
-  const civil=!d.formats.includes('.RVT')&&(d.formats.includes('.DWG')||/\b(C3D|CIVIL\s*3D)\b/i.test(d.title||''));
+  const civil=!d.formats.includes('.RVT')&&(d.formats.includes('.DWG')||/\b(C3D|CIVIL\s*3D)\b/i.test(d.title||'')||
+   (!d.formats.length&&d.included.includes('.DWG')&&!d.included.includes('.RVT')));
+  const native=civil?'DWG':'RVT';
   const missing=[];
-  if(!civil&&!d.included.includes('.RVT'))missing.push('native RVT');
-  for(const fmt of ['NWC','IFC','DWG'])if(!d.included.includes('.'+fmt))missing.push(civil&&fmt==='DWG'?'native DWG':fmt);
+  if(!d.included.includes('.'+native))missing.push('native '+native);
+  for(const fmt of ['NWC','IFC','DWFx'])if(!d.included.includes('.'+fmt.toUpperCase()))missing.push(fmt);
   if(missing.length)warnings.push({rule:'model',missing,name:d.number,issue:'Missing '+missing.join(', '),fix:'Add the missing formats for this model and revision, or confirm to proceed without them.'});
  }
  if(!documents.some(d=>isFederation(d.number)&&d.included.some(modelFile))){
@@ -198,10 +200,10 @@ export function packagePlan(entries,files,revision,types={},selected='',checks=f
  }
  const coverage=modelWarnings([...numbers.values()]);
  warnings.unshift(...coverage);
- const incomplete=new Set(coverage.filter(w=>w.rule==='model').map(w=>w.name));
+ const incomplete=new Map(coverage.filter(w=>w.rule==='model').map(w=>[w.name,new Set(w.missing.map(fmt=>'.'+fmt.replace(/^native /,'').toUpperCase()))]));
  for(const d of numbers.values()){
   if(!d.type)issues.push('Choose a file type for '+d.number);
-  const missing=d.formats.filter(f=>!d.included.includes(f)&&!(incomplete.has(d.number)&&['.RVT','.DWG','.IFC','.NWC'].includes(f)));
+  const missing=d.formats.filter(f=>!d.included.includes(f)&&!incomplete.get(d.number)?.has(f));
   if(missing.length)warnings.push({name:d.number,issue:'Missing '+missing.join(', '),fix:'Add the missing format(s) for the same document number and revision.'});
  }
  const {codes,stage,area,scopeId,discipline,asset}=group;
