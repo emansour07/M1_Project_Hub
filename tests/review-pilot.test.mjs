@@ -148,7 +148,7 @@ test('mixed package uses separate folders and copies only the versions approved 
  const sources=[...structuredClone(files),{name:model+'-R00.rvt'},{name:model.replace('BNM','BGM')+'-R00.ifc'},{name:report+'-R00.pdf'}];
  assert.ok(fileChecks(rows,sources).every(c=>!c.issue));
  assert.equal(fileChecks(rows,[sources[3],{name:model+'.ifc'}])[1].issue,'Duplicate file format');
- assert.throws(()=>checkOverlap(sources,[{status:'OPEN',files:[{name:model+'.ifc'}]}]),/open review/);
+ assert.match(checkOverlap(sources,[{status:'OPEN',files:[{name:model+'.ifc'}]}])[0].issue,/open review/);
  const p=packagePlan(rows,sources);
  assert.equal(p.documents.length,3);assert.deepEqual(p.issues,[]);
  const j={...job,files:sources.map((f,i)=>({...f,source:'4.1/'+f.type,target:'4.2/'+f.type,version:'v'+i}))};
@@ -179,7 +179,12 @@ test('review pilot warns about incomplete or ambiguous MIDP entries and blocks u
  assert.throws(()=>packagePlan(entries,files,'R01'),/Revision/);
  assert.throws(()=>packagePlan(entries,[files[0],files[0]],'R00'),/Duplicate/);
  assert.equal(packagePlan(entries.concat(entries),files,'R00').warnings[0].issue,'Multiple MIDP entries');
- assert.throws(()=>checkOverlap(files,[{id:'7',status:'OPEN',files:[{name:name+'.pdf'}]}]),/#7/);
+ const overlaps=checkOverlap(files,[
+  {id:'7',status:'OPEN',files:[{name:name+'.pdf'},{name:name+'-R01.dwg'}]},
+  {id:'8',status:'OPEN',files:[{name:name+'.dwg'}]},
+  {id:'9',status:'VOID',files:[{name:name+'.pdf'}]}
+ ]);
+ assert.deepEqual(overlaps.map(w=>[w.reviewNumber,w.numbers]),[['7',[name]],['8',[name]]]);
  assert.throws(()=>sourceFolder('https://other.test/test'));
  const urn='urn:adsk.wipemea:fs.folder:co.abc';assert.equal(sourceFolder(accLink(urn)),urn);
  assert.throws(()=>sourceFolder(accLink(urn).replace('e80ed','a80ed')));

@@ -30,24 +30,45 @@ function visible(j){
  if(!j)return null;
  return {state:j.state,invitation:j.invitation,name:j.name,recap:recap(j),manager:j.recipients,workflow:j.workflow.name,number:j.number,message:j.message,notifications:j.notifications,files:j.files.map(f=>({name:f.name,staged:!!f.version})),source:j.source&&accLink(j.source),target:j.target&&accLink(j.target),review:j.reviewId&&'https://acc.autodesk.eu/docs/reviews/projects/'+PROJECT+'/reviews/'+encodeURIComponent(j.reviewId)};
 }
+// Compare document numbers across revisions and file formats. An overlap is
+// advisory and belongs to the same signed confirmation as other warnings.
 export function checkOverlap(files,reviews){
- const key=packageKey;
- const ids=new Set(files.map(f=>key(f.name)));
- const hit=reviews.find(r=>r.status==='OPEN'&&r.files.some(f=>ids.has(key(f.name))));
- if(hit)throw Error('A document is already in open review #'+hit.id+' · '+hit.name);
+ const ids=new Set(files.map(f=>packageKey(f.name)));
+ const warnings=[];
+ for(const r of reviews){
+  if(r.status!=='OPEN'||r.archived)continue;
+  const numbers=[...new Set((r.files||[]).map(f=>packageKey(f.name)).filter(n=>ids.has(n)))].sort();
+  if(!numbers.length)continue;
+  warnings.push({rule:'open-review',reviewId:r.autodeskId,reviewNumber:String(r.id),numbers,
+   name:'Review #'+r.id+(r.name?' · '+r.name:''),
+   issue:numbers.length+(numbers.length===1?' deliverable also appears':' deliverables also appear')+' in open review #'+r.id+'.',
+   fix:'Remove the overlapping files or confirm that you intend to start another review. The existing review will stay open.'});
+ }
+ return warnings.sort((a,b)=>a.reviewNumber.localeCompare(b.reviewNumber,'en',{numeric:true}));
 }
-async function verifyOpen(env,files,voided){
+async function verifyOpen(env,files){
  const data=env.readProject?await env.readProject('snapshot'):await(await env.BUCKET.get('m1/shared-snapshot-v2.json'))?.json();
  if(!data?.current?.reviews?.length)throw Error('Refresh ARX reviews before submitting.');
- let reviews=data.current.reviews;
- // The project snapshot can still show the old review as open until the next sync.
- // Only ignore that exact review, and only after a live ACC check.
- if(voided){
-  const same=r=>r.autodeskId===voided.reviewId&&String(r.id)===String(voided.number);
-  if(reviews.some(r=>same(r)&&r.status==='OPEN')&&await confirmedVoid(voided,api(env)))reviews=reviews.filter(r=>!same(r));
+ const hits=checkOverlap(files,data.current.reviews);
+ // Check only overlapping M1 reviews against ACC. A delayed snapshot must not
+ // flag a review that has already closed or been voided.
+ const reader=api(env);
+ const warnings=[];
+ for(let i=0;i<hits.length;i+=4){
+  const active=await Promise.all(hits.slice(i,i+4).map(async hit=>{
+   if(!hit.reviewId)return hit;
+   const live=await reader.review(hit.reviewId).catch(()=>null);
+   if(live?.id===hit.reviewId&&String(live.sequenceId)===hit.reviewNumber&&
+      (isVoid(live)||live.status==='CLOSED'||live.archived))return null;
+   return hit;
+  }));
+  warnings.push(...active.filter(Boolean));
  }
- checkOverlap(files,reviews);
- return data.current.reportAt;
+ return {warnings,checkedAt:data.current.reportAt};
+}
+function addOpenWarnings(plan,result){
+ plan.warnings.push(...result.warnings);
+ return result.checkedAt;
 }
 export async function prepare(env,a,p,preview=null,actor=null,editing=null,freshId=null){
  const folder=p.link?sourceFolder(p.link):null;
@@ -113,7 +134,7 @@ export async function prepare(env,a,p,preview=null,actor=null,editing=null,fresh
   const types=[...new Set(files.map(f=>f.type).filter(Boolean))];
   if(workflow.copyFilesOptions.enabled&&types.length>1)plan.sortByDC=true;
   if(preview){
-   try{checkedAt=rfi?null:await verifyOpen(env,files);}catch(e){plan.issues.push(e.message)}
+   try{checkedAt=rfi?null:addOpenWarnings(plan,await verifyOpen(env,files));}catch(e){plan.issues.push(e.message)}
    return {
     name,checks,checkedAt,plan,...selection,
     workflow:{name:workflow.name,steps:workflow.steps.map(s=>({name:s.name})),copyFilesOptions:{enabled:workflow.copyFilesOptions.enabled}},
@@ -124,7 +145,7 @@ export async function prepare(env,a,p,preview=null,actor=null,editing=null,fresh
  const [routes,candidates]=await Promise.all([
   Promise.all(plan.paths.map(path=>a.route(path,plan.aliases))),
   catalog.managers(),
-  rfi?null:verifyOpen(env,files,voided).then(time=>{checkedAt=time},e=>{plan.issues.push(e.message)})
+  rfi?null:verifyOpen(env,files).then(result=>{checkedAt=addOpenWarnings(plan,result)},e=>{plan.issues.push(e.message)})
  ]);
  const [source,target]=routes;
  if(folder&&folder===target.id)throw Error('Approved files cannot be the submission source.');
@@ -141,6 +162,7 @@ export async function prepare(env,a,p,preview=null,actor=null,editing=null,fresh
   return {type,dest,contents:dest?await a.contents(dest.id):[]};
  }))));
  // Apply the read results in the original order to keep the preview signature stable.
+ const existing41=[];
  for(const [i,r] of routes.entries()){
   r.types={};
   for(const {type,dest,contents} of inspections[i]){
@@ -150,11 +172,21 @@ export async function prepare(env,a,p,preview=null,actor=null,editing=null,fresh
     if(i===0&&f.sourceId&&dest&&f.sourceFolder===dest.id)f.inPlace=true;
     if(i===0&&sourceInfo.inReview&&!f.inPlace&&f.sourceFolder!==source.id)throw Error('The 4.1 folder for '+f.name+' differs from its destination. '+(plan.utility?'Use '+source.actual.slice(3).concat(type).join(' › ')+'.':'Check the asset, revision and '+type+' folder before submitting.'));
     if(dest&&i===1&&dest.id===f.sourceFolder)throw Error('Approved files cannot be the submission source.');
-    if(contents.some(row=>eq(row.name,f.name)&&(!f.sourceId||row.id!==f.sourceId||i===1)))plan.issues.push(f.name+' already exists in '+(i?'4.2':'4.1')+'. Check the revision.');
+    const collision=contents.find(row=>eq(row.name,f.name)&&(!f.sourceId||row.id!==f.sourceId||i===1));
+    if(collision){
+     if(i)plan.issues.push(f.name+' already exists in 4.2. Check the revision.');
+     else existing41.push({name:collision.name,sourceVersion:collision.version});
+    }
    }
   }
  }
 
+ // A matching filename is not proof of matching content. Offer a separate
+ // preview of the exact ACC versions only after the sender chooses them.
+ const reuse41=!folder&&!editing&&source.id&&existing41.length===files.length&&
+  existing41.every(f=>f.sourceVersion)&&new Set(existing41.map(f=>f.sourceVersion)).size===files.length;
+ if(reuse41)plan.issues.push('All selected filenames already exist in 4.1. Check the ACC versions below or choose a new revision for changed files.');
+ else for(const f of existing41)plan.issues.push(f.name+' already exists in 4.1. Use the 4.1 folder link for the existing version or check the revision.');
  const recipients=candidates.map(({options})=>{
   const match=options.length===1?options[0]:null;
   if(!match)plan.issues.push('Check the DC specialist assignment in M1.');
@@ -162,6 +194,7 @@ export async function prepare(env,a,p,preview=null,actor=null,editing=null,fresh
  });
  if(new Set(recipients).size!==2)plan.issues.push('The DC specialist email contacts must be distinct.');
  const summary={name,notes,files,folder,workflow,plan,routes,recipients,actor:actor?.id||null};
+ if(reuse41)summary.reuse41={link:accLink(source.id),files:existing41};
  if(editing)summary.editId=editing.editId;
  if(freshId)summary.freshId=freshId;
  if(voided)summary.voided=voided;
@@ -287,10 +320,16 @@ async function advance(a,j,p,request,env,save=()=>{}){
   await describeFile(j,f,writer,env);
  }else if(p==='submit'&&!f){
   if(!j.plan.rfi){
-   const [snapshot]=await Promise.all([env.readProject?env.readProject('midp'):tidpSnapshot(env),verifyOpen(env,j.files,j.voided)]);
+   const [snapshot,current]=await Promise.all([env.readProject?env.readProject('midp'):tidpSnapshot(env),verifyOpen(env,j.files)]);
    const plan=packagePlan(snapshot.entries,j.files.map(f=>({...f})),j.plan.revision,Object.fromEntries(j.plan.documents.map(d=>[d.number,d.type])),j.plan.key,undefined,j.plan.utility);
-   if(plan.issues.length||plan.key!==j.plan.key||plan.utility!==j.plan.utility||canonical(plan.documents)!==canonical(j.plan.documents)||canonical(plan.warnings)!==canonical(j.plan.warnings||[])||
-      (plan.warnings.length&&j.warningAcceptance?.signature!==j.signature))throw Error('The MIDP or warnings changed. Recheck the package.');
+   const accepted=j.plan.warnings||[];
+   const other=accepted.filter(w=>w.rule!=='open-review');
+   // A previously acknowledged review can close during upload. A new overlap
+   // or a changed document set still needs the sender's confirmation.
+   const changed=current.warnings.some(w=>!accepted.some(old=>old.rule==='open-review'&&old.reviewId===w.reviewId&&
+    old.reviewNumber===w.reviewNumber&&w.numbers.every(n=>old.numbers.includes(n))));
+   if(changed||plan.issues.length||plan.key!==j.plan.key||plan.utility!==j.plan.utility||canonical(plan.documents)!==canonical(j.plan.documents)||canonical(plan.warnings)!==canonical(other)||
+      (accepted.length&&j.warningAcceptance?.signature!==j.signature))throw Error('The MIDP or warnings changed. Recheck the package.');
   }
   const catalog=j.actor?api(env):a;
   const [workflow]=await Promise.all([catalog.workflow(j.workflow.id),j.actor?catalog.activeSender(j.actor,j.email):null]);

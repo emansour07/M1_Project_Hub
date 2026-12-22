@@ -767,6 +767,7 @@ function warningItems(list,warnings){
  for(const w of warnings){
   const item=node(list,'li','');node(item,'b',w.name);node(item,'div',w.issue);
   if(w.fix)node(item,'small',w.fix);
+  if(w.rule==='open-review')for(const number of w.numbers)node(item,'small',number);
  }
 }
 function fig(parent,value,label,cls=''){const f=node(parent,'span','',cls);node(f,'strong',String(value));f.append(label)}
@@ -784,7 +785,9 @@ function show(p){
   const unlisted=warnings.filter(w=>w.issue==='Not in the MIDP').length;
   const models=warnings.filter(w=>w.rule==='model'),federation=warnings.some(w=>w.rule==='federation');
   const modelWarning=models.length||federation;
-  title.append(modelWarning?'Incomplete model package':unlisted?unlisted+(unlisted===1?' file is':' files are')+' outside the MIDP':warnings.length+' package warning'+(warnings.length===1?'':'s'));
+  const overlaps=warnings.filter(w=>w.rule==='open-review');
+  title.append(overlaps.length?'Already in an open review':modelWarning?'Incomplete model package':unlisted?unlisted+(unlisted===1?' file is':' files are')+' outside the MIDP':warnings.length+' package warning'+(warnings.length===1?'':'s'));
+  for(const w of overlaps)node(box,'p',w.name+' · '+w.numbers.length+(w.numbers.length===1?' matching deliverable':' matching deliverables'),'problem');
   if(modelWarning){
    const missing=[...new Set(models.flatMap(w=>w.missing))];
    if(federation)missing.push('federated model');
@@ -792,12 +795,12 @@ function show(p){
   }
   const note=p.needsDestination?'You can still submit. Confirm the destination in Package details, then check again.':
    p.blocked||p.plan?.issues?.length?'Complete the checks below to continue.':
-   (modelWarning?'Add the missing files or continue and confirm the warning.':'Review the warning before continuing.')+
+   (overlaps.length?'Remove the matching files or confirm that you want another review.':modelWarning?'Add the missing files or continue and confirm the warning.':'Review the warning before continuing.')+
    (unlisted?(modelWarning?' '+unlisted+(unlisted===1?' file is':' files are')+' outside the MIDP.':'')+' The MIDP will stay unchanged.':'');
   node(box,'p',note);
   const more=node(box,'details','');node(more,'summary','View warnings and suggested fixes ('+warnings.length+')');
   warningItems(node(more,'ul',''),warnings);
-  $('send').classList.add('caution');$('send').textContent=unlisted||modelWarning?'Continue with warning →':'Review warnings & continue →';
+  $('send').classList.add('caution');$('send').textContent=warnings.length===1?'Continue with warning →':'Continue with warnings →';
  }
  if(p.needsDestination){
   showGuide(p.guide);
@@ -872,6 +875,16 @@ function show(p){
  }
  if(!previewOnly&&p.files.some(f=>f.sourceVersion))node(filing,'p',existing+' already in 4.1 · '+(p.files.length-existing)+' to copy','hint');
  for(const issue of p.plan.issues)node(out,'p',issue,'problem');
+ if(local&&p.reuse41){
+  const button=node(out,'button','Check existing 4.1 files instead','primary');
+  button.type='button';
+  node(out,'p','This switches to the ACC versions. Your local files will not be uploaded.','hint');
+  button.onclick=()=>{
+   if(busy||p!==plan)return;
+   $('link').value=p.reuse41.link;folderFiles=p.reuse41.files;
+   mode(false);compactPackage(false);$('form').requestSubmit();
+  };
+ }
  compactPackage(!p.plan.issues.length&&p.plan.documents.every(d=>d.type));
  if(previewOnly)node(out,'p',p.plan.issues.length?'Resolve the flagged items before submitting.':'Preview complete. Sign in with Autodesk and check again to submit.','path');
  else{

@@ -117,7 +117,10 @@ for(const mode of ['unlisted','copy','in place','local upload','denied','unknown
  const n='M1-102-SAP-USA-42-AR000-DWG-XX-000001';
  const formats=inPlace?['.pdf','.dwg']:['.pdf'];
  const title='Architectural cover sheet';
- const env={SQL:sql,readProject:async key=>key==='midp'?{entries:[{name:unlisted?n.replace('000001','000099'):n,scopeId:'Island-A33',discipline:'ARCH',formats,description:title}]}:{current:{reviews:[{status:'CLOSED'}]}}};
+ const otherReview={id:181,autodeskId:'other',status:'OPEN',name:'ARX_RIBA4_UTL_test 8',files:[{name:n+'.pdf'}]};
+ const live={id:'other',sequenceId:181,status:'OPEN'};
+ t.mock.method(ReviewAPS.prototype,'review',async()=>live);
+ const env={SQL:sql,readProject:async key=>key==='midp'?{entries:[{name:unlisted?n.replace('000001','000099'):n,scopeId:'Island-A33',discipline:'ARCH',formats,description:title}]}:{current:{reviews:local?[otherReview]:[{status:'CLOSED'}]}}};
  const descriptions=[];
  t.mock.method(ReviewAPS.prototype,'describeStaged',async function(f,text){
   descriptions.push([f.item,f.version,f.source,text,this.scopes.includes('data:write')]);
@@ -184,12 +187,33 @@ for(const mode of ['unlisted','copy','in place','local upload','denied','unknown
   assert.ok(start.guide.available['42'].some(v=>v.key==='ARCH'));
   p.destination=start.guide.assets[0].id+'/42/ARCH';
  }
+ if(inPlace){
+  const alt=await (await submit('preview',{...p,link:'',files:[{name:n+'.pdf',size:5}]})).json();
+  assert.deepEqual(alt.reuse41.files,[{name:n+'.pdf',sourceVersion:'v1'}]);
+  assert.match(alt.plan.issues[0],/already exist in 4.1/);
+  assert.equal(copied,false);
+  p.sourceVersions=alt.reuse41.files.map(f=>f.sourceVersion);
+ }
  const preview=await(await submit('preview',p)).json();
  assert.equal(preview.name,'ARX_RIBA4_ARC_Cover');assert.ok(preview.signature);assert.equal(created.length,0);
  assert.equal(preview.suggested,'ARX_ARCH_REVIEW');
  assert.equal(preview.selected,w.id);
  assert.ok(preview.options.some(item=>item.id===w.id));
  const confirm={...p,confirm:true,signature:preview.signature};
+ if(local){
+  assert.deepEqual(preview.plan.issues,[]);
+  assert.equal(preview.plan.warnings[0].rule,'open-review');
+  assert.equal(preview.plan.warnings[0].reviewNumber,'181');
+  assert.equal((await submit('begin',confirm)).status,409);
+  confirm.acknowledgeWarnings=preview.signature;
+  for(const status of ['VOID','CLOSED']){
+   live.status=status;
+   const closed=await (await submit('preview',p)).json();
+   assert.deepEqual(closed.plan.warnings,[]);
+   assert.notEqual(closed.signature,preview.signature);
+  }
+  live.status='OPEN';
+ }
  if(unlisted){
   assert.equal(preview.plan.warnings[0].issue,'Not in the MIDP');
   assert.equal((await submit('begin',confirm)).status,409);

@@ -124,7 +124,11 @@ test('verified void makes a separate draft, pins selected 4.1 versions and archi
  }
  assert.deepEqual(preview.plan.issues,[]);
  reviews.push({...reviews[0],id:'170',autodeskId:'other'});
- assert.match((await (await call('preview',p)).json()).plan.issues[0],/#170/);
+ const conflict=await (await call('preview',p)).json();
+ assert.deepEqual(conflict.plan.issues,[]);
+ assert.match(conflict.plan.warnings.find(w=>w.rule==='open-review').issue,/#170/);
+ assert.equal(conflict.plan.warnings.filter(w=>w.rule==='open-review').length,1);
+ assert.ok(conflict.signature);
  reviews.pop();
  assert.equal((await call('preview',{...p,selectedFiles:['unrelated.pdf']})).ok,false);
  assert.equal((await (await call('preview',{...p,selectedFiles:p.selectedFiles.slice(1)})).json()).files.length,3);
