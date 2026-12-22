@@ -116,7 +116,12 @@ for(const mode of ['copy','in place','local upload','denied','unknown'])test('te
  }};
  const n='M1-102-SAP-USA-42-AR000-DWG-XX-000001';
  const formats=inPlace?['.pdf','.dwg']:['.pdf'];
- const env={SQL:sql,readProject:async key=>key==='midp'?{entries:[{name:n,scopeId:'Island-A33',discipline:'ARCH',formats}]}:{current:{reviews:[{status:'CLOSED'}]}}};
+ const title='Architectural cover sheet';
+ const env={SQL:sql,readProject:async key=>key==='midp'?{entries:[{name:n,scopeId:'Island-A33',discipline:'ARCH',formats,description:title}]}:{current:{reviews:[{status:'CLOSED'}]}}};
+ const descriptions=[];
+ t.mock.method(ReviewAPS.prototype,'describeStaged',async function(f,text){
+  descriptions.push([f.item,f.version,f.source,text,this.scopes.includes('data:write')]);
+ });
  const link=accLink('urn:adsk.wipemea:fs.folder:co.test');
  const p={company:'ARX',description:'Cover',link:local?'':link,files:local?[{name:n+'.pdf',size:3}]:[],revision:'R00',name:'Ignore manual name',workflow:'ARX_MEP_REVIEW'};
  const w={...active[3],steps:[{name:'Approver'}],copyFilesOptions:{enabled:false}};
@@ -189,10 +194,13 @@ for(const mode of ['copy','in place','local upload','denied','unknown'])test('te
  assert.equal((await submit('begin',confirm)).status,200);
  assert.deepEqual(created,inPlace?[]:['4.1_Issued_For_Review','4.2_Approved_Review']);
  if(inPlace)assert.equal(attempts[0].actor,'previous');
+ assert.equal(descriptions.length,0);
+ assert.equal(preview.files[0].midpTitle,title);
  const query='?signature='+preview.signature;
  assert.equal((await submit('stage'+query,{}, {...actor,id:'other'})).status,409);
  if(local)assert.equal((await submit('part'+query+'&index=0&part=1',1.5)).status,200);
  else assert.equal((await submit('stage'+query,{})).status,200);
+ assert.deepEqual(descriptions,[[inPlace?'abc':local?'new':'copy',inPlace?'v1':'v2','4.1_Issued_For_Review/Drawings',title,true]]);
  if(['denied','unknown'].includes(mode)){
   // Previously saved jobs have no new handoff flag. Recover only a confirmed denial.
   const old=JSON.parse(saved.body);
@@ -217,7 +225,8 @@ for(const mode of ['copy','in place','local upload','denied','unknown'])test('te
    assert.match(result.ready.recap.source,/4\.1_Issued_For_Review/);
    assert.match(result.ready.recap.target,/4\.2/);
    assert.equal(result.ready.recap.workflow,w.name);
-   assert.deepEqual(Object.keys(result.ready.recap.files[0]).sort(),['name','staged','type']);
+   assert.deepEqual(Object.keys(result.ready.recap.files[0]).sort(),['descriptionStatus','name','staged','type']);
+   assert.equal(result.ready.recap.files[0].descriptionStatus,'verified');
    assert.equal(result.ready.denied,mode==='denied');
    assert.deepEqual(result.ready.files,[n+'.pdf']);
    assert.equal(result.ready.name,preview.name);

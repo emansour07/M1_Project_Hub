@@ -187,6 +187,27 @@ export class ReviewAPS extends OperationsAPS {
    err.status=failed?.status;throw err;
   }
  }
+ // ACC Description belongs to the file item. Only touch the same staged tip in its 4.1 folder.
+ async describeStaged(f,title){
+  if(!f.item||!f.source||!f.version||!title?.trim())throw Error('Missing staged file or title.');
+  const path=this.base+'/items/'+q(f.item);
+  const read=async()=>{
+   const file=(await this.call(path)).data;
+   if(!file||file.id!==f.item||file.type!=='items'||file.attributes?.hidden===true||
+      !eq(nameOf(file),f.name)||tip(file)!==f.version||file.relationships?.parent?.data?.id!==f.source)
+    throw Error('The staged file changed in ACC.');
+   return file.attributes?.extension?.data?.description;
+  };
+  if(await read()===title)return;
+  try{
+   await this.call(path,'PATCH',{jsonapi:{version:'1.0'},data:{type:'items',id:f.item,
+    attributes:{extension:{data:{description:title}}}}});
+  }catch(e){
+   // A lost response may still have committed the patch. Check the same item, never upload a new version.
+   if(e.status&&e.status<500)throw e;
+  }
+  if(await read()!==title)throw Error('Description was not confirmed by ACC.');
+ }
  async copy(folder,version,name){
   if(await this.findFile(folder,name))throw Error('A file already exists in the destination. Check ACC before proceeding.');
   const result=await this.call(this.base+'/items?copyFrom='+q(version),'POST',{jsonapi:{version:'1.0'},data:{type:'items',relationships:{tip:{data:{type:'versions',id:'1'}},parent:{data:{type:'folders',id:folder}}}},included:[{type:'versions',id:'1',attributes:{name}}]});

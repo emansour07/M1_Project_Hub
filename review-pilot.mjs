@@ -21,7 +21,7 @@ function recap(j){
  return {company:j.name?.split('_')[0],description:j.notes,revision:j.plan?.revision,utility:j.plan?.utility,
   asset:j.plan?.asset,stage:j.plan?.stage,discipline:j.plan?.discipline,
   name:j.name,workflow:j.workflow.name,source:route(0),target:route(1),
-  files:j.files.map(f=>({name:f.name,type:f.type,staged:!!f.version})),
+  files:j.files.map(f=>({name:f.name,type:f.type,staged:!!f.version,descriptionStatus:f.descriptionStatus})),
   warnings:(j.plan?.warnings||[]).map(({name,issue,fix})=>({name,issue,fix})),
   rfi:!!j.plan?.rfi,checkedAt:j.checkedAt,reviewNumber:j.number,updates:j.updates||[],needsInitiator:!!j.needsInitiator};
 }
@@ -187,12 +187,41 @@ export async function stageFile(a,j,f,writer=a){
  if(f.sourceFolder===f.source)return {version:f.sourceVersion,item:f.sourceId};
  return writer.copy(f.source,f.sourceVersion,f.name);
 }
+// packagePlan populates title only for a unique MIDP number. Never use the
+// review description, a suggested match, or a client-provided title here.
+export function stagedTitle(plan,name){
+ if(plan?.rfi)return '';
+ const number=packageKey(name);
+ const matches=plan?.documents?.filter(d=>d.number===number)||[];
+ const title=matches.length===1&&matches[0].title;
+ return typeof title==='string'&&!/^(?:\s*[-–—]+\s*|\s*)$/.test(title)?title.trim():'';
+}
+async function describeFile(j,f,writer,env){
+ const title=stagedTitle(j.plan,f.name);
+ if(!title){f.descriptionStatus='skipped';return}
+ try{
+  if(!verifiedRevision(j.plan,j.routes?.[0]?.actual,0)||!f.source||f.source===f.target||
+     !j.routes[0].types[f.type]||f.sourceId&&f.sourceFolder!==f.source&&f.item===f.sourceId)
+   throw Error('Unverified destination');
+  // An item already in 4.1 did not need a transfer. Check its permissions before a metadata write.
+  if(j.actor&&f.sourceId&&f.sourceFolder===f.source){
+   writer=api(env,true);
+   await verifyTransfers(writer,j,[f]);
+  }
+  await writer.describeStaged(f,title);
+  f.descriptionStatus='verified';
+ }catch{
+  // Keep the confirmed upload receipt even when ACC refuses the metadata change.
+  f.descriptionStatus='unconfirmed';
+ }
+}
 async function advance(a,j,p,request,env){
  const f=j.files.find(f=>!f.version);
  if(p==='stage'&&f?.sourceId){
   const transfer=j.actor&&f.sourceFolder!==f.source?api(env,true):null;
   if(transfer)await verifyTransfers(transfer,j,[f]);
   Object.assign(f,await stageFile(a,j,f,transfer||a));
+  await describeFile(j,f,transfer||a,env);
  }
  else if(p==='part'&&f&&!f.sourceId){
   const url=new URL(request.url),part=Number(url.searchParams.get('part'));
@@ -209,6 +238,7 @@ async function advance(a,j,p,request,env){
    if(await writer.findFile(f.source,f.name))throw Error('File already present in 4.1. No overwrite attempted.');
    Object.assign(f,await writer.committed(await writer.commit(f.source,f.name,f.storage)));
    delete f.storage;delete f.uploadKey;
+   await describeFile(j,f,writer,env);
   }
  }else if(p==='submit'&&!f){
   if(!j.plan.rfi){
@@ -706,7 +736,7 @@ export async function packageRoute(env,request,actor=null){
    if(op==='preview'){
     if(!actor||plan.blocked)return json(plan);
     const {workflow,recipients,files,folder,actor:identity,...display}=plan;
-    return json({...display,recipients:['DC specialist'],files:files.map(({name,type,size,sourceVersion,inPlace})=>({name,type,size,sourceVersion,inPlace})),
+    return json({...display,recipients:['DC specialist'],files:files.map(({name,type,size,sourceVersion,inPlace})=>({name,type,size,sourceVersion,inPlace,midpTitle:stagedTitle(plan.plan,name)})),
      workflow:{name:workflow.name,steps:workflow.steps.map(s=>({name:s.name})),copyFilesOptions:{enabled:workflow.copyFilesOptions.enabled,condition:workflow.copyFilesOptions.condition}}});
    }
    if(actor&&env.M1_TEAM_REVIEWS==='enabled')await api(env).activeSender(actor.id,actor.email);
