@@ -128,6 +128,13 @@ export class TeamPreview{
     });
     self.addEventListener('notificationclick',event=>{
      event.notification.close();
+     if(event.notification.data?.packageUpdate){
+      event.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(tabs=>{
+       const form=tabs.find(tab=>new URL(tab.url).pathname==='/submit');
+       return form?form.focus():self.clients.openWindow('/submit');
+      }));
+      return;
+     }
      event.waitUntil(self.clients.openWindow(event.notification.data?.assignment?'/submit#assignments':'/submit#approvals'));
     });`,{headers:{'Content-Type':'application/javascript','Cache-Control':'no-cache'}});
    if(path==='/submit')return new Response(this.html,{headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' https://*.amazonaws.com; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'"}});

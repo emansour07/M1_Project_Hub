@@ -321,8 +321,29 @@ button.removeFile:hover{background:#ffdfdf}
 #earlier .links{align-items:center}
 #discardDraft{background:#ac3044;color:white}
 
+/* Package alerts stay separate from reviewer assignments and DC subscriptions. */
+.topbar{flex-wrap:wrap}
+#packageAlerts{margin-left:auto;position:relative;z-index:12}
+#packageAlerts summary{list-style:none;padding:6px 12px}
+#packageAlerts summary::-webkit-details-marker{display:none}
+#packageAlerts[open] summary{color:var(--teal);border-color:var(--teal)}
+#packageAlerts>div{position:absolute;right:0;top:calc(100% + 8px);width:min(282px,86vw);padding:16px;border-radius:16px;border:1px solid var(--line);background:var(--card);box-shadow:0 14px 42px #001c2530}
+#packageAlerts label{margin:0 0 12px;font-size:14px}
+#alertHelp{font-size:12px;line-height:1.45;margin:0;color:var(--muted)}
+#milestone{position:fixed;z-index:20;bottom:max(18px,env(safe-area-inset-bottom));right:18px;width:min(390px,calc(100vw - 36px));background:var(--card);color:var(--ink);border:1px solid var(--line);border-left:5px solid var(--teal);border-radius:18px;padding:18px;box-shadow:0 14px 56px #02172142}
+#milestone strong{display:block;font:700 19px var(--ui);padding-right:28px}
+#milestone p{margin:7px 0 14px;color:var(--muted);font-size:14px;line-height:1.5;overflow-wrap:anywhere;max-height:24vh;overflow:auto}
+#milestoneDismiss{position:absolute;right:10px;top:10px;background:none;border:0;min-height:32px;width:32px;padding:0;font-size:20px;color:var(--muted)}
+#milestoneGo{width:auto;min-height:38px;padding:9px 15px;margin:0}
+@media(max-width:590px){.topbar{gap:6px}.brand{font-size:9px;letter-spacing:.1em;gap:6px}.theme-toggle{font-size:12px}#packageAlerts{position:static}#packageAlerts>div{position:fixed;top:64px;right:12px;z-index:15}}
 </style></head><body><main>
 <div class="topbar"><div class="brand"><i aria-hidden="true">M1</i>ENGINEERING DELIVERY</div>
+<details id="packageAlerts">
+ <summary class="theme-toggle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 5-2 6-2 8h16c0-2-2-3-2-8M10 21a3 3 0 0 0 4 0"/></svg>Alerts</summary>
+ <div><label class="check"><input type="checkbox" id="packageSound" checked>Play a chime</label>
+ <label class="check"><input type="checkbox" id="packageDesktop">Desktop notifications</label>
+ <p id="alertHelp" role="status">Get notified when files are ready and when ACC confirms your review. Keep this tab open.</p></div>
+</details>
 <button type="button" class="theme-toggle" id="theme" aria-label="Dark theme" aria-pressed="false"><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><span id="themeLabel" aria-hidden="true">Light</span></button></div>
 
 <header class="banner">
@@ -359,6 +380,11 @@ button.removeFile:hover{background:#ffdfdf}
 <div class="line"><button type="button" id="olderStep"></button><button type="button" id="laterStep"></button></div>
 </dialog>
 
+<aside hidden id="milestone" aria-label="Package update">
+ <button type="button" id="milestoneDismiss" aria-label="Dismiss package update">×</button>
+ <div role="status" aria-live="polite" aria-atomic="true"><strong id="milestoneTitle"></strong><p id="milestoneText"></p></div>
+ <button type="button" id="milestoneGo" class="primary"></button>
+</aside>
 <p id="notice" role="alert"></p>
 <section hidden id="ready" tabindex="-1">
 <h2 id="readyTitle">Ready in 4.1</h2>
@@ -388,7 +414,7 @@ button.removeFile:hover{background:#ffdfdf}
 </div>
 <button type="button" id="reuse">Check existing files in 4.1</button></section>
 
-<section id="job" hidden aria-live="polite"><div class="jobhead"><div><h2><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span><span id="jobname"></span></h2><span class="state" id="jobstate"></span></div><button id="check">Check ACC</button></div><div id="history"></div></section>
+<section id="job" tabindex="-1" hidden aria-live="polite"><div class="jobhead"><div><h2><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span><span id="jobname"></span></h2><span class="state" id="jobstate"></span></div><button id="check">Check ACC</button></div><div id="history"></div></section>
 
 <section id="draftBanner" hidden><div class="jobhead"><h2 id="draftHeading">Edit package</h2><button type="button" id="cancelEdit">Cancel edits</button></div>
 <p>Edit the details, file selection or workflow. Check the package again before submitting. Files already in 4.1 stay there.</p>
@@ -473,6 +499,121 @@ $('theme').onclick=()=>{const t=document.documentElement.dataset.theme==='dark'?
 paintTheme();
 
 // 1 details · 2 check · 3 submit · 4 in review · 5 all done.
+// Sender alerts are local to this tab. A status refresh never announces an old package.
+const normalTitle=document.title;
+let soundContext,desktopNotice,alertTarget;
+function alertPref(key,otherwise){
+ try{return localStorage.getItem('m1-package-'+key)??otherwise}catch{return otherwise}
+}
+function saveAlertPref(key,value){
+ try{localStorage.setItem('m1-package-'+key,value?'on':'off')}catch{}
+}
+$('packageSound').checked=alertPref('sound','on')==='on';
+const desktopSupported='Notification' in window&&'requestPermission' in Notification;
+$('packageDesktop').disabled=!desktopSupported;
+$('packageDesktop').checked=desktopSupported&&Notification.permission==='granted'&&alertPref('desktop','off')==='on';
+if(!desktopSupported)$('alertHelp').textContent='This browser supports in-page alerts only. Keep the tab open.';
+$('packageDesktop').onchange=async()=>{
+ const box=$('packageDesktop');
+ if(box.checked){
+  box.disabled=true;
+  try{
+   box.checked=Notification.permission==='granted'||await Notification.requestPermission()==='granted';
+  }catch{box.checked=false}finally{box.disabled=false}
+  $('alertHelp').textContent=box.checked?'Desktop alerts are on for this form. Keep the tab open.':'Allow notifications in your browser settings. In-page alerts still work.';
+ }else{
+  closeDesktopNotice();
+  $('alertHelp').textContent='You will still see updates on this page.';
+ }
+ saveAlertPref('desktop',box.checked);
+};
+document.addEventListener('click',event=>{if(!$('packageAlerts').contains(event.target))$('packageAlerts').open=false});
+document.addEventListener('keydown',event=>{if(event.key==='Escape')$('packageAlerts').open=false});
+function enableChime(){
+ if(!$('packageSound').checked)return;
+ try{
+  const Context=window.AudioContext||window.webkitAudioContext;
+  if(!Context)return;
+  if(!soundContext||soundContext.state==='closed')soundContext=new Context();
+  if(soundContext.state==='suspended')soundContext.resume().catch(()=>{});
+ }catch{}
+}
+async function ring(){
+ if(!$('packageSound').checked)return false;
+ enableChime();
+ try{
+  // The Autodesk redirect can create a fresh audio context. Give the browser
+  // a moment to resume it, without holding up the visual notification.
+  if(soundContext?.state==='suspended')await Promise.race([soundContext.resume(),new Promise(resolve=>setTimeout(resolve,400))]);
+  if(soundContext?.state!=='running'||!$('packageSound').checked)return false;
+  for(const [i,hz] of [659,880].entries()){
+   const osc=soundContext.createOscillator(),amp=soundContext.createGain(),at=soundContext.currentTime+.015+i*.17;
+   osc.frequency.value=hz;
+   amp.gain.setValueAtTime(0,at);
+   amp.gain.linearRampToValueAtTime(.11,at+.018);
+   amp.gain.exponentialRampToValueAtTime(.0001,at+.38);
+   osc.connect(amp);amp.connect(soundContext.destination);
+   osc.start(at);osc.stop(at+.4);
+  }
+  return true;
+ }catch{return false}
+}
+$('packageSound').onchange=()=>{
+ saveAlertPref('sound',$('packageSound').checked);
+ if($('packageSound').checked){enableChime();setTimeout(ring,80)}
+};
+function closeDesktopNotice(){
+ try{desktopNotice?.close()}catch{}
+ desktopNotice=null;
+}
+function dismissMilestone(){
+ closeDesktopNotice();document.title=normalTitle;
+ $('milestone').hidden=true;alertTarget=null;
+}
+function goToMilestone(){
+ const target=alertTarget;
+ dismissMilestone();
+ if(!target||target.hidden)return;
+ target.focus({preventScroll:true});target.scrollIntoView({block:'center'});
+}
+$('milestoneDismiss').onclick=dismissMilestone;
+$('milestoneGo').onclick=goToMilestone;
+function showMilestone(title,body,action,target){
+ dismissMilestone();
+ alertTarget=target;
+ $('milestone').hidden=false;
+ $('milestoneTitle').textContent=title;
+ $('milestoneText').textContent=body;
+ $('milestoneGo').textContent=action+' →';
+ if(document.hidden||!document.hasFocus())document.title='● '+title+' · M1';
+ ring().then(sounded=>notifyDesktop(title,action,target,sounded)).catch(()=>{});
+}
+function notifyDesktop(title,action,target,sounded){
+ if(alertTarget!==target||(!document.hidden&&document.hasFocus())||!$('packageDesktop').checked||!desktopSupported||Notification.permission!=='granted')return;
+ // Keep document names and project details off the lock screen.
+ const options={body:action+' in the M1 submission form.',tag:'m1-package-update',silent:sounded||!$('packageSound').checked};
+ try{
+  const notice=new Notification('M1 · '+title,options);
+  notice.onclick=()=>{if(notice===desktopNotice){window.focus();goToMilestone()}};
+  desktopNotice=notice;
+ }catch{
+  // Mobile browsers may only support notifications from a service worker.
+  if(team&&'serviceWorker' in navigator)deviceRegistration().then(reg=>{
+   if(alertTarget===target&&$('packageDesktop').checked&&document.hidden)
+    return reg.showNotification('M1 · '+title,{...options,data:{packageUpdate:true}});
+  }).catch(()=>{});
+ }
+}
+function filesReady(r){
+ if(!r?.native||!r.count||r.directMessage||r.directNumber)return;
+ const count=r.count+(r.count===1?' file is':' files are');
+ showMilestone('Files ready in 4.1',count+' ready. '+(r.direct?'Check the package and confirm submission to ACC.':'Start the review in ACC, then link its number here.'),'Continue to submission',$('ready'));
+}
+function submissionDone(job,linked=false){
+ if(!job?.number||!job.review||!['review','checking','approved','complete','returned'].includes(job.state))return;
+ showMilestone(linked?'ACC review linked':'Submitted to ACC','Review #'+job.number+' · '+job.name,'View review status',$('job'));
+}
+
 let current=1,viewing=1,saved=null,senderMail=false,personalPilot=false;
 let draft=null,editableAttempt=null,voidAttempt=null;
 let nextPackage=null,freshId=null,checkingTimer,checkingRetries=0;
@@ -903,6 +1044,7 @@ $('form').onsubmit=async e=>{
 };
 $('agree').onchange=()=>$('send').disabled=!$('agree').checked||busy;
 function showDraft(data){
+ dismissMilestone();
  compactPackage(false);draft=data;saved=editableAttempt=voidAttempt=null;
  $('job').hidden=$('ready').hidden=true;$('editor').hidden=$('draftBanner').hidden=false;
  $('draftHeading').textContent=data.number?'New draft from voided review #'+data.number:'Edit package';
@@ -1136,6 +1278,7 @@ async function send(acknowledgeWarnings){
  if(busy||!plan?.signature||!$('agree').checked||team&&!connected)return;
  if(plan.plan.warnings?.length&&acknowledgeWarnings!==plan.signature)return;
  if(local)try{plan.files.forEach(localFile)}catch(e){warn(e);return}
+ dismissMilestone();enableChime();
  $('notice').textContent='';lock(true);sending=true;$('confirm').hidden=true;$('bar').hidden=false;$('bar').removeAttribute('value');
  const key='?signature='+plan.signature;
  try{
@@ -1160,9 +1303,10 @@ async function send(acknowledgeWarnings){
   if(team){
    $('progress').textContent='Verifying the files in 4.1…';
    await req('handoff'+key,{});
-   clear();lock(false);await status();$('ready').focus();
+   clear();lock(false);await status('uploaded');$('ready').focus();
   }else{
-   $('progress').textContent='Starting the ACC review…';historyView((await req('submit'+key,{})).job);
+   $('progress').textContent='Starting the ACC review…';
+   const {job}=await req('submit'+key,{});historyView(job);submissionDone(job);
   }
  }catch(e){warn(e);await status().catch(warn);clear();lock(false)}
  finally{sending=false;$('progress').textContent='';$('bar').hidden=true}
@@ -1247,7 +1391,7 @@ $('dcEnable').onclick=async()=>{
  }catch(e){$('requestNotice').textContent='Could not update device alerts. '+e.message}
  finally{$('dcEnable').disabled=false}
 };
-async function status(){
+async function status(event){
  const data=await req('status');
  connected=!!data.connected;accountName=data.account||'';reserved=!!data.reserved;
  personalPilot=!!data.personalPilot;
@@ -1298,6 +1442,7 @@ async function status(){
     $('directAgree').onchange=()=>$('directSend').disabled=busy||!$('directAgree').checked;
     $('directSend').onclick=async()=>{
      if(!r.direct||busy||!$('directAgree').checked)return;
+     dismissMilestone();enableChime();
      lock(true);$('directSend').disabled=true;$('directAgree').disabled=true;
      try{
       const auth=await req('das-start',{confirm:true,attempt:r.attempt,name:r.name});
@@ -1327,10 +1472,11 @@ async function status(){
    $('linkForm').onsubmit=async e=>{
     e.preventDefault();
     if(busy||$('linkReview').disabled)return;
+    dismissMilestone();enableChime();
     $('linkError').textContent='';$('linkReview').disabled=true;lock(true);
     try{
      const data=await req('link-review',{number:$('nativeNumber').valueAsNumber,attempt:r.attempt});
-     $('notice').textContent='';$('ready').hidden=true;historyView(data.job);nextButton(data.next);
+     $('notice').textContent='';$('ready').hidden=true;historyView(data.job);nextButton(data.next);submissionDone(data.job,true);
     }catch(err){$('linkError').textContent=err.message}
     finally{$('linkReview').disabled=false;lock(false)}
    };
@@ -1344,6 +1490,7 @@ async function status(){
    $('ready').hidden=true;
    $('form').requestSubmit();
   };
+  if(event==='uploaded')filesReady(r);
  }
  $('mail').textContent=team&&!connected?'Checking local files sends names and sizes only.':'The DC specialist receives an M1 alert on full approval. '+(data.mail?'Email follows 4.2 verification.':'Automatic email is off.');
  if(reserved)warn(Error('Reopen the form with your M1 Autodesk account to continue.'));
@@ -1363,7 +1510,13 @@ async function init(){
  const pilot=new URLSearchParams(location.search).get('pilot');
  if(pilot&&team){
   history.replaceState(null,'','/submit');
-  if(pilot==='expired'||pilot==='cancelled')warn(Error('Autodesk confirmation expired or was cancelled. Check the package before continuing.'));
+  if(pilot==='submitted')submissionDone(job);
+  else if(['existing','declined','verify','stopped'].includes(pilot)&&!$('ready').hidden)
+   showMilestone('Check the submission','ACC has not confirmed a new review. Check the status before trying again.','Check package',$('ready'));
+  if(pilot==='expired'||pilot==='cancelled'){
+   warn(Error('Autodesk confirmation expired or was cancelled. Check the package before continuing.'));
+   if(!$('ready').hidden)showMilestone('Confirmation incomplete','Check the package before continuing.','Return to package',$('ready'));
+  }
  }
  const result=new URLSearchParams(location.search).get('acc');
  if(team&&result){

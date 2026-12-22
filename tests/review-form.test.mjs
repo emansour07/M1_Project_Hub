@@ -18,6 +18,63 @@ test('the submission form script parses and every element it uses is on the page
  for(const id of used)assert.ok(ids.has(id),'missing #'+id);
 });
 
+test('upload and submission alerts need confirmed states, respect mute and send no review details to the desktop',async()=>{
+ const controls={},chimes=[],notes=[],settings=new Map();
+ const $=id=>controls[id]??={hidden:false,focus(){this.focused=true},scrollIntoView(){}};
+ const document={hidden:true,title:'M1',hasFocus:()=>false,addEventListener(){}};
+ class Notification{
+  static permission='granted';
+  static requestPermission(){assert.fail('Notification permission must be user initiated')}
+  constructor(title,opts){notes.push(this);this.title=title;this.options=opts}
+  close(){this.closed=true}
+ }
+ class AudioContext{
+  state='running';currentTime=1;
+  createOscillator(){return {frequency:{},connect(){},start(time){chimes.push(time)},stop(){}}}
+  createGain(){return {gain:{setValueAtTime(){},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){}},connect(){}}}
+ }
+ const window={Notification,AudioContext,focus(){}};
+ const localStorage={getItem:key=>settings.get(key),setItem:(key,value)=>settings.set(key,value)};
+ const snippet=script.slice(script.indexOf('const normalTitle='),script.indexOf('let current=1'));
+ const ui=new Script(snippet+';({filesReady,submissionDone})').runInNewContext({window,document,$,localStorage,Notification,setTimeout});
+ $('milestone').hidden=true;
+ ui.filesReady({count:2,native:false});
+ ui.filesReady({count:2,native:true,directMessage:'Verify'});
+ ui.submissionDone({state:'attention',number:10,review:'url'});
+ ui.submissionDone({state:'review',name:'No number'});
+ assert.equal($('milestone').hidden,true);
+ assert.equal(chimes.length,0);
+ assert.equal($('packageDesktop').checked,false);
+ $('packageDesktop').checked=true;
+ await $('packageDesktop').onchange();
+ ui.filesReady({count:14,native:true,direct:true});
+ await Promise.resolve();
+ assert.match($('milestoneText').textContent,/14 files/);
+ assert.equal(chimes.length,2);
+ assert.match(document.title,/Files ready in 4.1/);
+ assert.equal(notes.length,1);
+ assert.equal(notes[0].options.silent,true);
+ notes[0].onclick();
+ assert.ok($('ready').focused);
+ assert.equal(document.title,'M1');
+ assert.ok($('milestone').hidden);
+ $('packageSound').checked=false;$('packageSound').onchange();
+ ui.submissionDone({state:'review',number:183,name:'Private package',review:'url'});
+ await Promise.resolve();
+ assert.match($('milestoneText').textContent,/#183/);
+ assert.equal(notes.length,2);
+ assert.doesNotMatch(JSON.stringify(notes[1]),/183|Private package/);
+ assert.equal(notes[1].options.silent,true);
+ assert.equal(chimes.length,2);
+ $('milestoneGo').onclick();
+ assert.ok($('job').focused);
+ assert.ok(notes[1].closed);
+ document.hidden=false;document.hasFocus=()=>true;
+ ui.submissionDone({state:'review',number:184,name:'Linked',review:'url'},true);
+ await Promise.resolve();
+ assert.equal(notes.length,2);
+ assert.equal($('milestoneTitle').textContent,'ACC review linked');
+});
 test('back and return preserve the selection and never submit or reload a package',()=>{
  const controls={},element=()=>({
   children:[],style:{},setAttribute(){},removeAttribute(){},focus(){},scrollIntoView(){},
