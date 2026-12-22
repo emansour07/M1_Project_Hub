@@ -5,7 +5,7 @@ import {PROJECT} from './operations-aps.mjs';
 const routes={ARCH:'Architecture',STR:'Structure',MECH:'Mechanical',ELE:'Electrical',PLU:'Plumbing',FFI:'Fire_Fighting',FLS:'Fire_&_Life_Safety',BMS:'BMS',WUT:'Utilities',CHW:'Utilities',DRT:'Roads',DUT:'Utilities',SWD:'Utilities',GEO:'Geotechnical',EWK:'Earthworks',LAN:'Landscaping',LAND:'Landscaping',ELV:'Low_Current_ICT_Security',MAR:'Marine',GEN:'General_Reports'};
 const stages={'22':2,'32':3,'42':4,'05':5};
 export const eq=(x,y)=>String(x).toUpperCase()===String(y).toUpperCase();
-import {packageKey,fileChecks} from './review-file-checks.mjs';
+import {packageKey,fileChecks,isBinderPdf} from './review-file-checks.mjs';
 export {packageKey,fileChecks} from './review-file-checks.mjs';
 export const isRfiWorkflow=w=>w?.status==='ACTIVE'&&/(?:^|[ _-])(?:RFIS?|REQUESTS? FOR INFORMATION)(?:$|[ _-])/i.test(w.name);
 export function rfiPlan(files,p){
@@ -77,6 +77,7 @@ function modelWarnings(documents){
 // Unlisted files have no MIDP line to supply their discipline. Offer real project
 // assets and standard folder branches, independent of existing scheduled quantities.
 export function unlistedGuide(entries,files){
+ files=files.filter(f=>!isBinderPdf(f.name));
  const hints=new Set(files.map(f=>prefix.exec(packageKey(f.name))).filter(Boolean).map(p=>[p[1],p[2],p[3]].join('/')));
  if(hints.size>1)throw Error('Separate the files by asset, stage and discipline.');
  const [parcel,asset,stage]=([...hints][0]||'').split('/');
@@ -177,7 +178,8 @@ export function packagePlan(entries,files,revision,types={},selected='',checks=f
   byNumber.get(n).push(e);
  }
  const issues=[],warnings=checks.filter(c=>c.issue).map(({name,issue,fix})=>({name,issue,fix}));
- const group=resolveDestination(entries,byNumber,files,selected);
+ const binders=[];
+ const group=resolveDestination(entries,byNumber,files.filter(f=>!isBinderPdf(f.name)),selected);
  for(const file of files){
   const n=file.name?.toUpperCase()||'';
   if(names.has(n))throw Error('Duplicate file: '+n);
@@ -185,10 +187,15 @@ export function packagePlan(entries,files,revision,types={},selected='',checks=f
   const ext=n.match(/\.(RVT|NWC|NWD|IFC|DWFX|DWG|PDF|XLSX|DOCX|PPTX|JPEG|JPG|PNG|DWF|XLSM|RTE|MP4)$/)?.[0];
   if(!ext||n.length>240||/[\\/:*?"<>|\x00-\x1f]/.test(n)||!packageKey(n))throw Error('Unsupported file type or invalid ACC file name. Check '+n);
   const rev=n.match(/-(R\d{2})\.[^.]+$/)?.[1],number=packageKey(n);
+  if(rev&&rev!==revision)throw Error('Revision differs from '+revision+' on '+n);
+  if(isBinderPdf(n)){
+   file.type='Drawings';
+   binders.push({number:n,type:file.type,binder:true,formats:[],included:[ext]});
+   continue;
+  }
   if(!standard.test(n))warnings.push({name:file.name,issue:'File name differs from the M1 convention',fix:'Check the parcel, SAP originator, asset, stage and six-digit sequence against the TIDP. Verify the selected destination.'});
   const parts=prefix.exec(number);
   if(parts&&(parts[1]!==group.parcel||parts[2]!==group.asset))warnings.push({name:file.name,issue:'The file codes differ from the selected folder',fix:'Verify parcel '+group.parcel+' and asset '+group.asset+' before submitting.'});
-  if(rev&&rev!==revision)throw Error('Revision differs from '+revision+' on '+n);
   const hits=byNumber.get(number)||[];
   const row=hits.length===1?hits[0]:{};
   const kind=inferredType(file);
@@ -221,7 +228,7 @@ export function packagePlan(entries,files,revision,types={},selected='',checks=f
   const route=aliases.map(a=>parent.find(k=>eq(k,a)||k.toUpperCase().startsWith(a.toUpperCase()+'_'))).find(Boolean)||(external?area:asset);
   return ['4.0_Review',side,twin(folder),twin(branch),route,revision];
  });
- return {...group,...(utility?{utility}:{}),aliases,paths,revision,issues,warnings,documents:[...numbers.values()],suggested:'RIBA '+stages[stage]+' · '+codes.label+' · '+discipline+' · '+revision};
+ return {...group,...(utility?{utility}:{}),aliases,paths,revision,issues,warnings,documents:[...numbers.values(),...binders],suggested:'RIBA '+stages[stage]+' · '+codes.label+' · '+discipline+' · '+revision};
 }
 export function reviewPayload(job){
  const options=job.workflow.copyFilesOptions;

@@ -1,5 +1,6 @@
 import {ReviewAPS,accLink} from './review-pilot-aps.mjs';
 import {unlistedGuide,isFederation} from './review-pilot-core.mjs';
+import {isBinderPdf} from './review-file-checks.mjs';
 import {verifiedRevision} from './review-utilities.mjs';
 import {sourceFolder,packagePlan,reviewPayload,approvalResult,eq,fileChecks,isRfiWorkflow,rfiPlan,packageKey} from './review-pilot-core.mjs';
 import {OperationsStore,body,MAX_FILE,CHUNK} from './operations.mjs';
@@ -33,7 +34,7 @@ function visible(j){
 // Compare document numbers across revisions and file formats. An overlap is
 // advisory and belongs to the same signed confirmation as other warnings.
 export function checkOverlap(files,reviews){
- const ids=new Set(files.map(f=>packageKey(f.name)));
+ const ids=new Set(files.filter(f=>!isBinderPdf(f.name)).map(f=>packageKey(f.name)));
  const warnings=[];
  for(const r of reviews){
   if(r.status!=='OPEN'||r.archived)continue;
@@ -119,7 +120,7 @@ export async function prepare(env,a,p,preview=null,actor=null,editing=null,fresh
  let plan,checkedAt,generatedName,selection;
  try{
   const revision=p.revision||sourceInfo.revision;
-  if(checks.length&&checks.every(c=>c.issue==='Not in the MIDP'||isFederation(c.number))&&!p.destination){
+  if(!rfi&&files.length&&checks.every(c=>c.issue==='Not in the MIDP'||isFederation(c.number))&&!p.destination){
    const guide=unlistedGuide(snapshot.entries,files);
    guide.needsRevision=!revision&&!files.some(f=>/-R\d{2}\.[^.]+$/i.test(f.name));
    if(!guide.assets.length||!Object.keys(guide.available).length)throw Error('Check the M1 project folders and the current MIDP.');

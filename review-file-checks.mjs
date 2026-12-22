@@ -9,6 +9,9 @@ export function packageKey(name){
  }
  return p.join('-');
 }
+// Drawing binders travel with the review but have no separate MIDP row.
+export const isBinderPdf=name=>/binder/i.test(name)&&/\.pdf$/i.test(name);
+
 export function fileChecks(entries,files){
  const lookup=new Map(),similar=new Map();
  // Suggest only a change to the drawing classification digits. A suggestion never passes the check.
@@ -21,7 +24,7 @@ export function fileChecks(entries,files){
   lookup.get(number).push(e);
  }
  const seen=new Set();
- return files.map(f=>{
+ return files.filter(f=>!isBinderPdf(f.name)).map(f=>{
   const name=f.name.toUpperCase(),number=packageKey(name);
   const rows=lookup.get(number)||[],row=rows[0];
   const format=name.split('.').at(-1),key=number+'.'+format;

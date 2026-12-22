@@ -38,7 +38,8 @@ export function reviewDetails(plan,p,source={}){
 }
 export function workflowChoice(active,plan,p,discipline){
  const party=p.company;
- const reports=plan.documents.length>0&&plan.documents.every(d=>['Reports','Calculations','Specifications'].includes(d.type));
+ const scheduled=plan.documents.filter(d=>!d.binder);
+ const reports=scheduled.length>0&&scheduled.every(d=>['Reports','Calculations','Specifications'].includes(d.type));
  const group=({ARC:'ARCH',MECH:'MEP',ELE:'MEP',PLU:'MEP',FFI:'MEP',BMS:'MEP',ELV:'MEP'})[discipline]||discipline;
  const expected=group==='MAR'?'MARINE_REVIEW':party==='ATM'&&reports?party+'_'+group+'_REPORT_REVIEW':
   party==='ARX'&&group==='GEN'&&reports?'ARX_GENERAL-REPORT_REVIEW':party+'_'+group+'_REVIEW';

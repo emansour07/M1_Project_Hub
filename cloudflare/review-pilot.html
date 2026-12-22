@@ -1003,7 +1003,12 @@ function show(p){
  if(!p.blocked&&p.plan){
   const figs=node(out,'div','','counts');
   if(p.plan.rfi)fig(figs,p.files.length,'RFI files');
-  else{fig(figs,p.plan.documents.length,p.plan.documents.length===1?'deliverable':'deliverables');fig(figs,p.files.length,p.files.length===1?'file':'files','gold')}
+  else{
+   const binders=p.plan.documents.filter(d=>d.binder).length,total=p.plan.documents.length-binders;
+   fig(figs,total,total===1?'deliverable':'deliverables');
+   fig(figs,p.files.length,p.files.length===1?'file':'files','gold');
+   if(binders)node(out,'p',binders+(binders===1?' PDF binder included':' PDF binders included')+' in Drawings · excluded from MIDP checks.','hint');
+  }
   if(p.checks?.length)fig(figs,(p.checks.length-bad)+'/'+p.checks.length,'files match MIDP',bad?'red':'green');
   else fig(figs,p.plan.issues.length,'Issues',p.plan.issues.length?'red':'green');
  }
@@ -1037,6 +1042,7 @@ function show(p){
  const existing=p.files.filter(f=>f.inPlace).length,list=node(fold(filing,'Files in this package ('+p.files.length+')'),'div','','scroll files');
  for(const f of [...p.files].sort((a,b)=>Number(!!checks.get(b.name)?.issue)-Number(!!checks.get(a.name)?.issue))){
   const c=checks.get(f.name),bits=[f.type||'Type pending',f.sourceVersion?'ACC v'+f.sourceVersion.split('version=').pop():mb(f.size)];
+  if(p.plan.documents.some(d=>d.binder&&d.number===f.name.toUpperCase()))bits.push('PDF binder');
   if(f.sourcePath)bits.push(f.sourcePath);
   if(f.sourceVersion&&!previewOnly)bits.push(f.inPlace?'in 4.1':'copy to 4.1');
   const el=line(list,f.name,bits.join(' · '));
