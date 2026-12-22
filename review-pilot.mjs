@@ -10,6 +10,7 @@ import {sendSenderUpdate,updateSender,trackOpenReview,senderMailEnabled} from '.
 import {reviewDetails,workflowChoice} from './review-routing.mjs';
 import {dasRoute,canDirect} from './review-direct.mjs';
 import {trackApproval} from './review-alerts.mjs';
+import {invite} from './review-invitations.mjs';
 const LEGACY_KEY='review-pilot-v1',json=(v,status=200)=>Response.json(v,{status,headers:{'Cache-Control':'no-store'}});
 const HISTORY='reviewPilotHistory';
 const canonical=value=>JSON.stringify(value,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
@@ -26,7 +27,7 @@ function recap(j){
 }
 function visible(j){
  if(!j)return null;
- return {state:j.state,name:j.name,recap:recap(j),manager:j.recipients,workflow:j.workflow.name,number:j.number,message:j.message,notifications:j.notifications,files:j.files.map(f=>({name:f.name,staged:!!f.version})),source:j.source&&accLink(j.source),target:j.target&&accLink(j.target),review:j.reviewId&&'https://acc.autodesk.eu/docs/reviews/projects/'+PROJECT+'/reviews/'+encodeURIComponent(j.reviewId)};
+ return {state:j.state,invitation:j.invitation,name:j.name,recap:recap(j),manager:j.recipients,workflow:j.workflow.name,number:j.number,message:j.message,notifications:j.notifications,files:j.files.map(f=>({name:f.name,staged:!!f.version})),source:j.source&&accLink(j.source),target:j.target&&accLink(j.target),review:j.reviewId&&'https://acc.autodesk.eu/docs/reviews/projects/'+PROJECT+'/reviews/'+encodeURIComponent(j.reviewId)};
 }
 export function checkOverlap(files,reviews){
  const key=packageKey;
@@ -244,6 +245,7 @@ async function advance(a,j,p,request,env){
   const r=await a.createReview(reviewPayload(j));
   if(!r.id)throw Error('Review ID missing. Verify the review in ACC.');
   j.reviewId=r.id;j.number=r.sequenceId;j.state='review';j.message='Awaiting the final decision in ACC.';
+  await invite(env,j,r);
  }else throw Error('Complete each file before starting the review.');
 }
 // Give the workflow one polling interval to finish. If ACC hasn't copied a file,
@@ -300,6 +302,7 @@ async function sortApproved(j,a,grouped,receipts,missing){
 }
 export async function checkDecision(j,a,save){
  const r=await a.review(j.reviewId);
+ if(j.invitation?.state==='pending')await invite(a.env,j,r);
  if(r.status==='OPEN'&&!r.archived){
   if(j.actor&&r.currentStepId){
    const w=j.workflow.steps.some(s=>s.id===r.currentStepId)?j.workflow:await a.call('/construction/reviews/v1/projects/'+PROJECT+'/reviews/'+encodeURIComponent(j.reviewId)+'/workflow');
@@ -571,7 +574,7 @@ function ownedHistory(store,actor){
 function historyItem(j){
  const view=visible(j);
  return {id:j.id,number:j.number,name:j.name,state:j.state,workflow:j.workflow.name,
-  review:view.review,source:view.source,target:view.target,message:j.message,created:j.created,
+  review:view.review,source:view.source,target:view.target,message:j.message,created:j.created,invitation:j.invitation,
   mixed:!!j.plan?.sortByDC,approved:hasApproval(j),missing:j.missingCopies,files:j.files.map(f=>f.name)};
 }
 function hasApproval(j){
@@ -689,6 +692,7 @@ export async function packageRoute(env,request,actor=null){
    delete latest.failure;delete latest.directAuth;delete latest.directUncertain;
    Object.assign(latest,{reviewId:r.id,number:r.sequenceId,state:'review',linkedInACC:true,message:'Linked to the review started in ACC. Awaiting the final decision.'});
    updateSender(latest,'submitted');
+   await invite(env,latest,r);
    store.put(latest);
    return json({job:visible(latest),next:canDirect(env,actor)?nextAction(latest):undefined});
   }

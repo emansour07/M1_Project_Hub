@@ -1,6 +1,7 @@
 import {PROJECT} from './operations-aps.mjs';
 import {reviewPayload} from './review-pilot-core.mjs';
 import {updateSender} from './review-updates.mjs';
+import {invite} from './review-invitations.mjs';
 import {digest} from './editor-auth.mjs';
 import {body} from './operations.mjs';
 
@@ -77,6 +78,7 @@ export async function dasRoute({request,actor,env,store,key,awaiting,reader,vali
   Object.assign(current,{reviewId:r.id,number:r.sequenceId,state:'review',personalSubmission:true,
    message:'Submitted from M1 with your Autodesk account. Awaiting the ACC decision.'});
   updateSender(current,'submitted');
+  await invite(env,current,confirmed);
   return back('submitted');
  }catch(e){
   current.directUncertain=sent;

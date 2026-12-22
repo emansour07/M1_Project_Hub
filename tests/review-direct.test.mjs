@@ -57,7 +57,8 @@ function setup(mode){
   assert.equal(url.searchParams.get('scope'),'user-profile:read data:write');
   return new Request(url.searchParams.get('redirect_uri')+'?code=example&state='+url.searchParams.get('state'));
  };
- return {env,start,login,request,posts,read:()=>store.get('job')};
+ env.SQL=store.sql;
+ return {env,review,start,login,request,posts,read:()=>store.get('job')};
 }
 test('team mode supports a second verified M1 sender and rejects a different Autodesk login',async()=>{
  const member={...sample,email:'someone@example.test',actor:'another'};
@@ -96,7 +97,18 @@ test('an explicit approval can create just one M1 review, verified under the ori
  assert.deepEqual(JSON.parse(opts.body).fileVersions,versions);
  assert.equal(t.read().state,'review');
  assert.equal(t.read().updates[0].event,'submitted');
+ assert.equal(t.read().invitation.state,'pending');
  assert.doesNotMatch(JSON.stringify(t.read()),/verifier|fake personal|discard|signed-in-session/);
+});
+test('verified submit posts a single reviewer request even if the callback is repeated',async ctx=>{
+ const {OperationsAPS}=await import('../operations-aps.mjs');
+ ctx.mock.method(OperationsAPS.prototype,'members',async()=>[{autodeskId:'assigned',status:'active'}]);
+ const t=setup(),login=await t.login();
+ t.review.nextActionBy={candidates:{users:[{autodeskId:'assigned'}]}};
+ await t.request(login);await t.request(login);
+ assert.equal(t.read().invitation.state,'posted');
+ assert.equal(t.posts.length,1);
+ assert.deepEqual(t.env.SQL.exec('SELECT account FROM review_notices').toArray().map(r=>r.account),['assigned']);
 });
 for(const mode of ['wrong','timeout','403','duplicate','partial','changed']){
  test('fail safely on '+mode,async()=>{

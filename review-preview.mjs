@@ -1,5 +1,6 @@
 import {ReviewAPS} from './review-pilot-aps.mjs';
 import {alertRoute,isManager} from './review-alerts.mjs';
+import {inbox} from './review-invitations.mjs';
 import {OperationsAPS} from './operations-aps.mjs';
 import {isRfiWorkflow,sourceFolder} from './review-pilot-core.mjs';
 import {prepare,packageRoute} from './review-pilot.mjs';
@@ -108,6 +109,7 @@ export class TeamPreview{
   const actor=session?.id?{id:session.id,name:session.name,email:session.email,session:read(req,'session'),client:()=>accountClient(session,this.env)}:null;
   const op=path.slice('/api/review-preview/'.length);
   if(op==='alerts')return alertRoute(this.env,req,session);
+  if(op==='assignments')return inbox(this.env,req,session);
   if(actor&&session.dc)actor.dc=true;
   if(actor&&path.startsWith('/api/review-preview/')&&(
    req.method==='GET'&&['status','workflows','das-callback'].includes(op)||
@@ -118,14 +120,15 @@ export class TeamPreview{
    if(op==='das-callback')return back('?pilot=expired');
    if(op==='alerts-worker.js')return new Response(`
     self.addEventListener('push',event=>{
-     const {id}=event.data.json();
-     event.waitUntil(self.registration.showNotification('M1 · Review approved',{
-      body:'Open Document Control to check the approved review and filing status.',tag:'m1-approval-'+id
+     const {id,assignment}=event.data.json();
+     event.waitUntil(self.registration.showNotification(assignment?'M1 · New review request':'M1 · Review approved',{
+      body:assignment?'Open M1 to see your review request.':'Open Document Control to check the approved review and filing status.',
+      data:{assignment},tag:(assignment?'m1-review-':'m1-approval-')+id
      }));
     });
     self.addEventListener('notificationclick',event=>{
      event.notification.close();
-     event.waitUntil(self.clients.openWindow('/submit#approvals'));
+     event.waitUntil(self.clients.openWindow(event.notification.data?.assignment?'/submit#assignments':'/submit#approvals'));
     });`,{headers:{'Content-Type':'application/javascript','Cache-Control':'no-cache'}});
    if(path==='/submit')return new Response(this.html,{headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'"}});
    if(path==='/api/forma/callback')return this.callback(req,url).catch(()=>back('?acc=failed'));

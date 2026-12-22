@@ -24,6 +24,7 @@ import {pilotRoute,pilotTick} from '../review-pilot.mjs';
 import {TeamPreview,isTeamPreview} from '../review-preview.mjs';
 import {pruneReviewSessions} from '../review-sessions.mjs';
 import {scanApprovals,dispatchAlerts} from '../review-alerts.mjs';
+import {dispatchInvitations} from '../review-invitations.mjs';
 import {ReviewAPS} from '../review-pilot-aps.mjs';
 const templates={submissionsHtml,progressFormHtml,progressRequestsHtml,assuranceImportHtml,receivedImportHtml,companyEditorHtml,operationsHtml,adminHtml,trackerEditorHtml,contentEditorHtml,remindersHtml,requirementsHtml};
 export class M1State extends DurableObject {
@@ -49,7 +50,7 @@ export class M1State extends DurableObject {
   pruneReviewSessions(env.SQL);
   try{
    await Promise.all([pilotTick(env),scanApprovals(env.SQL,since=>state(env).recentClosed(since),new ReviewAPS(env))]);
-  }finally{await dispatchAlerts(env)}
+  }finally{await Promise.all([dispatchAlerts(env),dispatchInvitations(env)])}
  }
  async teamPreview(request){
   if(!this.preview){

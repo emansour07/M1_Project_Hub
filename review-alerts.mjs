@@ -81,7 +81,7 @@ async function vapid(sql){
  }
  return JSON.parse(config(sql,'vapid'));
 }
-function validEndpoint(endpoint){
+export function validEndpoint(endpoint){
  if(typeof endpoint!=='string'||endpoint.length>2048)return false;
  let u;try{u=new URL(endpoint)}catch{return false}
  return u.protocol==='https:'&&!u.port&&!u.username&&!u.password&&!u.hash&&u.pathname.length>1&&
@@ -128,18 +128,26 @@ export async function dispatchAlerts(env,transport=fetch,aps=new ReviewAPS(env))
  for(const n of queue){
   const account=JSON.parse(n.account);
   if(choices[0].email!==account.email||choices[0].id&&choices[0].id!==account.id){remove(sql,n.endpoint);continue}
-  if(!rows(sql,'UPDATE dc_queue SET next=? WHERE id=? AND endpoint=? AND next<=? RETURNING id',Date.now()+120000,n.id,n.endpoint,Date.now()).length)continue;
+  await pushDevice(sql,n,keys,transport,false,()=>remove(sql,n.endpoint));
+ }
+}
+export async function pushKeys(sql){
+ init(sql);
+ return vapid(sql);
+}
+export async function pushDevice(sql,n,keys,transport,assignment,forget){
+ const table=assignment?'review_queue':'dc_queue';
+  if(!rows(sql,'UPDATE '+table+' SET next=? WHERE id=? AND endpoint=? AND next<=? RETURNING id',Date.now()+120000,n.id,n.endpoint,Date.now()).length)return;
   let status;
   try{
    const subscription=JSON.parse(n.subscription);
-   if(!validEndpoint(n.endpoint)||n.endpoint!==subscription.endpoint){remove(sql,n.endpoint);continue}
+   if(!validEndpoint(n.endpoint)||n.endpoint!==subscription.endpoint){forget();return}
    const push=await buildPushHTTPRequest({privateJWK:keys.jwk,subscription,
-    message:{payload:{id:n.id},adminContact:'mailto:eslam.mansour@arx.ing'}});
+    message:{payload:{id:n.id,assignment},adminContact:'mailto:eslam.mansour@arx.ing'}});
    const r=await transport(n.endpoint,{method:'POST',headers:push.headers,body:push.body,redirect:'error',signal:AbortSignal.timeout(8000)});
    status=r.status;
   }catch{status=503}
-  if([404,410].includes(status))remove(sql,n.endpoint);
-  else if(status>=200&&status<300||n.attempt>=5)sql.exec('DELETE FROM dc_queue WHERE id=? AND endpoint=?',n.id,n.endpoint);
-  else sql.exec('UPDATE dc_queue SET attempt=attempt+1,next=? WHERE id=? AND endpoint=?',Date.now()+60000*2**n.attempt,n.id,n.endpoint);
- }
+  if([404,410].includes(status))forget();
+  else if(status>=200&&status<300||n.attempt>=5)sql.exec('DELETE FROM '+table+' WHERE id=? AND endpoint=?',n.id,n.endpoint);
+  else sql.exec('UPDATE '+table+' SET attempt=attempt+1,next=? WHERE id=? AND endpoint=?',Date.now()+60000*2**n.attempt,n.id,n.endpoint);
 }
