@@ -174,8 +174,15 @@ test('approved review 172 keeps checking 4.2 independently of the next package',
  const p={company:'ARX',workflow:'a',description:'Next',link:sourceLink,freshId:fresh.freshId};
  assert.equal((await call('preview',{...p,freshId:'stale'})).ok,false);
  const local={...p,link:'',files:[{name:doc.replace('900001','900002')+'-R00.ifc',size:12}]};
+ const guide=await (await call('preview',local)).json();
+ assert.equal(guide.needsDestination,true);
+ assert.equal(guide.guide.assets[0].id,'Island-A48');
+ local.destination='Island-A48/42/ARCH';
  const preview=await (await call('preview',local)).json();
  assert.ok(preview.signature,preview.reason||preview.error);
+ assert.ok(preview.plan.warnings.some(w=>w.rule==='model'));
+ assert.ok(preview.plan.warnings.some(w=>w.rule==='federation'));
+ assert.equal((await call('begin',{...local,confirm:true,signature:preview.signature})).status,409);
  const record=store.get(fresh.earlier[0].id);
  assert.equal(record.directAuth,undefined);
  found=4;store.put({...record,checked:1});

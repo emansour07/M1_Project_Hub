@@ -31,8 +31,90 @@ const prefix=/^M1-([A-Z0-9]{3})-[A-Z0-9]{3}-([A-Z0-9]{3})-(22|32|42|05)-/;
 const standard=/^M1-(102|121|FXX|FYY)-SAP-[A-Z0-9]{3}-(22|32|42|05)-[A-Z0-9]{5}-[A-Z0-9]{3}-[A-Z0-9]{2}-\d{6}(?:-R\d{2})?\.[A-Z0-9]+$/;
 function destination(row){
  const codes=assetCodes(row.scopeId),area=row.scopeId?.split('-')[0],stage=prefix.exec(packageKey(row.name))?.[3];
- if(!stage||!codes.latest||!parcels[area]||!Object.hasOwn(routes,row.discipline))return null;
- return {key:[row.scopeId,stage,row.discipline].join('/'),asset:codes.latest,parcel:parcels[area],stage,area,scopeId:row.scopeId,discipline:row.discipline,codes};
+ let discipline=row.discipline;
+ if(discipline==='CVL'&&row.scopeId?.endsWith('-EW-ROD'))discipline='DRT';
+ // The ES2 MEP tab includes models from five disciplines, titled individually.
+ if(discipline==='MEP'&&row.scopeId==='Island-A52'){
+  const part=/^ES2 SUBSTATION (ARCHITECTURAL|HVAC|PLUMBING & DRAINAGE|ELECTRICAL|LIGHTING) MODEL$/i.exec(row.description?.trim())?.[1]?.toUpperCase();
+  if(part)discipline=({ARCHITECTURAL:'ARCH',HVAC:'MECH','PLUMBING & DRAINAGE':'PLU',ELECTRICAL:'ELE',LIGHTING:'ELE'})[part];
+ }
+ if(!stage||!codes.latest||!parcels[area]||!Object.hasOwn(routes,discipline))return null;
+ return {key:[row.scopeId,stage,discipline].join('/'),asset:codes.latest,parcel:parcels[area],stage,area,scopeId:row.scopeId,discipline,codes};
+}
+const kinds={DWG:'Drawings',BNM:'Models',BGM:'Models',BFM:'Models',RPR:'Reports',DCR:'Reports',CAL:'Calculations',SPC:'Specifications',BOQ:'Quantities',PRS:'Presentations',LOD:'Lists'};
+const kindFor=number=>Object.hasOwn(kinds,number.split('-')[6])?kinds[number.split('-')[6]]:undefined;
+const fileTypes=['Drawings','Models','Reports','Calculations','Specifications','Lists','Presentations','Quantities','Other'];
+const disciplineLabels={WUT:'Wet utilities',DUT:'Dry utilities'};
+export const isFederation=number=>number.split('-')[6]==='BFM'||/(^|[ _-])FEDERAT(?:ED|ION)([ _-]|$)/.test(number);
+const modelFile=name=>/\.(?:rvt|nwc|nwd|ifc)$/i.test(name);
+const inferredType=file=>kindFor(packageKey(file.name))||(modelFile(file.name)?'Models':undefined);
+
+// File coverage is per model number. One asset federation covers the package.
+// Civil 3D uses DWG itself as its native format. A DWFx is never a DWG.
+function modelWarnings(documents){
+ const models=documents.filter(d=>!isFederation(d.number)&&(d.type==='Models'||d.included.some(modelFile)));
+ if(!models.length)return [];
+ const warnings=[];
+ // Each Roads MIDP has separate numbers for the native model and its exports.
+ // Combine only their exact titled records for this check. Keep the files and identities separate.
+ const roads=models.filter(d=>d.number.split('-')[3]==='ERF'&&/^(C3D|IFC|NWC|DWFX) MODEL FOR ROADS$/i.test(d.title?.trim()));
+ const groups=models.filter(d=>!roads.includes(d));
+ if(roads.length)groups.push({number:'Roads · Civil 3D',title:'C3D MODEL FOR ROADS',formats:[],included:roads.flatMap(d=>d.included)});
+ for(const d of groups){
+  const civil=!d.formats.includes('.RVT')&&(d.formats.includes('.DWG')||/\b(C3D|CIVIL\s*3D)\b/i.test(d.title||''));
+  const missing=[];
+  if(!civil&&!d.included.includes('.RVT'))missing.push('native RVT');
+  for(const fmt of ['NWC','IFC','DWG'])if(!d.included.includes('.'+fmt))missing.push(civil&&fmt==='DWG'?'native DWG':fmt);
+  if(missing.length)warnings.push({rule:'model',missing,name:d.number,issue:'Missing '+missing.join(', '),fix:'Add the missing formats for this model and revision, or confirm to proceed without them.'});
+ }
+ if(!documents.some(d=>isFederation(d.number)&&d.included.some(modelFile))){
+  warnings.push({rule:'federation',name:'Package',issue:'Missing federated model',fix:'Add the federated model (BFM) for this asset, stage and revision, or confirm to proceed without it.'});
+ }
+ return warnings;
+}
+// Unlisted files have no MIDP line to supply their discipline. Offer real project
+// assets and standard folder branches, independent of existing scheduled quantities.
+export function unlistedGuide(entries,files){
+ const hints=new Set(files.map(f=>prefix.exec(packageKey(f.name))).filter(Boolean).map(p=>[p[1],p[2],p[3]].join('/')));
+ if(hints.size>1)throw Error('Separate the files by asset, stage and discipline.');
+ const [parcel,asset,stage]=([...hints][0]||'').split('/');
+ let assets=[];
+ for(const id of new Set(entries.map(e=>e.scopeId))){
+  const area=id?.split('-')[0],codes=assetCodes(id);
+  if(!codes.latest||!Object.hasOwn(parcels,area))continue;
+  assets.push({id,area,asset:codes.latest,label:area+' · '+codes.label});
+ }
+ const exact=assets.filter(x=>parcels[x.area]===parcel&&x.asset===asset);
+ if(exact.length)assets=exact;
+ assets.sort((a,b)=>a.label.localeCompare(b.label));
+ const available={};
+ for(const code of ['22','32','42','05']){
+  if(stage&&stage!==code)continue;
+  const tree=reviewFolders.tree['4.1_Issued_For_Review'];
+  const root=Object.keys(tree).find(k=>k.includes('_RIBA_'+stages[code]));
+  if(!root)continue;
+  const twin=k=>k.replace(/^4\.1/,'4.2');
+  const disciplines=[];
+  for(const [key,branch] of Object.entries(routes)){
+   if(['LAN','SWD','CHW'].includes(key))continue;
+   const folder=Object.keys(tree[root]).find(k=>k.endsWith('_'+branch));
+   if(!folder||!Object.hasOwn(reviewFolders.tree['4.2_Approved_Review'][twin(root)]||{},twin(folder)))continue;
+   disciplines.push({key,label:disciplineLabels[key]||branch.replaceAll('_',' ')});
+  }
+  available[code]=disciplines.sort((a,b)=>a.label.localeCompare(b.label));
+ }
+ const unknown=[...new Set(files.filter(f=>!inferredType(f)).map(f=>packageKey(f.name)))];
+ return {assets,available,unknown};
+}
+function manualDestination(entries,files,selected){
+ const parts=selected.split('/');
+ if(parts.length!==3)return null;
+ const [scopeId,stage,discipline]=parts;
+ const {assets,available}=unlistedGuide(entries,files);
+ const found=assets.find(x=>x.id===scopeId);
+ if(!found||!Object.hasOwn(available,stage)||!available[stage].some(d=>d.key===discipline))return null;
+ if(scopeId.endsWith('-EW-UTL')&&!['DUT','WUT'].includes(discipline))return null;
+ return {key:selected,asset:found.asset,parcel:parcels[found.area],stage,area:found.area,scopeId,discipline,codes:assetCodes(scopeId)};
 }
 // An exception may use a real package destination, never an invented MIDP match.
 function resolveDestination(entries,byNumber,files,selected){
@@ -40,10 +122,11 @@ function resolveDestination(entries,byNumber,files,selected){
  const hints=new Set();
  for(const {name} of files){
   const n=packageKey(name),hits=byNumber.get(n)||[];
-  if(/^M1-[A-Z0-9]{3}-[A-Z0-9]{3}-ESU-\d{2}-/.test(n)&&!prefix.test(n))throw Error('Invalid utility stage '+n.split('-')[4]+'. Check the document number against the MIDP before submitting.');
+  if(hits.length&&/^M1-[A-Z0-9]{3}-[A-Z0-9]{3}-ESU-\d{2}-/.test(n)&&!prefix.test(n))throw Error('Invalid utility stage '+n.split('-')[4]+'. Check the document number against the MIDP before submitting.');
   const parts=prefix.exec(n);
   if(parts)hints.add(parts[1]+'/'+parts[2]+'/'+parts[3]);
-  if(!hits.length)continue;
+  // GBD federations accompany a discipline without changing the review route.
+  if(!hits.length||isFederation(n))continue;
   const matches=new Map();
   for(const hit of hits){
    const route=destination(hit);
@@ -56,6 +139,12 @@ function resolveDestination(entries,byNumber,files,selected){
  if(hints.size>1||choices?.size===0)throw Error('Separate the files by asset, stage and discipline.');
  const unmatched=!choices;
  if(unmatched){
+  if(selected){
+   const manual=manualDestination(entries,files,selected);
+   if(manual)return manual;
+   // Legacy folder keys are valid only for a matching scheduled destination.
+   if(!['LAN','SWD','CHW'].includes(selected.split('/')[2]))throw Error('Choose a valid M1 destination for these files.');
+  }
   choices=new Map();
   for(const entry of entries){
    const route=destination(entry);
@@ -64,7 +153,7 @@ function resolveDestination(entries,byNumber,files,selected){
  }
  const hint=[...hints][0],all=[...choices.values()];
  let matches=all.filter(r=>!hint||hint===[r.parcel,r.asset,r.stage].join('/'));
- if(matches.length===1&&(!unmatched||hint))return matches[0];
+ if(matches.length===1&&(!unmatched||hint)&&(!selected||selected===matches[0].key))return matches[0];
  // A legacy or incorrect asset code must never silently pick a destination.
  if(!matches.length&&unmatched&&hint)matches=all.filter(r=>r.stage===hint.split('/')[2]);
  if(!matches.length)throw Error('No matching M1 folder for this parcel, asset and stage. Check the file codes and split mixed packages.');
@@ -100,16 +189,19 @@ export function packagePlan(entries,files,revision,types={},selected='',checks=f
   if(rev&&rev!==revision)throw Error('Revision differs from '+revision+' on '+n);
   const hits=byNumber.get(number)||[];
   const row=hits.length===1?hits[0]:{};
-  const kind=({DWG:'Drawings',BNM:'Models',BGM:'Models',BFM:'Models',RPR:'Reports',DCR:'Reports',CAL:'Calculations',SPC:'Specifications',BOQ:'Quantities',PRS:'Presentations',LOD:'Lists'})[number.split('-')[6]];
+  const kind=inferredType(file);
   const type=kind||(['Drawings','Models','Reports','Specifications','Calculations'].includes(row.category)?row.category:types[number]);
-  file.type=['Drawings','Models','Reports','Calculations','Specifications','Lists','Presentations','Quantities','Other'].includes(type)?type:null;
+  file.type=fileTypes.includes(type)?type:null;
   if(!numbers.has(number))numbers.set(number,{number,type:file.type,title:row.description,formats:(row.formats||[]).map(f=>f.toUpperCase().replace(/^\.?/,'.')),included:[]});
   if(numbers.get(number).included.includes(ext))throw Error('Duplicate file format for '+number);
   numbers.get(number).included.push(ext);
  }
+ const coverage=modelWarnings([...numbers.values()]);
+ warnings.unshift(...coverage);
+ const incomplete=new Set(coverage.filter(w=>w.rule==='model').map(w=>w.name));
  for(const d of numbers.values()){
   if(!d.type)issues.push('Choose a file type for '+d.number);
-  const missing=d.formats.filter(f=>!d.included.includes(f));
+  const missing=d.formats.filter(f=>!d.included.includes(f)&&!(incomplete.has(d.number)&&['.RVT','.DWG','.IFC','.NWC'].includes(f)));
   if(missing.length)warnings.push({name:d.number,issue:'Missing '+missing.join(', '),fix:'Add the missing format(s) for the same document number and revision.'});
  }
  const {codes,stage,area,scopeId,discipline,asset}=group;

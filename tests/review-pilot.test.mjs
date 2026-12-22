@@ -36,6 +36,60 @@ test('unmatched files use a verified destination without taking the suggested MI
  assert.match(extra.warnings[0].fix,/pdf/);
  assert.match(extra.warnings[1].issue,/DWG/);
 });
+test('unlisted files can use a valid folder even without any scheduled rows for that stage and discipline',()=>{
+ const file={name:'New report.pdf'};
+ const plan=packagePlan(entries,[file],'R02',{'NEW REPORT':'Reports'},'Island-A33/32/ARCH');
+ assert.equal(plan.documents[0].title,undefined);
+ assert.deepEqual(plan.issues,[]);
+ assert.equal(plan.warnings[0].issue,'Not in the MIDP');
+ assert.equal(plan.stage,'32');
+ assert.equal(plan.discipline,'ARCH');
+ assert.throws(()=>packagePlan(entries,[file],'R02',{},'Island-A33/32/INVALID'),/destination/);
+});
+test('model coverage is advisory, grouped by number and distinct from drawing formats',()=>{
+ const base=name.replace('ST200-DWG','BM012-BNM').replace('000001','900001');
+ const next=base.replace('900001','900002');
+ const fed=base.replace('BM012-BNM','BM100-BFM');
+ const doc=(number,formats,discipline='STR')=>({...entries[0],name:number,formats,discipline});
+ const formats=['.rvt','.ifc','.nwc','.dwg'];
+ const rows=[...entries,doc(base,formats),doc(next,formats),doc(fed,['.nwd'],'GBD')];
+ const of=(number,...exts)=>exts.map(ext=>({name:number+'-R00.'+ext}));
+ const plan=(...files)=>packagePlan(rows,files);
+ assert.deepEqual(plan(...of(name,'pdf','dwg')).warnings,[]);
+ const partial=plan(...of(base,'rvt','dwfx'),...of(next,'nwc','ifc','dwg'),...of(name,'pdf','dwg'));
+ assert.deepEqual(partial.issues,[]);
+ assert.deepEqual(partial.warnings.filter(w=>w.rule==='model').map(w=>[w.name,w.missing]),[[base,['NWC','IFC','DWG']],[next,['native RVT']]]);
+ assert.equal(partial.warnings.filter(w=>w.rule==='federation').length,1);
+ const complete=plan(...of(base.replace('BNM','BGM'),'rvt'),...of(base,'nwc','IFC','dwg'),...of(next,'rvt','nwc','IFC','dwg'),...of(fed,'nwd'));
+ assert.deepEqual(complete.warnings,[]);
+ assert.equal(complete.discipline,'STR');
+ assert.equal(complete.documents.length,3);
+ assert.throws(()=>plan(...of(base,'rvt'),...of(fed.replace('USA','USB'),'nwd')),/Separate/);
+ assert.throws(()=>plan(...of(base,'rvt'),{name:fed+'-R01.nwd'}),/revisions/);
+ const civil=packagePlan([doc(base,['.dwg','.nwc','.ifc'],'EWK')],of(base,'dwg','nwc','ifc'));
+ assert.deepEqual(civil.warnings.map(w=>w.rule),['federation']);
+});
+test('the Roads C3D exports have separate MIDP numbers and share one model check',()=>{
+ const rows=['C3D','NWC','IFC','DWFx'].map((part,i)=>({
+  name:'M1-102-SAP-ERF-42-BM015-'+(i?'BGM':'BNM')+'-XX-90000'+(i+1),
+  description:part+' MODEL FOR ROADS',formats:['.'+['dwg','nwc','ifc','dwfx'][i]],
+  scopeId:'Island-EW-ROD',discipline:'CVL'
+ }));
+ const files=rows.map(r=>({name:r.name+'-R00'+r.formats[0]}));
+ const plan=packagePlan(rows,files);
+ assert.equal(plan.documents.length,4);
+ assert.match(plan.paths[0][3],/_Roads$/);
+ assert.deepEqual(plan.warnings.map(w=>w.rule),['federation']);
+ assert.deepEqual(packagePlan(rows,files.slice(1)).warnings[0].missing,['native DWG']);
+});
+test('ES2 models use the discipline named by the MEP schedule',()=>{
+ for(const [title,discipline] of [['ARCHITECTURAL','ARCH'],['LIGHTING','ELE'],['ELECTRICAL','ELE'],['PLUMBING & DRAINAGE','PLU'],['HVAC','MECH']]){
+  const name='M1-102-SAP-ES2-05-BM017-BNM-ZZ-900001';
+  const plan=packagePlan([{name,description:'ES2 SUBSTATION '+title+' MODEL',discipline:'MEP',scopeId:'Island-A52'}],[{name:name+'-R00.rvt'}]);
+  assert.equal(plan.discipline,discipline);
+  assert.deepEqual(plan.issues,[]);
+ }
+});
 test('4.1 revision link reads the correct ACC stage and versions across type folders',async()=>{
  const a=new ReviewAPS({});
  const chain=['R00','USA','4.1.2.2_Structure','4.1.2_RIBA_4_Technical_Design'];

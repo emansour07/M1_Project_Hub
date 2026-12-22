@@ -78,7 +78,7 @@ test('selected files can be added in batches and removed before transfer without
  let resets=0;
  const snippet=script.slice(script.indexOf('let localFiles='),script.indexOf("$('restoreFiles').onclick"));
  const ui=new Script(snippet+';({addLocal,files:()=>localFiles,folder:rows=>{local=false;folderFiles=rows;picked()}})').runInNewContext({
-  $,local:true,busy:false,clear(){resets++},resetInput(){},mb:String,
+  $,local:true,busy:false,resetWorkflow(){resets++},resetGuide(){},compactPackage(){},resetInput(){},mb:String,
   node(parent,tag,text){const el=element();el.textContent=text;parent.children.push(el);return el}
  });
  const originals=['model.rvt','drawing.pdf','schedule.xlsx'].map(name=>({name,size:20}));

@@ -100,8 +100,8 @@ test('file transfers require verified sender rights from the member, role or com
  a.activeSender=async()=>{throw Error('Inactive')};
  await assert.rejects(verifyTransfers(a,j,[f]),/Inactive/);
 });
-for(const mode of ['copy','in place','local upload','denied','unknown'])test('team pilot hands off to ACC without starting a review · '+mode,async t=>{
- const inPlace=mode==='in place',local=mode==='local upload';
+for(const mode of ['unlisted','copy','in place','local upload','denied','unknown'])test('team pilot hands off to ACC without starting a review · '+mode,async t=>{
+ const unlisted=mode==='unlisted',inPlace=mode==='in place',local=mode==='local upload';
  let saved;
  const attempts=[];
  const sql={exec(q,...a){
@@ -117,7 +117,7 @@ for(const mode of ['copy','in place','local upload','denied','unknown'])test('te
  const n='M1-102-SAP-USA-42-AR000-DWG-XX-000001';
  const formats=inPlace?['.pdf','.dwg']:['.pdf'];
  const title='Architectural cover sheet';
- const env={SQL:sql,readProject:async key=>key==='midp'?{entries:[{name:n,scopeId:'Island-A33',discipline:'ARCH',formats,description:title}]}:{current:{reviews:[{status:'CLOSED'}]}}};
+ const env={SQL:sql,readProject:async key=>key==='midp'?{entries:[{name:unlisted?n.replace('000001','000099'):n,scopeId:'Island-A33',discipline:'ARCH',formats,description:title}]}:{current:{reviews:[{status:'CLOSED'}]}}};
  const descriptions=[];
  t.mock.method(ReviewAPS.prototype,'describeStaged',async function(f,text){
   descriptions.push([f.item,f.version,f.source,text,this.scopes.includes('data:write')]);
@@ -145,7 +145,7 @@ for(const mode of ['copy','in place','local upload','denied','unknown'])test('te
  t.mock.method(ReviewAPS.prototype,'activeSender',async id=>{assert.equal(id,'u');return {id}});
  t.mock.method(ReviewAPS.prototype,'folderActions',async()=>new Set(['VIEW','DOWNLOAD','PUBLISH']));
  t.mock.method(ReviewAPS.prototype,'copy',async function(dest,version){
-  assert.ok(this.scopes.includes('data:create'));assert.ok(['copy','denied','unknown'].includes(mode));assert.equal(version,'v1');
+  assert.ok(this.scopes.includes('data:create'));assert.ok(['unlisted','copy','denied','unknown'].includes(mode));assert.equal(version,'v1');
   assert.equal(dest,'4.1_Issued_For_Review/Drawings');copied=true;return {item:'copy',version:'v2'};
  });
  t.mock.method(ReviewAPS.prototype,'storage',async function(dest){assert.ok(this.scopes.includes('data:create'));assert.equal(dest,'4.1_Issued_For_Review/Drawings');return 'storage'});
@@ -171,12 +171,24 @@ for(const mode of ['copy','in place','local upload','denied','unknown'])test('te
  const actor={id:'u',email:'tester@example.test',client};
  const submit=(op,data,user=actor)=>packageRoute(env,new Request('https://example.test/api/review-preview/'+op,{method:'POST',headers:{Origin:'https://example.test'},body:JSON.stringify(data)}),user);
  if(inPlace)saved={state:'attention',body:JSON.stringify({files:[{sourceId:'old'}],actor:'previous',message:'Autodesk did not confirm the operation (403).'})};
+ if(unlisted){
+  const start=await (await submit('preview',p)).json();
+  assert.equal(start.needsDestination,true);
+  assert.equal(start.guide.assets.length,1);
+  assert.ok(start.guide.available['42'].some(v=>v.key==='ARCH'));
+  p.destination=start.guide.assets[0].id+'/42/ARCH';
+ }
  const preview=await(await submit('preview',p)).json();
  assert.equal(preview.name,'ARX_RIBA4_ARC_Cover');assert.ok(preview.signature);assert.equal(created.length,0);
  assert.equal(preview.suggested,'ARX_ARCH_REVIEW');
  assert.equal(preview.selected,w.id);
  assert.ok(preview.options.some(item=>item.id===w.id));
  const confirm={...p,confirm:true,signature:preview.signature};
+ if(unlisted){
+  assert.equal(preview.plan.warnings[0].issue,'Not in the MIDP');
+  assert.equal((await submit('begin',confirm)).status,409);
+  confirm.acknowledgeWarnings=preview.signature;
+ }
  if(inPlace){
   assert.equal(preview.files[0].inPlace,true);
   assert.match(preview.plan.warnings[0].issue,/DWG/);
@@ -195,12 +207,12 @@ for(const mode of ['copy','in place','local upload','denied','unknown'])test('te
  assert.deepEqual(created,inPlace?[]:['4.1_Issued_For_Review','4.2_Approved_Review']);
  if(inPlace)assert.equal(attempts[0].actor,'previous');
  assert.equal(descriptions.length,0);
- assert.equal(preview.files[0].midpTitle,title);
+ assert.equal(preview.files[0].midpTitle,unlisted?'':title);
  const query='?signature='+preview.signature;
  assert.equal((await submit('stage'+query,{}, {...actor,id:'other'})).status,409);
  if(local)assert.equal((await submit('part'+query+'&index=0&part=1',1.5)).status,200);
  else assert.equal((await submit('stage'+query,{})).status,200);
- assert.deepEqual(descriptions,[[inPlace?'abc':local?'new':'copy',inPlace?'v1':'v2','4.1_Issued_For_Review/Drawings',title,true]]);
+ assert.deepEqual(descriptions,unlisted?[]:[[inPlace?'abc':local?'new':'copy',inPlace?'v1':'v2','4.1_Issued_For_Review/Drawings',title,true]]);
  if(['denied','unknown'].includes(mode)){
   // Previously saved jobs have no new handoff flag. Recover only a confirmed denial.
   const old=JSON.parse(saved.body);
@@ -226,7 +238,7 @@ for(const mode of ['copy','in place','local upload','denied','unknown'])test('te
    assert.match(result.ready.recap.target,/4\.2/);
    assert.equal(result.ready.recap.workflow,w.name);
    assert.deepEqual(Object.keys(result.ready.recap.files[0]).sort(),['descriptionStatus','name','staged','type']);
-   assert.equal(result.ready.recap.files[0].descriptionStatus,'verified');
+   assert.equal(result.ready.recap.files[0].descriptionStatus,unlisted?'skipped':'verified');
    assert.equal(result.ready.denied,mode==='denied');
    assert.deepEqual(result.ready.files,[n+'.pdf']);
    assert.equal(result.ready.name,preview.name);

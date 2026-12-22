@@ -1,4 +1,5 @@
 import {ReviewAPS,accLink} from './review-pilot-aps.mjs';
+import {unlistedGuide,isFederation} from './review-pilot-core.mjs';
 import {verifiedRevision} from './review-utilities.mjs';
 import {sourceFolder,packagePlan,reviewPayload,approvalResult,eq,fileChecks,isRfiWorkflow,rfiPlan,packageKey} from './review-pilot-core.mjs';
 import {OperationsStore,body,MAX_FILE,CHUNK} from './operations.mjs';
@@ -95,6 +96,12 @@ export async function prepare(env,a,p,preview=null,actor=null,editing=null,fresh
  let plan,checkedAt,generatedName,selection;
  try{
   const revision=p.revision||sourceInfo.revision;
+  if(checks.length&&checks.every(c=>c.issue==='Not in the MIDP'||isFederation(c.number))&&!p.destination){
+   const guide=unlistedGuide(snapshot.entries,files);
+   guide.needsRevision=!revision&&!files.some(f=>/-R\d{2}\.[^.]+$/i.test(f.name));
+   if(!guide.assets.length||!Object.keys(guide.available).length)throw Error('Check the M1 project folders and the current MIDP.');
+   return {listed,checks,guide,needsDestination:true};
+  }
   plan=rfi?rfiPlan(files,{...p,revision}):packagePlan(snapshot.entries,files,revision,p.types,p.destination,checks,p.utility);
   const {name,description:notes,discipline}=reviewDetails(plan,p,sourceInfo);
   generatedName=name;
@@ -765,7 +772,7 @@ export async function packageRoute(env,request,actor=null){
    if((slot||p.editId||p.freshId)&&!editing&&!fresh)throw Error('Your package changed or is already active. Reload before continuing.');
    const plan=await prepare(env,client(false),p,null,actor,editing,fresh?slot.freshId:null);
    if(op==='preview'){
-    if(!actor||plan.blocked)return json(plan);
+    if(!actor||plan.blocked||plan.needsDestination)return json(plan);
     const {workflow,recipients,files,folder,actor:identity,...display}=plan;
     return json({...display,recipients:['DC specialist'],files:files.map(({name,type,size,sourceVersion,inPlace})=>({name,type,size,sourceVersion,inPlace,midpTitle:stagedTitle(plan.plan,name)})),
      workflow:{name:workflow.name,steps:workflow.steps.map(s=>({name:s.name})),copyFilesOptions:{enabled:workflow.copyFilesOptions.enabled,condition:workflow.copyFilesOptions.condition}}});
@@ -773,9 +780,9 @@ export async function packageRoute(env,request,actor=null){
    if(actor&&env.M1_TEAM_REVIEWS==='enabled')await api(env).activeSender(actor.id,actor.email);
    const previous=store.get(KEY);
    const stale=editing?!ownsDraft(previous,actor,p):fresh?!ownsFresh(previous,actor,p,env):previous&&!unstarted(previous);
-   if(plan.blocked||p.confirm!==true||p.signature!==plan.signature||plan.plan.issues.length||stale)throw Error('The package changed or needs attention. Review it again.');
+   if(plan.blocked||plan.needsDestination||p.confirm!==true||!plan.signature||p.signature!==plan.signature||plan.plan.issues.length||stale)throw Error('The package changed or needs attention. Review it again.');
    const hasWarnings=!!plan.plan.warnings?.length;
-   if(hasWarnings&&p.acknowledgeWarnings!==plan.signature)return json({error:'Read the MIDP warnings and confirm this package again before submitting.'},409);
+    if(hasWarnings&&p.acknowledgeWarnings!==plan.signature)return json({error:'Read the package warnings and confirm this package again before submitting.'},409);
    const warningAcceptance=hasWarnings?{signature:plan.signature,actor:plan.actor||'owner',at:Date.now()}:null;
    const j={...plan,warningAcceptance,id:KEY,email:actor?.email||env.M1_UPLOADER_EMAIL||'owner',kind:'reviewPilot',state:'busy',created:Date.now()};
    if(editing){

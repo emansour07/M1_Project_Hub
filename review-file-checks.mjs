@@ -31,7 +31,7 @@ export function fileChecks(entries,files){
   const detail=rows.length===1?row:candidate;
   const expected=(row?.formats||[]).join(', ');
   const fix={
-   'Not in the MIDP':candidate?'Check the drawing code against '+candidate.name+' before renaming.':'Check the file number against the TIDP or ask the discipline lead to add the missing deliverable.',
+   'Not in the MIDP':candidate?'Check the drawing code against '+candidate.name+' before renaming.':'Check the document number. If it is correct, confirm the destination to continue without a MIDP match.',
    'Multiple MIDP entries':'Check the repeated number in the TIDP and confirm the correct asset and discipline.',
    'Duplicate file format':'Keep just one version of this file format in the package.',
    'Format not specified in MIDP':expected?'Use the listed format(s) '+expected+' or confirm the extra format with the discipline lead.':'Confirm the required file formats with the discipline lead.'
