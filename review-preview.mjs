@@ -1,4 +1,4 @@
-import {ReviewAPS} from './review-pilot-aps.mjs';
+import {ReviewAPS,M1_ROOT as ROOT} from './review-pilot-aps.mjs';
 import {alertRoute,isManager} from './review-alerts.mjs';
 import {inbox} from './review-invitations.mjs';
 import {OperationsAPS} from './operations-aps.mjs';
@@ -24,7 +24,7 @@ export function isTeamPreview(url){
 // the M1 service account. Writes into 4.1 stay behind verifyTransfers.
 // A missing or expired Autodesk sign-in is reported as 401 so the form can offer sign-in again.
 export const signIn=message=>Object.assign(Error(message),{code:'M1_SIGNIN',status:401});
-const ROOT='urn:adsk.wipemea:fs.folder:co.mjQFwmQtRq64fvjNfeoVfg';
+
 export function accountClient(session,env={},navigator=null){
  if(!session?.id||!session.token||session.expires<=Date.now())throw signIn('Sign in again with Autodesk.');
  const client=new ReviewAPS({});

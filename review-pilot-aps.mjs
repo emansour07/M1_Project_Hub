@@ -2,12 +2,28 @@ import {OperationsAPS,PROJECT,ROOTS} from './operations-aps.mjs';
 import {eq} from './review-pilot-core.mjs';
 import {folderInfo} from './review-routing.mjs';
 const q=encodeURIComponent,reviewBase='/construction/reviews/v1/projects/'+PROJECT;
+// M1's project files root is shared with the sender's folder navigator.
+export const M1_ROOT='urn:adsk.wipemea:fs.folder:co.mjQFwmQtRq64fvjNfeoVfg';
 const nameOf=r=>r.type==='folders'&&r.attributes?.name||r.attributes?.displayName||r.attributes?.name||'';
 const tip=r=>r.relationships?.tip?.data?.id;
 export const accLink=folder=>'https://acc.autodesk.eu/docs/files/projects/'+PROJECT+'?folderUrn='+q(folder);
 export class ReviewAPS extends OperationsAPS {
  constructor(env,write=false,transport){super(env,write?['data:read','data:write','data:create']:['data:read'],transport);this.callLimit=96;}
+ // Readers are scoped to one request and one identity. Share concurrent reads
+ // only, never a completed folder listing or a response across a mutation.
+ async token(){
+  if(this.pendingToken)return this.pendingToken;
+  try{return await (this.pendingToken=super.token())}finally{delete this.pendingToken}
+ }
  async call(path,method='GET',body){
+  if(method!=='GET'){this.reads?.clear();return this.request(path,method,body)}
+  const reads=this.reads??=new Map();
+  if(reads.has(path))return reads.get(path);
+  const pending=this.request(path,method,body);
+  reads.set(path,pending);
+  try{return await pending}finally{if(reads.get(path)===pending)reads.delete(path)}
+ }
+ async request(path,method,body){
   try{return await super.call(path,method,body)}
   catch(e){
    if(e.status===403){
@@ -81,6 +97,7 @@ export class ReviewAPS extends OperationsAPS {
  }
  async projectFiles(){
   if(this.root)return this.root;
+  if(this.env.ACC_PROJECT_ID===PROJECT)return M1_ROOT;
   let id=ROOTS.progress1;
   for(let i=0;i<8;i++){
    const d=(await this.call(this.base+'/folders/'+q(id)+'/parent')).data;

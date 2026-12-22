@@ -52,10 +52,13 @@ export async function prepare(env,a,p,preview=null,actor=null,editing=null,fresh
  const folder=p.link?sourceFolder(p.link):null;
  // Preview the sender's folder access. Only workflow definitions and the DC directory are read centrally.
  const catalog=actor?api(env):a;
- const active=await catalog.workflows();
  const rfi=p.rfi===true;
+ const reader=preview?preview.reader:a;
+ const [active,sourceInfo,snapshot]=await Promise.all([
+  catalog.workflows(),folder?reader.sourceInfo(folder):{},
+  rfi?null:env.readProject?env.readProject('midp'):tidpSnapshot(env)
+ ]);
  if(rfi&&!active.some(isRfiWorkflow))throw Error('There is no active RFI workflow in M1.');
- const sourceInfo=folder?await (preview?preview.reader:a).sourceInfo(folder):{};
  if(sourceInfo.approved)throw Error('This link is in 4.2 Approved Review. Paste the 4.1 revision or file-type folder link.');
  let files=folder?await (preview?preview.reader:a).inputs(folder,rfi):p.files?.map(({name,size})=>{
   if(typeof name!=='string'||!Number.isSafeInteger(size)||size<=0||size>MAX_FILE)throw Error('Use files up to 512 MB each.');
@@ -84,7 +87,7 @@ export async function prepare(env,a,p,preview=null,actor=null,editing=null,fresh
  }
  if(!files?.length||files.length>100)throw Error('Select 1–100 files.');
  const listed=folder?files.map(({name,sourceVersion})=>({name,sourceVersion})):undefined;
- const snapshot=rfi?null:env.readProject?await env.readProject('midp'):await tidpSnapshot(env);
+
  if(!rfi&&!snapshot?.entries?.length)throw Error('Refresh the MIDP before submitting.');
  const checks=rfi?[]:fileChecks(snapshot.entries,files);
  if(checks.some(c=>c.issue==='Duplicate file format'))return {blocked:true,listed,checks,reason:'Keep one file per document and format, then check again.'};
@@ -111,9 +114,11 @@ export async function prepare(env,a,p,preview=null,actor=null,editing=null,fresh
     routes:plan.paths.map(actual=>({actual,types:Object.fromEntries(types.map(name=>[name,{name}]))}))
    };
   }
-  try{checkedAt=rfi?null:await verifyOpen(env,files,voided)}catch(e){plan.issues.push(e.message)}
- const routes=[];
- for(const path of plan.paths)routes.push(await a.route(path,plan.aliases));
+ const [routes,candidates]=await Promise.all([
+  Promise.all(plan.paths.map(path=>a.route(path,plan.aliases))),
+  catalog.managers(),
+  rfi?null:verifyOpen(env,files,voided).then(time=>{checkedAt=time},e=>{plan.issues.push(e.message)})
+ ]);
  const [source,target]=routes;
  if(folder&&folder===target.id)throw Error('Approved files cannot be the submission source.');
  if(plan.sortByDC){
@@ -124,12 +129,15 @@ export async function prepare(env,a,p,preview=null,actor=null,editing=null,fresh
    if(files.some(f=>root.some(row=>eq(row.name,f.name))))plan.issues.push('A file with the same name already exists in the 4.2 revision folder. Check the revision.');
   }
  }
+ const inspections=await Promise.all(routes.map(r=>Promise.all(types.map(async type=>{
+  const dest=await a.typeFolder(r.id,type);
+  return {type,dest,contents:dest?await a.contents(dest.id):[]};
+ }))));
+ // Apply the read results in the original order to keep the preview signature stable.
  for(const [i,r] of routes.entries()){
   r.types={};
-  for(const type of types){
-   const dest=await a.typeFolder(r.id,type);
+  for(const {type,dest,contents} of inspections[i]){
    r.types[type]=dest||{name:type};
-   const contents=dest?await a.contents(dest.id):[];
    if(!plan.sortByDC&&i===1&&workflow.copyFilesOptions.enabled&&!workflow.copyFilesOptions.allowOverride&&workflow.copyFilesOptions.folderUrn!==dest?.id)plan.issues.push('Workflow copies to a different fixed folder. Choose a workflow with a selectable destination.');
    for(const f of files.filter(f=>f.type===type)){
     if(i===0&&f.sourceId&&dest&&f.sourceFolder===dest.id)f.inPlace=true;
@@ -139,7 +147,7 @@ export async function prepare(env,a,p,preview=null,actor=null,editing=null,fresh
    }
   }
  }
- const candidates=await (actor?api(env):a).managers();
+
  const recipients=candidates.map(({options})=>{
   const match=options.length===1?options[0]:null;
   if(!match)plan.issues.push('Check the DC specialist assignment in M1.');
@@ -160,24 +168,24 @@ function actionLock(store,j){
 export async function verifyTransfers(service,j,files){
  const path=j.routes?.[0]?.actual;
  if(!verifiedRevision(j.plan,path,0))throw Error('Unverified 4.1 destination.');
- const member=await service.activeSender(j.actor,j.email);
- const revision=await service.route(j.routes[0].actual,j.plan.aliases,false);
+ const [member,revision]=await Promise.all([service.activeSender(j.actor,j.email),service.route(path,j.plan.aliases,false)]);
  if(!revision.id||revision.id!==j.source||revision.actual.join('/')!==j.routes[0].actual.join('/'))throw Error('The 4.1 revision folder changed. Check the package again.');
  const permissions=new Map(),destinations=new Map();
  async function requireAccess(id,actions,where){
-  if(!permissions.has(id))permissions.set(id,await service.folderActions(id,member));
-  const rights=permissions.get(id);
+  if(!permissions.has(id))permissions.set(id,service.folderActions(id,member));
+  const rights=await permissions.get(id);
   if(!actions.every(action=>rights.has(action)))throw Error('ACC could not verify '+(where==='4.1'?'view, download and upload access in 4.1':'read access to the source folder')+'. Ask the project administrator to check the folder permissions.');
  }
  for(const f of files){
   if(!f.source||!j.routes[0].types[f.type])throw Error('Unverified 4.1 destination.');
-  if(!destinations.has(f.type))destinations.set(f.type,await service.typeFolder(revision.id,f.type,false));
-  if(destinations.get(f.type)?.id!==f.source)throw Error('The 4.1 file-type folder changed. Preview again.');
-  if(f.sourceId){
-   if(!f.sourceVersion||!f.sourceFolder)throw Error('Unverified ACC source.');
-   await requireAccess(f.sourceFolder,['VIEW'],'source');
-  }
-  await requireAccess(f.source,['VIEW','DOWNLOAD','PUBLISH'],'4.1');
+  if(f.sourceId&&(!f.sourceVersion||!f.sourceFolder))throw Error('Unverified ACC source.');
+  destinations.set(f.type,null);
+ }
+ const results=await Promise.all([...destinations.keys()].map(async type=>[type,await service.typeFolder(revision.id,type,false)]));
+ for(const [type,folder] of results)destinations.set(type,folder);
+ for(const f of files)if(destinations.get(f.type)?.id!==f.source)throw Error('The 4.1 file-type folder changed. Preview again.');
+ for(const f of files){
+  await Promise.all([f.sourceId?requireAccess(f.sourceFolder,['VIEW'],'source'):null,requireAccess(f.source,['VIEW','DOWNLOAD','PUBLISH'],'4.1')]);
  }
 }
 export async function stageFile(a,j,f,writer=a){
@@ -196,7 +204,7 @@ export function stagedTitle(plan,name){
  const title=matches.length===1&&matches[0].title;
  return typeof title==='string'&&!/^(?:\s*[-–—]+\s*|\s*)$/.test(title)?title.trim():'';
 }
-async function describeFile(j,f,writer,env){
+async function describeFile(j,f,writer,env,verified=false){
  const title=stagedTitle(j.plan,f.name);
  if(!title){f.descriptionStatus='skipped';return}
  try{
@@ -204,7 +212,7 @@ async function describeFile(j,f,writer,env){
      !j.routes[0].types[f.type]||f.sourceId&&f.sourceFolder!==f.source&&f.item===f.sourceId)
    throw Error('Unverified destination');
   // An item already in 4.1 did not need a transfer. Check its permissions before a metadata write.
-  if(j.actor&&f.sourceId&&f.sourceFolder===f.source){
+  if(!verified&&j.actor&&f.sourceId&&f.sourceFolder===f.source){
    writer=api(env,true);
    await verifyTransfers(writer,j,[f]);
   }
@@ -215,13 +223,36 @@ async function describeFile(j,f,writer,env){
   f.descriptionStatus='unconfirmed';
  }
 }
-async function advance(a,j,p,request,env){
+// A batch only advances the server's signed manifest. Preserve the receipt
+// for each ACC write and re-read the sender's source version before each copy.
+export async function stageLinked(a,j,request,env,save,writer=j.actor?api(env,true):a){
+ const params=new URL(request.url).searchParams;
+ const start=j.files.findIndex(f=>!f.version);
+ const batch=params.get('batch')==='1';
+ if(start<0||batch&&params.get('index')!==String(start))throw Error('Package progress changed. Refresh before continuing.');
+ const files=j.files.slice(start,start+(batch?4:1));
+ if(files.some(f=>!f.sourceId||f.version))throw Error('Check the selected ACC files.');
+ const transfers=files.filter(f=>f.sourceFolder!==f.source);
+ const writes=files.filter(f=>f.sourceFolder!==f.source||stagedTitle(j.plan,f.name));
+ let verified=false;
+ if(j.actor&&writes.length){
+  try{await verifyTransfers(writer,j,writes);verified=true}
+  catch(e){
+   // In-place files can still be reviewed with read-only metadata.
+   if(writes.length===transfers.length)throw e;
+   if(transfers.length)await verifyTransfers(writer,j,transfers);
+  }
+ }
+ for(const file of files){
+  Object.assign(file,await stageFile(a,j,file,writer));
+  save();
+  await describeFile(j,file,writer,env,verified);
+ }
+}
+async function advance(a,j,p,request,env,save=()=>{}){
  const f=j.files.find(f=>!f.version);
  if(p==='stage'&&f?.sourceId){
-  const transfer=j.actor&&f.sourceFolder!==f.source?api(env,true):null;
-  if(transfer)await verifyTransfers(transfer,j,[f]);
-  Object.assign(f,await stageFile(a,j,f,transfer||a));
-  await describeFile(j,f,transfer||a,env);
+  await stageLinked(a,j,request,env,save);
  }
  else if(p==='part'&&f&&!f.sourceId){
   const url=new URL(request.url),part=Number(url.searchParams.get('part'));
@@ -229,7 +260,9 @@ async function advance(a,j,p,request,env){
   const bytes=await body(request,CHUNK);
   if(bytes.length!==Math.min(CHUNK,f.size-(part-1)*CHUNK))throw Error('Incomplete file part.');
   const writer=j.actor?api(env,true):a;
-  if(j.actor)await verifyTransfers(writer,j,[f]);
+  // Intermediate parts can only append bytes to this sender's already allocated
+  // temporary storage. Recheck the full destination before finalizing the file.
+  if(j.actor&&(!f.storage||part*CHUNK>=f.size))await verifyTransfers(writer,j,[f]);
   if(!f.storage)f.storage=await writer.storage(f.source,f.name);
   f.uploadKey=await writer.transfer(f.storage,part,f.uploadKey,bytes);
   f.next=part+1;
@@ -242,15 +275,13 @@ async function advance(a,j,p,request,env){
   }
  }else if(p==='submit'&&!f){
   if(!j.plan.rfi){
-   await verifyOpen(env,j.files,j.voided);
-   const snapshot=env.readProject?await env.readProject('midp'):await tidpSnapshot(env);
+   const [snapshot]=await Promise.all([env.readProject?env.readProject('midp'):tidpSnapshot(env),verifyOpen(env,j.files,j.voided)]);
    const plan=packagePlan(snapshot.entries,j.files.map(f=>({...f})),j.plan.revision,Object.fromEntries(j.plan.documents.map(d=>[d.number,d.type])),j.plan.key,undefined,j.plan.utility);
    if(plan.issues.length||plan.key!==j.plan.key||plan.utility!==j.plan.utility||canonical(plan.documents)!==canonical(j.plan.documents)||canonical(plan.warnings)!==canonical(j.plan.warnings||[])||
       (plan.warnings.length&&j.warningAcceptance?.signature!==j.signature))throw Error('The MIDP or warnings changed. Recheck the package.');
   }
   const catalog=j.actor?api(env):a;
-  if(j.actor)await catalog.activeSender(j.actor,j.email);
-  const workflow=await catalog.workflow(j.workflow.id);
+  const [workflow]=await Promise.all([catalog.workflow(j.workflow.id),j.actor?catalog.activeSender(j.actor,j.email):null]);
   if(canonical(workflow)!==canonical(j.workflow))throw Error('The workflow changed after preview.');
   if(j.plan.sortByDC){
    const path=j.routes[1].actual;
@@ -259,8 +290,8 @@ async function advance(a,j,p,request,env){
    const root=await a.contents(dest.id);
    if(j.files.some(f=>root.some(x=>eq(x.name,f.name))))throw Error('A file already exists in the approved revision folder. Check 4.2.');
   }
-  const folders=new Map();
-  for(const id of new Set(j.files.flatMap(f=>[f.source,f.target])))folders.set(id,await a.contents(id));
+  const ids=new Set(j.files.flatMap(f=>[f.source,f.target]));
+  const folders=new Map(await Promise.all([...ids].map(async id=>[id,await a.contents(id)])));
   for(const file of j.files){
    const current=folders.get(file.source),targets=folders.get(file.target);
    if(!current.some(r=>r.version===file.version&&eq(r.name,file.name))||targets.some(r=>eq(r.name,file.name)))throw Error('Destination or file version changed after preview.');
@@ -796,7 +827,7 @@ export async function packageRoute(env,request,actor=null){
    // Check the sender's sign-in before locking, so an expired session asks for sign-in without marking the package for attention.
    const writer=client(true);
    actionLock(store,j);
-   try{await advance(writer,j,op,request,env);}
+   try{await advance(writer,j,op,request,env,()=>store.put({...j,state:'busy'}));}
    catch(e){
     j.state='attention';
     const forbidden=e.status===403||e.message.includes('(403)');
