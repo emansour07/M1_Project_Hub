@@ -545,7 +545,7 @@ $('closePast').onclick=()=>$('pastStep').close();
 // Replies are read defensively: an outage or a proxy error page shows a plain message, never a parser error.
 async function req(path,data){
  let r;
- try{r=await fetch((team?'/api/review-preview/':'/api/review-pilot/')+path,data===undefined?{}:{method:'POST',headers:{'Content-Type':data instanceof Blob?'application/octet-stream':'application/json'},body:data instanceof Blob?data:JSON.stringify(data)})}
+ try{r=await fetch((team?'/api/review-preview/':'/api/review-pilot/')+path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})}
  catch{throw Error('Could not reach the M1 service. Check your connection and try again.')}
  let value=null;
  try{value=await r.json()}catch{}
@@ -1079,6 +1079,46 @@ function localFile(f){
  return match;
 }
 window.addEventListener('beforeunload',e=>{if(sending){e.preventDefault();e.returnValue=''}});
+// The browser sends bytes only to the short-lived Autodesk storage URLs.
+// The hub receives only the checked package, file index and part numbers.
+async function uploadDirect(file,index,total,key){
+ const suffix=key+'&index='+index;
+ const label='File '+(index+1)+' of '+total+' · '+file.name+' · ';
+ let first=1,sent=0,renewed=false;
+ while(sent<file.size){
+  $('progress').textContent=label+'Preparing direct upload to Autodesk…';
+  const {urls,chunkSize}=await req('upload-urls'+suffix+'&first='+first,{});
+  if(!urls?.length||!Number.isSafeInteger(chunkSize)||chunkSize<=0)throw Error('Missing direct upload link. Check your package again.');
+  let refresh=false;
+  for(let i=0;i<urls.length;i+=3){
+   const results=await Promise.all(urls.slice(i,i+3).map(async(raw,k)=>{
+    const u=new URL(raw),part=first+i+k,start=(part-1)*chunkSize;
+    if(u.protocol!=='https:'||!u.hostname.endsWith('.amazonaws.com')||u.port||u.username||u.password||
+       u.searchParams.get('partNumber')!==String(part)||!u.searchParams.has('X-Amz-Signature')||start>=file.size)throw Error('Unexpected Autodesk upload destination.');
+    const blob=file.slice(start,Math.min(file.size,start+chunkSize));
+    $('progress').textContent=label+'Uploading directly to Autodesk · '+mb(sent)+' of '+mb(file.size);
+    for(let n=0;n<3;n++){
+     let r;
+     try{
+      r=await fetch(raw,{method:'PUT',body:blob,credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal:AbortSignal.timeout(180000)});
+     }catch{}
+     if(r?.ok)return true;
+     if(r?.status===403&&!renewed)return false;
+     if(n===2||r&&r.status<500&&![408,429].includes(r.status))throw Error('Direct upload to Autodesk failed for '+file.name+(r?' (HTTP '+r.status+')':'')+'. Check your network or use an ACC folder link.');
+     await new Promise(resolve=>setTimeout(resolve,500*(n+1)));
+    }
+   }));
+   if(results.includes(false)){
+    first+=i;renewed=true;refresh=true;break;
+   }
+   sent=Math.min(file.size,(first-1+i+results.length)*chunkSize);
+   $('bar').value=index+sent/file.size;
+  }
+  if(!refresh){first+=urls.length;renewed=false}
+ }
+ $('progress').textContent=label+'Verifying the upload in ACC…';
+ await req('upload-finish'+suffix,{});
+}
 async function send(acknowledgeWarnings){
  if(busy||!plan?.signature||!$('agree').checked||team&&!connected)return;
  if(plan.plan.warnings?.length&&acknowledgeWarnings!==plan.signature)return;
@@ -1099,13 +1139,7 @@ async function send(acknowledgeWarnings){
     if(!completed||completed<=i||completed>last)throw Error('Check the staged files before continuing.');
     i=completed;
    }else{
-    const file=localFile(f),size=8*1024*1024;
-    for(let n=0;n*size<file.size;n++){
-     const end=Math.min(file.size,(n+1)*size);
-     $('progress').textContent='File '+(i+1)+' of '+plan.files.length+' · '+f.name+' · '+mb(n*size)+' of '+mb(file.size);
-     await req('part'+key+'&index='+i+'&part='+(n+1),file.slice(n*size,end));
-     $('bar').value=i+end/file.size;
-    }
+    await uploadDirect(localFile(f),i,plan.files.length,key);
     i++;
    }
    $('bar').value=i;

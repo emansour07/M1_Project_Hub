@@ -69,6 +69,41 @@ test('local uploads match each checked file by name and size, not by list positi
  assert.doesNotMatch(script,/\$\('files'\)\.files\[i\]/);
 });
 
+test('browser uploads directly in batches, renews expired URLs and never sends file bytes to the hub',async()=>{
+ const snippet=script.slice(script.indexOf('async function uploadDirect('),script.indexOf('async function send('));
+ const file=new Blob(['abcdefghijklm']),chunks=[],calls=[];
+ let fail=false,renew=true;
+ const upload=new Script(snippet+';uploadDirect').runInNewContext({
+  $:()=>({}),mb:String,URL,AbortSignal,setTimeout,
+  async req(path,data){
+   calls.push(path);
+   assert.equal(JSON.stringify(data),'{}');
+   if(path.startsWith('upload-finish?'))return {};
+   assert.match(path,/^upload-urls\?/);
+   const first=Number(new URL('https://hub/'+path).searchParams.get('first'));
+   return {chunkSize:2,urls:Array.from({length:Math.min(4,8-first)},(_,i)=>
+    'https://example.s3-accelerate.amazonaws.com/upload?partNumber='+(first+i)+'&X-Amz-Signature=test')};
+  },
+  async fetch(raw,init){
+   const url=new URL(raw);
+   assert.equal(url.hostname,'example.s3-accelerate.amazonaws.com');
+   assert.equal(init.method,'PUT');assert.equal(init.credentials,'omit');assert.equal(init.redirect,'error');
+   assert.equal(init.headers,undefined);assert.equal(init.referrerPolicy,'no-referrer');
+   const part=Number(url.searchParams.get('partNumber'));
+   if(fail)return {status:400};
+   if(part===4&&renew){renew=false;return {status:403}}
+   chunks[part-1]=await init.body.text();return {ok:true};
+  }
+ });
+ await upload(file,0,1,'?signature=ok');
+ assert.equal(chunks.join(''),await file.text());
+ assert.deepEqual(calls.map(x=>x.split('&first=')[1]),['1','4',undefined]);
+ assert.match(calls.at(-1),/^upload-finish/);
+ calls.length=0;fail=true;
+ await assert.rejects(upload(file,0,1,'?signature=ok'),/Direct upload to Autodesk failed/);
+ assert.equal(calls.length,1);
+ assert.doesNotMatch(script,/req\('part'|application\/octet-stream/);
+});
 test('selected files can be added in batches and removed before transfer without changing originals',()=>{
  const controls={},element=()=>({
   children:[],setAttribute(){},focus(){},replaceChildren(){this.children=[]},

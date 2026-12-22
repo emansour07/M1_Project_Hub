@@ -149,8 +149,14 @@ for(const mode of ['unlisted','copy','in place','local upload','denied','unknown
   assert.equal(dest,'4.1_Issued_For_Review/Drawings');copied=true;return {item:'copy',version:'v2'};
  });
  t.mock.method(ReviewAPS.prototype,'storage',async function(dest){assert.ok(this.scopes.includes('data:create'));assert.equal(dest,'4.1_Issued_For_Review/Drawings');return 'storage'});
- t.mock.method(ReviewAPS.prototype,'transfer',async(s,p,k,bytes)=>{assert.equal(bytes.length,3);return 'key'});
- t.mock.method(ReviewAPS.prototype,'complete',async()=>{});
+ t.mock.method(ReviewAPS.prototype,'transfer',async()=>assert.fail('No local file bytes through Cloudflare'));
+ t.mock.method(ReviewAPS.prototype,'directParts',async(s,first,count,key)=>{
+  assert.equal(s,'storage');assert.equal(first,1);assert.equal(count,1);assert.equal(key,undefined);
+  return {urls:['https://example.s3.amazonaws.com/test?partNumber=1&X-Amz-Signature=test'],uploadKey:'private-key'};
+ });
+ t.mock.method(ReviewAPS.prototype,'completeDirect',async(s,key,size)=>{
+  assert.equal(s,'storage');assert.equal(key,'private-key');assert.equal(size,3);
+ });
  t.mock.method(ReviewAPS.prototype,'findFile',async()=>null);
  t.mock.method(ReviewAPS.prototype,'commit',async()=>{copied=true;return {data:{id:'new'},included:[{type:'versions',id:'v2'}]}});
  t.mock.method(ReviewAPS.prototype,'createReview',async()=>assert.fail('service must never start a team review'));
@@ -210,7 +216,19 @@ for(const mode of ['unlisted','copy','in place','local upload','denied','unknown
  assert.equal(preview.files[0].midpTitle,unlisted?'':title);
  const query='?signature='+preview.signature;
  assert.equal((await submit('stage'+query,{}, {...actor,id:'other'})).status,409);
- if(local)assert.equal((await submit('part'+query+'&index=0&part=1',1.5)).status,200);
+ if(local){
+  const url='upload-urls'+query+'&index=0&first=1';
+  assert.equal((await submit(url,{}, {...actor,id:'other'})).status,409);
+  assert.equal((await submit('part'+query+'&index=0&part=1',{})).status,404);
+  const response=await submit(url,{});
+  assert.equal(response.status,200);
+  const grant=await response.json();
+  assert.deepEqual(Object.keys(grant).sort(),['chunkSize','urls']);
+  assert.equal(grant.urls.length,1);assert.equal(copied,false);
+  assert.ok(!saved.body.includes('X-Amz-Signature'));
+  assert.equal((await submit('upload-finish'+query+'&index=0',{})).status,200);
+  assert.ok(!saved.body.includes('private-key'));
+ }
  else assert.equal((await submit('stage'+query,{})).status,200);
  assert.deepEqual(descriptions,unlisted?[]:[[inPlace?'abc':local?'new':'copy',inPlace?'v1':'v2','4.1_Issued_For_Review/Drawings',title,true]]);
  if(['denied','unknown'].includes(mode)){

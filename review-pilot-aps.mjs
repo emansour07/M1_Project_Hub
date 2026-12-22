@@ -37,6 +37,23 @@ export class ReviewAPS extends OperationsAPS {
    throw e;
   }
  }
+ // Only Autodesk supplies the destinations. The upload key stays server-side.
+ async directParts(storage,first,count,key){
+  const query=new URLSearchParams({parts:String(count),firstPart:String(first),minutesExpiration:'10'});
+  if(key)query.set('uploadKey',key);
+  const grant=await this.call(OperationsAPS.storagePath(storage)+'/signeds3upload?'+query);
+  if(!Array.isArray(grant.urls)||grant.urls.length!==count||!grant.uploadKey||key&&grant.uploadKey!==key)throw Error('Autodesk did not confirm this upload session.');
+  for(const [i,raw] of grant.urls.entries()){
+   const u=new URL(raw);
+   if(u.protocol!=='https:'||!u.hostname.endsWith('.amazonaws.com')||u.username||u.password||u.port||
+      u.searchParams.get('partNumber')!==String(first+i)||!u.searchParams.has('X-Amz-Signature'))throw Error('Unexpected Autodesk upload destination.');
+  }
+  return {urls:grant.urls,uploadKey:grant.uploadKey};
+ }
+ async completeDirect(storage,uploadKey,size){
+  const result=await this.call(OperationsAPS.storagePath(storage)+'/signeds3upload','POST',{uploadKey,size});
+  if(result.objectId!==storage||result.size!==size)throw Error('Autodesk could not verify the full file size. No version was saved in 4.1.');
+ }
  async list(path,limit=50){
   const out=[];
   for(let i=0;i<15;i++){

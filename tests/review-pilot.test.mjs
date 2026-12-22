@@ -46,6 +46,24 @@ test('unlisted files can use a valid folder even without any scheduled rows for 
  assert.equal(plan.discipline,'ARCH');
  assert.throws(()=>packagePlan(entries,[file],'R02',{},'Island-A33/32/INVALID'),/destination/);
 });
+test('direct upload grants are scoped to the Autodesk object and check part order and completion size',async()=>{
+ const a=new ReviewAPS({},true),s='urn:adsk.objects:os.object:wip.dm.prod/file.dwg';
+ const grant={urls:['https://example.s3-accelerate.amazonaws.com/f?partNumber=2&X-Amz-Signature=test'],uploadKey:'session'};
+ let reply={objectId:s,size:7};
+ a.call=async (path,verb,body)=>{
+  assert.ok(path.startsWith('/oss/v2/buckets/wip.dm.prod/objects/file.dwg/signeds3upload'));
+  if(verb==='POST'){assert.deepEqual(body,{uploadKey:'session',size:7});return reply}
+  assert.match(path,/parts=1&firstPart=2&minutesExpiration=10&uploadKey=session/);return grant;
+ };
+ assert.equal((await a.directParts(s,2,1,'session')).urls.length,1);
+ for(const url of ['https://other.test/x?partNumber=2&X-Amz-Signature=a','https://test.s3.amazonaws.com/x?partNumber=1&X-Amz-Signature=a']){
+  grant.urls[0]=url;
+  await assert.rejects(a.directParts(s,2,1,'session'),/destination/);
+ }
+ await a.completeDirect(s,'session',7);
+ reply.size=6;await assert.rejects(a.completeDirect(s,'session',7),/size/);
+ reply={size:7,objectId:'another'};await assert.rejects(a.completeDirect(s,'session',7),/verify/);
+});
 test('model coverage is advisory, grouped by number and distinct from drawing formats',()=>{
  const base=name.replace('ST200-DWG','BM012-BNM').replace('000001','900001');
  const next=base.replace('900001','900002');

@@ -261,25 +261,30 @@ async function advance(a,j,p,request,env,save=()=>{}){
  if(p==='stage'&&f?.sourceId){
   await stageLinked(a,j,request,env,save);
  }
- else if(p==='part'&&f&&!f.sourceId){
-  const url=new URL(request.url),part=Number(url.searchParams.get('part'));
-  if(Number(url.searchParams.get('index'))!==j.files.indexOf(f)||part!==(f.next||1))throw Error('This part is out of order.');
-  const bytes=await body(request,CHUNK);
-  if(bytes.length!==Math.min(CHUNK,f.size-(part-1)*CHUNK))throw Error('Incomplete file part.');
+ else if((p==='upload-urls'||p==='upload-finish')&&f&&!f.sourceId){
+  const query=new URL(request.url).searchParams;
+  if(query.get('index')!==String(j.files.indexOf(f)))throw Error('Upload files in the checked order.');
   const writer=j.actor?api(env,true):a;
-  // Intermediate parts can only append bytes to this sender's already allocated
-  // temporary storage. Recheck the full destination before finalizing the file.
-  if(j.actor&&(!f.storage||part*CHUNK>=f.size))await verifyTransfers(writer,j,[f]);
-  if(!f.storage)f.storage=await writer.storage(f.source,f.name);
-  f.uploadKey=await writer.transfer(f.storage,part,f.uploadKey,bytes);
-  f.next=part+1;
-  if(part*CHUNK>=f.size){
-   await writer.complete(f.storage,f.uploadKey);
-   if(await writer.findFile(f.source,f.name))throw Error('File already present in 4.1. No overwrite attempted.');
-   Object.assign(f,await writer.committed(await writer.commit(f.source,f.name,f.storage)));
-   delete f.storage;delete f.uploadKey;
-   await describeFile(j,f,writer,env);
+  const parts=Math.ceil(f.size/CHUNK);
+  if(p==='upload-urls'){
+   const first=Number(query.get('first'));
+   if(!Number.isSafeInteger(first)||first<1||first>parts||first>(f.issued||0)+1)throw Error('Check the next upload part.');
+   if(j.actor)await verifyTransfers(writer,j,[f]);
+   if(!f.storage)f.storage=await writer.storage(f.source,f.name);
+   const count=Math.min(8,parts-first+1);
+   const grant=await writer.directParts(f.storage,first,count,f.uploadKey);
+   f.uploadKey=grant.uploadKey;
+   f.issued=Math.max(f.issued||0,first+count-1);
+   return {urls:grant.urls,chunkSize:CHUNK};
   }
+  if(!f.storage||!f.uploadKey||f.issued!==parts)throw Error('Finish uploading this file to Autodesk before saving.');
+  if(j.actor)await verifyTransfers(writer,j,[f]);
+  await writer.completeDirect(f.storage,f.uploadKey,f.size);
+  if(await writer.findFile(f.source,f.name))throw Error('File already present in 4.1. No overwrite attempted.');
+  Object.assign(f,await writer.committed(await writer.commit(f.source,f.name,f.storage)));
+  delete f.storage;delete f.uploadKey;delete f.issued;
+  save();
+  await describeFile(j,f,writer,env);
  }else if(p==='submit'&&!f){
   if(!j.plan.rfi){
    const [snapshot]=await Promise.all([env.readProject?env.readProject('midp'):tidpSnapshot(env),verifyOpen(env,j.files,j.voided)]);
@@ -509,7 +514,7 @@ export async function pilotRoute(app,request,owner){
  const url=new URL(request.url),path=url.pathname,env=app.env;
  if(path!=='/admin/review-pilot'&&!path.startsWith('/api/review-pilot/'))return null;
  if(!owner)return path.startsWith('/admin/')?Response.redirect(url.origin+'/admin/login?pilot=1',303):json({error:'Sign in as the M1 owner.'},403);
- if(path==='/admin/review-pilot')return new Response(app.templates.reviewPilotHtml,{headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'"}});
+ if(path==='/admin/review-pilot')return new Response(app.templates.reviewPilotHtml,{headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' https://*.amazonaws.com; frame-ancestors 'none'; base-uri 'none'"}});
  return packageRoute(env,request);
 }
 // Only server-derived, previewed paths are eligible for folder creation.
@@ -826,7 +831,7 @@ export async function packageRoute(env,request,actor=null){
     store.put(j);throw Error(j.message);
    }
   }
-  if(['stage','part','submit'].includes(op)){
+  if(['stage','upload-urls','upload-finish','submit'].includes(op)){
    const j=store.get(KEY);
    if(j?.actor&&!actor)return json({error:'This package must be submitted by its Autodesk initiator.'},403);
    if(actor&&j?.actor!==actor.id)return json({error:'Sign in as the package initiator.'},403);
@@ -834,7 +839,10 @@ export async function packageRoute(env,request,actor=null){
    // Check the sender's sign-in before locking, so an expired session asks for sign-in without marking the package for attention.
    const writer=client(true);
    actionLock(store,j);
-   try{await advance(writer,j,op,request,env,()=>store.put({...j,state:'busy'}));}
+    try{
+     const grant=await advance(writer,j,op,request,env,()=>store.put({...j,state:'busy'}));
+     if(op==='upload-urls')return json(grant);
+    }
    catch(e){
     j.state='attention';
     const forbidden=e.status===403||e.message.includes('(403)');
@@ -845,7 +853,7 @@ export async function packageRoute(env,request,actor=null){
      files:'Check the review participants’ access to the 4.1 files and approved destination.'};
     const reason=tip[e.reviewAccess]||(op==='submit'&&!actor?'Check workflow initiator access for '+j.workflow.name+' and the M1 app’s review permissions.':
      'Check the M1 app’s access or choose the 4.1 folder link if the files are already there.');
-    j.message=forbidden?'ACC denied access (403) while '+(e.operation||({submit:actor?'checking the staged package':'starting the review',stage:'preparing linked files',part:'uploading files'})[op])+'. '+reason+(e.reference?' Autodesk reference '+e.reference+'.':''):e.message;
+    j.message=forbidden?'ACC denied access (403) while '+(e.operation||({submit:actor?'checking the staged package':'starting the review',stage:'preparing linked files','upload-urls':'preparing a direct upload','upload-finish':'verifying the uploaded file'})[op])+'. '+reason+(e.reference?' Autodesk reference '+e.reference+'.':''):e.message;
     throw Error(j.message);
    }
    finally{store.put(j);}

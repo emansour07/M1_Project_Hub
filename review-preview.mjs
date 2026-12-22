@@ -114,7 +114,7 @@ export class TeamPreview{
   if(actor&&path.startsWith('/api/review-preview/')&&(
    req.method==='GET'&&['status','workflows','das-callback'].includes(op)||
    req.method==='POST'&&op==='das-start'||
-    req.method==='POST'&&['preview','begin','stage','part','handoff','submit','check','link-review','edit-package','cancel-edit','new-package','check-previous'].includes(op)
+    req.method==='POST'&&['preview','begin','stage','upload-urls','upload-finish','handoff','submit','check','link-review','edit-package','cancel-edit','new-package','check-previous'].includes(op)
   ))return packageRoute(this.env,req,actor);
   if(req.method==='GET'){
    if(op==='das-callback')return back('?pilot=expired');
@@ -130,7 +130,7 @@ export class TeamPreview{
      event.notification.close();
      event.waitUntil(self.clients.openWindow(event.notification.data?.assignment?'/submit#assignments':'/submit#approvals'));
     });`,{headers:{'Content-Type':'application/javascript','Cache-Control':'no-cache'}});
-   if(path==='/submit')return new Response(this.html,{headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'"}});
+   if(path==='/submit')return new Response(this.html,{headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' https://*.amazonaws.com; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'"}});
    if(path==='/api/forma/callback')return this.callback(req,url).catch(()=>back('?acc=failed'));
    if(path==='/api/review-preview/login')return this.login(url);
    if(path==='/api/review-preview/status')return json({connected:false});
