@@ -29,7 +29,7 @@ import {ReviewAPS} from '../review-pilot-aps.mjs';
 const templates={submissionsHtml,progressFormHtml,progressRequestsHtml,assuranceImportHtml,receivedImportHtml,companyEditorHtml,operationsHtml,adminHtml,trackerEditorHtml,contentEditorHtml,remindersHtml,requirementsHtml};
 export class M1State extends DurableObject {
  constructor(ctx,env){super(ctx,env);this.storage=ctx.storage;this.application=new M1Application(ctx.storage,env,{...templates,reviewPilotHtml});}
- async fetch(request){const r=await this.application.fetch(request),h=new Headers(r.headers);h.set('X-M1-State-Release','2026-12-17-review-pilot-v1');return new Response(r.body,{status:r.status,headers:h});}
+ async fetch(request){const r=await this.application.fetch(request),h=new Headers(r.headers);h.set('X-M1-State-Release','2026-12-24-package-tracker-v1');return new Response(r.body,{status:r.status,headers:h});}
  async tick(){await ensureModelAlarm(this.storage,this.application.env.FORMA_SYNC_ENABLED==='true');return this.application.tick();}
  async assuranceTick(){if(this.application.env.FORMA_SYNC_ENABLED==='true')return syncIssues(this.application.env);}
  async progressMailTick(){return progressMailTick(this.application.env);}
@@ -103,7 +103,7 @@ export default {
     return new Response((await r.text()).replace('action="/admin/login"','action="/admin/login?pilot=1"'),{status:r.status,headers:h});
    }
   }
-  h.set('X-M1-Worker','2026-12-17-review-pilot-v2');
+  h.set('X-M1-Worker','2026-12-24-package-tracker-v1');
   return new Response(r.body,{status:r.status,headers:h});
  },
  scheduled:(event,env,ctx)=>ctx.waitUntil(Promise.allSettled([state(env).tick(),state(env).midpTick(),state(env).progressMailTick(),state(env).submissionTick(),pilot(env).checkPilot(),...(event.scheduledTime%300000===0?[state(env).assuranceTick()]:[])]))

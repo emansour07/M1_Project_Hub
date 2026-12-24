@@ -1,4 +1,5 @@
 import {stored} from './worker.mjs';
+import {readPackageTracker,reconcileReviews,getPackageTracker,savePackageTracker} from './package-submissions.mjs';
 import {validateLog,matchLog,attachLogs,attachInternal,STAGES,searchSubmissionEntries,submissionGapDetails} from './submissions-core.mjs';
 import {workbookTables} from './assurance.mjs';
 import {getScope} from './scope.mjs';
@@ -19,7 +20,8 @@ export function submissionGaps(entries,reports,scope=[]){
 // CSV for the owner download. Cells that a spreadsheet would read as a formula are neutralised.
 export function gapsCsv(g){const safe=v=>/^[=+@\-\t\r]/.test(String(v??''))?"'"+v:v??'',line=cells=>cells.map(v=>'"'+String(safe(v)).replaceAll('"','""')+'"').join(',');
  return '\ufeff'+[line(['Submitted document','Title','Submission date','Review ID','Revision','Outcome','Why not mapped','Detail','Log row','Log file','Log date']),...g.rows.map(r=>line([r.name,r.title,r.date,r.reference,r.revision,r.status,r.kind,r.reason,r.sourceRow,g.source,g.asOf]))].join('\r\n');}
-export async function withSubmissionLogs(env,snapshot){const scope=(await getScope(env))?.rows||[],reports=new SubmissionStore(env.SQL).list(),joined=attachInternal(attachLogs(snapshot,reports,scope),(await stored(env)).data.current?.reviews||[],scope);return {...joined,submissionSync:env.BUCKET?await submissionSyncStatus(env):null};}
+export async function withSubmissionLogs(env,snapshot){const scope=(await getScope(env))?.rows||[],reports=new SubmissionStore(env.SQL).list(),joined=attachInternal(attachLogs(snapshot,reports,scope),(await stored(env)).data.current?.reviews||[],scope);const tracker=await getPackageTracker(env).catch(e=>{console.error('Package tracker read failed',e.name);return null;});
+ return {...joined,packageTracker:tracker?reconcileReviews(tracker,reports.find(r=>r.stage==='arxSapac')):null,submissionSync:env.BUCKET?await submissionSyncStatus(env):null};}
 async function body(request,max){const reader=request.body?.getReader();if(!reader)throw Error('Select a file first.');let size=0;const chunks=[];for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>max){await reader.cancel();throw Error('The upload exceeds the size limit.');}chunks.push(value);}const bytes=new Uint8Array(size);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.length;}return bytes;}
 export async function submissionsRoute(app,request,owner){
  const url=new URL(request.url),path=url.pathname,env=app.env;
@@ -34,6 +36,18 @@ export async function submissionsRoute(app,request,owner){
  if(request.method!=='GET'&&request.headers.get('Origin')!==url.origin)return json({error:'Request not accepted.'},403);
  try{
   const store=new SubmissionStore(env.SQL);
+  if(path==='/api/submissions/package-tracker'&&request.method==='POST'){
+   const {sheets}=workbookTables(await body(request,4000000),{strict:true});
+   const tracker=readPackageTracker(sheets),prior=await getPackageTracker(env);
+   const rec=reconcileReviews(tracker,store.list().find(r=>r.stage==='arxSapac'));
+   const active=rec.rows.filter(r=>!r.reason&&r.source!=='ACC');
+   const version=url.searchParams.get('publish');
+   if(version!==null){
+    if(!/^\d+$/.test(version))throw Error('Preview the tracker again.');
+    await savePackageTracker(env,tracker,Number(version));
+   }
+   return json({revision:prior?.revision||0,previous:prior?.rows.length||0,rows:tracker.rows.length,tabs:tracker.tabs,active:active.length,withoutRef:active.filter(r=>!r.reference).length,duplicate:tracker.duplicate});
+  }
   if(path==='/api/submissions/workspace'&&request.method==='GET')return json({reports:store.list().map(({rows,...r})=>({...r,count:rows.length})),stages:STAGES});
   if(path==='/api/submissions/workbook'&&request.method==='POST'){const parsed=workbookTables(await body(request,4000000),{strict:true});if(parsed.sheets.some(s=>s.rows.length>=10050))throw Error('The worksheet exceeds 10,000 entries. Export a smaller log.');return json(parsed);}
   if(path==='/api/submissions/search'&&request.method==='GET')return json({entries:searchSubmissionEntries((await midpSnapshot(env))?.entries||[],url.searchParams.get('q'))});

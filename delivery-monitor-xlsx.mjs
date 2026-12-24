@@ -237,15 +237,15 @@ export async function exportStageXlsx(rows,date,context,fileName,sources){
 }
 export function createPackageWorkbook({packages,totals,headers},date,context,fileName){
  if(!packages.length)throw Error('No matching packages.');
- const g=sheet('Packages',[9,34,20,19,35,34,15,14,14,12,13]);
+ const g=sheet('Packages',[9,34,20,19,35,34,15,14,14,12,13,23,32,21,23].slice(0,headers.length));
  g.set(0,0,'M1   /   Delivery packages',S.title);g.heights[0]=30;
  g.set(1,0,[date,context].filter(Boolean).join('   ·   '),S.quiet);g.heights[1]=21;
  g.set(0,8,'Packages',S.section).set(0,9,{subtotal:'B4:B'+(packages.length+3),count:true,cached:packages.length},S.big);
  headers.forEach((v,c)=>g.set(2,c,v,c>0&&c<6?S.headLeft:S.head));g.heights[2]=26;
- g.freeze=3;g.filter='A3:K'+(packages.length+3);
+ g.freeze=3;g.filter='A3:'+letter(headers.length-1)+(packages.length+3);
  packages.forEach(({cells},i)=>{
-  cells.forEach((v,c)=>g.set(i+3,c,v,c===1||c===4?S.wrap:c>0&&c<6?S.cell:S.int));
-  g.heights[i+3]=Math.max(22,16*Math.ceil(cells[4].length/26),16*Math.ceil(cells[1].length/21));
+  cells.forEach((v,c)=>g.set(i+3,c,v,c===1||c===4||c===12?S.wrap:c>10||c>0&&c<6?S.cell:S.int));
+  g.heights[i+3]=Math.max(22,16*Math.ceil(cells[4].length/26),16*Math.ceil(cells[1].length/21),16*Math.ceil((cells[12]||'').length/22));
  });
  const last=packages.length+3;
  for(let c=0;c<6;c++)g.set(last,c,c===1?'Total':'',S.totalText);
