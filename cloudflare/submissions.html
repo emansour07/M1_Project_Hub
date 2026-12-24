@@ -1524,10 +1524,12 @@ function validateLog(input){
  if(!asOf||asOf>today()||!source||source.length>250)throw Error('Confirm the log date and filename.');
  const rows=[],seen=new Set();let voidCount=0,duplicateCount=0,missingDates=0;
  for(const raw of input.rows){if(!raw||typeof raw!=='object')throw Error('Invalid log entry.');const r=Object.fromEntries(Object.keys(FIELDS).map(k=>[k,k==='date'?submissionDay(raw[k]):text(raw[k])]));r.sourceRow=Number.isInteger(raw.sourceRow)?raw.sourceRow:rows.length+1;
+  if(text(raw.sourceSheet))r.sourceSheet=text(raw.sourceSheet).slice(0,31);
+  if(text(raw.sourceRef))r.sourceRef=text(raw.sourceRef).slice(0,250);
   if(Object.values(r).some(v=>typeof v==='string'&&v.length>500)||!r.name)throw Error('Each entry needs a document number of at most 500 characters.');
   if(/\bVOID(?:ED)?\b/i.test(r.workflowStatus)){voidCount++;continue;}
   if(!r.date)missingDates++;else if(r.date>asOf)throw Error('Submission date is after the log date: '+r.name);
-  const k=JSON.stringify([r.name.toUpperCase(),r.date,r.reference,r.revision,r.status,r.workflowStatus,r.title,r.workflowName]);if(seen.has(k)){duplicateCount++;continue;}seen.add(k);rows.push(r);
+  const k=JSON.stringify([r.name.toUpperCase(),r.date,r.reference,r.revision,r.status,r.workflowStatus,r.title,r.workflowName,r.sourceRef]);if(seen.has(k)){duplicateCount++;continue;}seen.add(k);rows.push(r);
  }
  if(!rows.length)throw Error('No non-void documents were found. The saved log is unchanged.');
  const out={stage:input.stage,source,asOf,basis,rows,mappings:validateMappings(input.mappings),voidCount,duplicateCount,missingDates};if(new TextEncoder().encode(JSON.stringify(out)).length>1700000)throw Error('The normalized log is too large. Use a scoped report below 1.7 MB after import.');return out;

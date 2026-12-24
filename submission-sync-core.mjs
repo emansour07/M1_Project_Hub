@@ -28,7 +28,7 @@ export function logDateOrder(rows,header,column){
 }
 // MACE's document register (the SAPAC–MACE workbook): one sheet per document category, the drawing number inside
 // "Item Description", and one group of columns per revision (Date, WF No., Response, Code). Each dated revision is one round.
-const REVISION=/^(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|\d+(?:st|nd|rd|th))\s+revision$/i;
+const REVISION=/^(first|second|third|fourth|fifth|five|sixth|six|seventh|eighth|ninth|tenth|\d+(?:st|nd|rd|th))\s+rev(?:ision)?\.?$/i;
 // MACE review codes as used in the register, confirmed by the owner on 28 Nov 2026. An unlisted code is carried through as written, never interpreted.
 export const REGISTER_CODES={A:'Approved',B:'Approved w/ comments',C:'Revise and resubmit',D:'Rejected',UR:'Under review'};
 const MONTHS=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
@@ -38,27 +38,48 @@ export function registerDay(value){
  const out=[y,String(mo).padStart(2,'0'),String(d).padStart(2,'0')].join('-');return Number.isFinite(Date.parse(out))&&new Date(out).toISOString().slice(0,10)===out?out:undefined;
 }
 export function registerTable(rows){
- for(let h=0;h<Math.min(rows.length-1,25);h++){const head=rows[h].map(text),desc=head.findIndex(x=>/^item description$/i.test(x)),starts=head.map((x,i)=>REVISION.test(x)?i:-1).filter(i=>i>=0);if(desc<0||!starts.length)continue;
+ for(let h=0;h<Math.min(rows.length-1,25);h++){const head=rows[h].map(v=>text(v).replace(/\s+/g,' ')),desc=head.findIndex(x=>/^(?:document number (?:&|and) (?:item )?|item )description$/i.test(x)),starts=head.map((x,i)=>REVISION.test(x)?i:-1).filter(i=>i>=0);if(desc<0||!starts.length)continue;
   const sub=rows[h+1].map(text),width=Math.max(head.length,sub.length),revisions=starts.map((start,n)=>{const end=starts[n+1]??width,find=re=>{for(let c=start;c<end;c++)if(re.test(sub[c]||''))return c;return -1;};return {label:head[start],date:find(/^date$/i),reference:find(/^wf\.?\s*no\.?$/i),code:find(/^code$/i)};}).filter(r=>r.date>=0);
-  if(revisions.length)return {header:h,desc,doc:head.findIndex(x=>/^document (?:number|no\.?)$/i.test(x)),revisions};}
+  if(revisions.length)return {header:h,desc,crs:head.findIndex(x=>/^crs (?:number|no\.?)$/i.test(x)),doc:head.findIndex(x=>/^document (?:number|no\.?)$/i.test(x)),revisions};}
  return null;
 }
 // Every register sheet is read; sheets without the register layout (for example the statistics sheet) are left out.
 export function registerRows(sheets){
- const rows=[],used=[];let undated=0;
+ const rows=[],used=[],invalid=[];let undated=0;
  for(const sheet of sheets||[]){const t=registerTable(sheet.rows);if(!t)continue;used.push(sheet.name);
   for(let i=t.header+2;i<sheet.rows.length;i++){const r=sheet.rows[i],description=text(r[t.desc]).slice(0,500),number=t.doc>=0?text(r[t.doc]).slice(0,500):'',name=number||description;if(!name)continue;
-   for(const rev of t.revisions){const day=registerDay(r[rev.date]);if(day===undefined){undated++;continue;}if(!day)continue;const code=rev.code>=0?text(r[rev.code]).toUpperCase():'';
-    rows.push({name,title:number?description:'',date:day,reference:rev.reference>=0?text(r[rev.reference]):'',revision:rev.label,status:REGISTER_CODES[code]||(code?'Code '+code.slice(0,20):''),workflowStatus:'',sourceRow:i+1});}}}
- return used.length?{rows,sheets:used,undated}:null;
+   for(const rev of t.revisions){const day=registerDay(r[rev.date]);if(day===undefined){undated++;if(invalid.length<20)invalid.push({sheet:sheet.name,row:i+1,column:rev.date+1});continue;}if(!day)continue;const code=rev.code>=0?text(r[rev.code]).toUpperCase():'';
+    rows.push({name,title:number?description:'',date:day,reference:rev.reference>=0?text(r[rev.reference]):'',revision:rev.label,status:REGISTER_CODES[code]||(code?'Code '+code.slice(0,20):''),workflowStatus:'',sourceRow:i+1,sourceSheet:sheet.name,sourceRef:text(r[t.crs])});}}}
+ return used.length?{rows,sheets:used,undated,invalid}:null;
 }
 // Builds the same payload the upload page sends to validateLog. asOf is the ACC version date, never later than today.
 export function logFromSheets(sheets,{stage,source,asOf,mappings=[]}){
- const day=text(asOf).slice(0,10),limit=today(),logDate=day&&day<=limit?day:limit,register=registerRows(sheets);
- if(register){if(!register.rows.length)throw Error('The register has no dated revisions yet.');return {stage,source,asOf:logDate,basis:'latest',rows:register.rows,mappings,table:{sheet:register.sheets.join(', ').slice(0,200),headerRow:null,dateOrder:'register',undated:register.undated}};}
- const table=locateLogTable(sheets),rows=sheets[table.sheet].rows,order=logDateOrder(rows,table.header,table.map.date);
- // Review reports list a review's files under one ID / Created on row; blanks are filled within that review only.
- const mapped=mapLogRows(rows,table.header,table.map,order,true);
- if(!mapped.length)throw Error('The log has no document rows.');
- return {stage,source,asOf:logDate,basis:'latest',rows:mapped,mappings,table:{sheet:table.sheetName,headerRow:table.header+1,dateOrder:order}};
+ const day=text(asOf).slice(0,10),limit=today(),logDate=day&&day<=limit?day:limit;
+ const rows=[],used=[],coverage=[],invalid=[];let undated=0;
+ for(const sheet of sheets||[]){
+  const register=registerRows([sheet]);
+  if(register){
+   rows.push(...register.rows);undated+=register.undated;
+   invalid.push(...register.invalid.slice(0,20-invalid.length));
+   used.push({name:sheet.name,headerRow:null,dateOrder:'register'});
+   coverage.push({sheet:sheet.name,kind:'register',entries:register.rows.length,invalid:register.undated});
+   continue;
+  }
+  // A flat review export can contain several independent Details sheets.
+  // Never carry a review ID or a date across a sheet boundary.
+  if(!sheet.rows.slice(0,50).some(r=>{const m=suggestColumns(r);return m.date>=0&&(m.name>=0||m.title>=0)})){
+   coverage.push({sheet:sheet.name,kind:'other'});continue;
+  }
+  const {header,map}=locateLogTable([sheet]),order=logDateOrder(sheet.rows,header,map.date);
+  const mapped=mapLogRows(sheet.rows,header,map,order,true);
+  for(const row of mapped)rows.push({...row,sourceSheet:sheet.name});
+  used.push({name:sheet.name,headerRow:header+1,dateOrder:order});
+  coverage.push({sheet:sheet.name,kind:'review',entries:mapped.length});
+ }
+ if(!used.length){locateLogTable(sheets);throw Error('No submission table was found.');}
+ if(!rows.length)throw Error(used.some(s=>s.dateOrder==='register')?'The register has no dated revisions yet.':'The log has no document rows.');
+ const orders=new Set(used.map(s=>s.dateOrder));
+ return {stage,source,asOf:logDate,basis:'latest',rows,mappings,table:{
+  sheet:used.map(s=>s.name).join(', '),headerRow:used.length===1?used[0].headerRow:null,
+  dateOrder:orders.size===1?used[0].dateOrder:'mixed',coverage,undated,invalid}};
 }

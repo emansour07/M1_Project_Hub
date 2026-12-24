@@ -50,6 +50,7 @@ export function excelFilename(kind,{date,filters:f={},mode='all',workflow='',com
   multi(f.stage,'Stages',v=>stage[v]||'Stage-'+v),multi(f.asset,'Assets',asset),
   multi(f.discipline,'Disciplines'),multi(f.category,'Types'),
   multi(f.responsibility,'Scopes'),multi(f.actualOriginator,'Companies'),
+  multi(f.originalDesigner,'Original-designers',v=>'Design-'+v),
   multi(f.originator,'Originators',s=>'Originator-'+s),
   multi(f.approval,'Approvals'),multi(f.format,'Formats'),
   multi(f.plannedStatus,'Date-options',s=>s==='with'?'With-Planned-Date':s==='without'?'No-Planned-Date':s),
