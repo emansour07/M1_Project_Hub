@@ -42,6 +42,15 @@ const comparePackageText=new Intl.Collator('en',{numeric:true}).compare;
 const packageDiscipline={ARCH:'Architecture',STR:'Structural',EWK:'Earthworks',MECH:'Mechanical',ELE:'Electrical',PLU:'Plumbing',FFI:'Fire fighting',ELV:'Extra low voltage',GEO:'Geotechnical',LAN:'Landscape',LAND:'Landscape',FLS:'Fire & life safety',BMS:'Building management',CVL:'Civil',WUT:'Wet utilities',DUT:'Dry utilities',SIGN:'Signage',SWD:'Signage & wayfinding',GEN:'General',CHW:'Chilled water',MAR:'Marine'};
 const packageParcel=r=>['102','121','FXX','FYY'].includes(r.actualParcel)?r.actualParcel:r.name?.split('-')[1]||'Not provided';
 const packageStage={'22':'RIBA 2 · 22','32':'RIBA 3 · 32','42':'RIBA 4 · 42','05':'RIBA 5 · 05','XX':'General · XX'};
+function packageReference(parcel,stage,ids,discipline){
+ return ['M1',parcel,stage,...(discipline==='General'?['GEN']:[ids.map(packageAssetCode).join('+'),discipline])].join('-');
+}
+// Each register row retains its individual package even in a combined asset view.
+export function deliveryPackageCode(entry){
+ if(entry.isUnmapped)return '';
+ const r=packageRow(entry);
+ return packageReference(packageParcel(r),r.stage||deliverableStage(r),[r.scopeId],r.discipline);
+}
 // The MIDP row is the unit of count. A document can have many formats and reviews.
 export function deliveryPackages(rows,combine=false){
  const groups=new Map(),totals=[0,0,0,0,0];
@@ -64,7 +73,7 @@ export function deliveryPackages(rows,combine=false){
   const ids=[...g.assets.keys()].sort((a,b)=>compare(packageAssetCode(a),packageAssetCode(b)));
   const assets=ids.map(id=>g.assets.get(id)).join(', ');
   // Package references depend on membership, never on page order or the status of a document.
-  const code=['M1',g.code,g.stage,...(g.discipline==='General'?['GEN']:[ids.map(packageAssetCode).join('+'),g.discipline])].join('-');
+  const code=packageReference(g.code,g.stage,ids,g.discipline);
   return {...g,ids,assets,disciplineLabel:discipline,packageCode:code};
  }).sort((a,b)=>compare(a.code,b.code)||stageRank(a.stage)-stageRank(b.stage)||compare(a.stage,b.stage)
    ||compare(a.assets,b.assets)||compare(a.disciplineLabel,b.disciplineLabel)||compare(a.region,b.region))
@@ -245,7 +254,9 @@ export function buildDeliveryMonitor({midp,tracker,scope,arxSnapshot}={},asOf=to
   const check=disciplineCodeCheck(e),chilled=chilledWaterElsewhere(e);
   const discipline=chilled?'MECH':swroDiscipline(e),moved=discipline!==e.discipline;
   const codeNote=moved?(chilled?'Chilled water':e.name.split('-')[5])+' counted as '+discipline+'; listed on the '+e.discipline+' tab of the TIDP':check.note;
-  return {...e,arxReviews:arxIndex.has(e.id)?[...arxIndex.get(e.id).values()]:[],...(moved?{discipline,listedTab:e.discipline}:{}),codeCheck:check.result,codeNote,actualOriginator:e.actualOriginator||'Not assigned',category:deliverableCategory(e),stage:deliverableStage(e),contractual:contractualStage(e.scopeId,deliverableStage(e)),region,assetLabel:deliveryAssetCodes(e.scopeId,asset)+' · '+(e.scopeName||asset?.name||''),...deliveryState(e,byId.get(e.id)||[],tracker?.columns||[],asOf)};
+  const row={...e,arxReviews:arxIndex.has(e.id)?[...arxIndex.get(e.id).values()]:[],...(moved?{discipline,listedTab:e.discipline}:{}),codeCheck:check.result,codeNote,actualOriginator:e.actualOriginator||'Not assigned',category:deliverableCategory(e),stage:deliverableStage(e),contractual:contractualStage(e.scopeId,deliverableStage(e)),region,assetLabel:deliveryAssetCodes(e.scopeId,asset)+' · '+(e.scopeName||asset?.name||''),...deliveryState(e,byId.get(e.id)||[],tracker?.columns||[],asOf)};
+  row.packageCode=deliveryPackageCode(row);
+  return row;
  });
  return {rows,asOf,loaded:!!midp?.source,trackerLoaded:!!tracker?.source,ambiguousTracker,sources:{arxReviews:arxSnapshot?.source==='forma'&&Array.isArray(arxSnapshot.reviews),midp:midp?.source?.checkedAt||null,tracker:tracker?.source?.checkedAt||null,logs:midp?.submissionLogs||[],sync:midp?.submissionSync||null}};
 }

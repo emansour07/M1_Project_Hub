@@ -4,7 +4,7 @@ import {attachLogs,EXCLUDED_WORKFLOWS} from '../submissions-core.mjs';
 import {filterSubmissionRegister,exportTable,createSubmissionWorkbook} from '../delivery-gaps-ui.mjs';
 import * as XLSX from 'xlsx';
 import {buildMainRegister,filterMainRegister,mainRegisterTable,createMainRegisterWorkbook} from '../delivery-gaps-ui.mjs';
-import {buildDeliveryMonitor,deliveryCounts} from '../delivery-monitor-core.mjs';
+import {buildDeliveryMonitor,deliveryCounts,deliveryPackages,filterDeliveryMonitor} from '../delivery-monitor-core.mjs';
 const name='M1-121-SAP-ESU-05-BM016-BNM-MP-900001';
 const entries=[{id:'one',name}];
 function fixture(){const row=(name,reference='1',date='2026-11-20')=>({name,reference,date,workflowName:'Utilities',sourceRow:9});return attachLogs({entries},[{stage:'arxSapac',source:'log.xlsx',asOf:'2026-11-30',rows:[row(name+'.rvt'),row(name+'.nwc'),row(name+'-R01.ifc','2','2026-11-25'),row(name.replace('900001','900002')+'.rvt'),row(name.replace('900001','900002').replace('-BNM-','-BGM-')+'.dwfx'),row(name.replace('900001','900003').replace('-BM016-BNM-','-WU630-DWG-')+'.dwg'),row(name.replace('900001','900003').replace('-BM016-BNM-','-WU630-PDF-')+'.pdf'),{...row('EXCLUDED.pdf'),workflowName:EXCLUDED_WORKFLOWS[0]}]}]).submissionGaps;}
@@ -16,5 +16,13 @@ test('main register enriches each MIDP row once and groups unmatched formats out
  const scope=[{id:'Mainland-EW-UTL',code:'ESU',parcel:'121',zone:'Mainland',name:'Services',responsibility:'ARX'}],base=buildDeliveryMonitor({midp:{source:{name:'TIDP'},entries:[{...entries[0],scopeId:scope[0].id,discipline:'WUT',plannedDate:'2026-12-10'},{id:'notLogged',name:name.replace('900001','900099'),scopeId:scope[0].id,discipline:'WUT'}]},scope:{rows:scope}}),before=deliveryCounts(base.rows),rows=buildMainRegister(base.rows,fixture(),scope);
  assert.equal(rows.length,4);assert.deepEqual(deliveryCounts(base.rows),before);assert.equal(before.total,2);assert.equal(rows[0].submissionFiles.length,3);assert.equal(rows[0].workflows.length,2);assert.equal(rows[1].matchStatus,'notLogged');assert.equal(rows[2].isUnmapped,true);assert.equal(rows[2].scopeId,scope[0].id);assert.equal(rows[2].state,'unmapped');assert.equal(rows[2].plannedDate,null);
  assert.equal(filterMainRegister(rows,{},'mapped').length,1);assert.equal(filterMainRegister(rows,{},'unmapped').length,2);assert.equal(filterMainRegister(rows,{category:['Drawings']},'unmapped').length,1);assert.equal(filterMainRegister(rows,{region:['Island']},'unmapped').length,0);assert.equal(filterMainRegister(rows,{start:'2026-12-01'},'unmapped').length,0);assert.equal(filterMainRegister(rows,{q:'Utilities'},'all','id:2').length,1);
- const filtered=filterMainRegister(rows,{},'unmapped','id:1'),table=mainRegisterTable(filtered);assert.equal(table.length,3);assert.equal(table[1][8],'Unmapped');assert.match(table[1][13],/Utilities/);const book=createMainRegisterWorkbook(XLSX,filtered),out=XLSX.read(XLSX.write(book,{type:'buffer',bookType:'xlsx'}),{type:'buffer',cellDates:true});assert.equal(out.Sheets['Delivery register']['!ref'],'A1:Z3');assert.equal(out.Sheets['Delivery register'].Y1.v,'Original designer');assert.equal(out.Sheets['Delivery register'].Z1.v,'Design source');assert.equal(out.Sheets['Delivery register'].L2.t,'d');
+ const filtered=filterMainRegister(rows,{},'unmapped','id:1'),table=mainRegisterTable(filtered);assert.equal(table.length,3);assert.equal(table[1][8],'Unmapped');assert.match(table[1][13],/Utilities/);const book=createMainRegisterWorkbook(XLSX,filtered),out=XLSX.read(XLSX.write(book,{type:'buffer',bookType:'xlsx'}),{type:'buffer',cellDates:true});assert.equal(out.Sheets['Delivery register']['!ref'],'A1:AA3');assert.equal(out.Sheets['Delivery register'].Y1.v,'Original designer');assert.equal(out.Sheets['Delivery register'].Z1.v,'Design source');assert.equal(out.Sheets['Delivery register'].L2.t,'d');
+ const code='M1-121-05-ESU-WUT',ws=out.Sheets['Delivery register'];
+ assert.equal(ws.AA1.v,'Package code');
+ assert.equal(ws.AA2.v,'');
+ assert.equal(deliveryPackages(base.rows).packages[0].cells[1],code);
+ assert.deepEqual(rows.map(r=>r.packageCode||''),[code,code,'','']);
+ assert.equal(filterMainRegister(rows,{q:code.toLowerCase()}).length,2);
+ assert.equal(filterDeliveryMonitor(base.rows,{q:code}).length,2);
+ assert.equal(createMainRegisterWorkbook(XLSX,rows).Sheets['Delivery register'].AA2.v,code);
 });

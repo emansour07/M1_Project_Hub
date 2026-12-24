@@ -1,6 +1,6 @@
 // Executive Excel export of the delivery status dashboard: native, editable doughnut and bar charts that read from the cells beside them.
 // Figures are deliverable status quantities for the current selection, never engineering progress.
-import {STAGE_SCOPES,STAGE_MEASURES,stageEvidence,deliveryScope,stageQuantities,DELIVERY_STATES,VENDOR_DISCIPLINES,deliveryCounts,deliveryRates,deliveryGroups,deliveryHighlights,statusLabel,deliveryStatusLabel} from './delivery-monitor-core.mjs';
+import {deliveryPackageCode,STAGE_SCOPES,STAGE_MEASURES,stageEvidence,deliveryScope,stageQuantities,DELIVERY_STATES,VENDOR_DISCIPLINES,deliveryCounts,deliveryRates,deliveryGroups,deliveryHighlights,statusLabel,deliveryStatusLabel} from './delivery-monitor-core.mjs';
 import {stageLabel} from './delivery-core.mjs';
 import {mainRegisterTable} from './delivery-gaps-ui.mjs';
 
@@ -159,12 +159,12 @@ export function createDeliveryWorkbook({rows,report,fileName,registerRows=null,c
    for(const g of groups){line(g.label,g.counts,[S.totalText,S.totalInt,S.totalPct]);for(const child of deliveryGroups(g.rows,second[0]))line('      '+child.label,child.counts,[S.cell,S.int,S.pct]);}}
  }
  if(on('register')&&registerRows?.length){
-  const table=mainRegisterTable(registerRows),g=sheet('Deliverables',table[0].map((h,i)=>[0,1,13,14,15,17,18].includes(i)?55:20));sheets.push(g);const top=banner(g,title+' · register');
+  const table=mainRegisterTable(registerRows),g=sheet('Deliverables',table[0].map((h,i)=>h==='Package code'?30:[0,1,13,14,15,17,18].includes(i)?55:20));sheets.push(g);const top=banner(g,title+' · register');
   table.forEach((row,i)=>row.forEach((v,c)=>g.set(top+i,c,String(v??''),i?S.cell:S.headLeft)));g.heights[top]=30;
  }else if(on('register')&&rows.length&&registerRows===null){
-  const g=sheet('Deliverables',[46,44,14,12,14,12,22,22,13,13,13]);sheets.push(g);const top=banner(g,title+' · deliverable list');
-  ['Deliverable','Description','Category','Region','Asset','Discipline','RIBA stage','Status','Planned date','Submitted to SAPAC','Submitted to MACE'].forEach((h,i)=>g.set(top,i,h,S.headLeft));g.heights[top]=30;
-  rows.forEach((x,i)=>[x.name,x.description,x.category,x.region,x.assetLabel,x.discipline,stageLabel(x.stage),deliveryStatusLabel(x),x.plannedDate,x.sapacDate,x.maceDate].forEach((v,c)=>g.set(top+1+i,c,String(v??''),S.cell)));
+  const g=sheet('Deliverables',[46,44,14,12,14,12,22,22,13,13,13,30]);sheets.push(g);const top=banner(g,title+' · deliverable list');
+  ['Deliverable','Description','Category','Region','Asset','Discipline','RIBA stage','Status','Planned date','Submitted to SAPAC','Submitted to MACE','Package code'].forEach((h,i)=>g.set(top,i,h,S.headLeft));g.heights[top]=30;
+  rows.forEach((x,i)=>[x.name,x.description,x.category,x.region,x.assetLabel,x.discipline,stageLabel(x.stage),deliveryStatusLabel(x),x.plannedDate,x.sapacDate,x.maceDate,x.packageCode??deliveryPackageCode(x)].forEach((v,c)=>g.set(top+1+i,c,String(v??''),S.cell)));
  }
  return assembleSheets(sheets,fileName||'M1_Delivery_Status_'+report.asOf+'.xlsx');
 }

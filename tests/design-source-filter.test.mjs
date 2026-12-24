@@ -22,5 +22,5 @@ test('original designer is based on receipt evidence, separate from current comp
  assert.deepEqual(Object.fromEntries(deliverableFacetCounts(entries,selected).originalDesigner),{HESCO:2,Parsons:1,Mixed:1,General:1});
  const table=mainRegisterTable(filterMainRegister(buildMainRegister(entries,{}),{originalDesigner:['Mixed']}));
  assert.equal(table.length,2);assert.equal(table[0].length,table[1].length);
- assert.deepEqual(table[1].slice(-2),['Mixed','Received design · HESCO / Parsons']);
+ assert.deepEqual(table[1].slice(-3),['Mixed','Received design · HESCO / Parsons','M1-121-42-ERF-ARCH']);
 });
