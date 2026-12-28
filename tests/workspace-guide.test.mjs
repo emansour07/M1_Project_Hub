@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {reviewAssetGroups,reviewStages,reviewDisciplines,reviewAssets,reviewPaths,assetNames,journeyStops,weeklySteps,shotSize,sapacSubmissions} from '../workspace-guide.mjs';
+import {reviewFolderLinks,reviewAssetGroups,reviewStages,reviewDisciplines,reviewAssets,reviewPaths,assetNames,journeyStops,weeklySteps,shotSize,sapacSubmissions} from '../workspace-guide.mjs';
 import {readFileSync} from 'node:fs';
 import {contractName,contractNameHtml,CONTRACT_NAMES,assetCodes} from '../asset-names.mjs';
 import {reviewFolders} from '../acc-folders-data.mjs';
@@ -46,4 +46,16 @@ test('folder aliases are grouped without hiding distinct physical destinations',
  const groups=reviewAssetGroups(stage,discipline);assert.equal(groups.filter(g=>g.id==='Island-A55').length,1);
  const tank=groups.find(g=>g.id==='Island-A55');assert.ok(tank.folders.includes('A55'));assert.ok(tank.folders.includes('IWT'));
  assert.equal(new Set(groups.map(g=>g.id)).size,groups.length);
+});
+
+test('M1 register and guides use the separate issued and approved ACC folder roots',()=>{
+ const projectId='e80ed581-2f73-4b70-a8d1-f100b9b95f4d';
+ const urls=reviewFolderLinks({projectId});
+ for(const [key,id] of Object.entries({issued:'pLOvouW3RouxP1SFscvJNQ',approved:'jG0HNjsdQzSi0jUiGLOT2g'})){
+  const url=new URL(urls[key]);
+  assert.equal(url.origin,'https://acc.autodesk.eu');
+  assert.equal(url.pathname,'/docs/files/projects/'+projectId);
+  assert.equal(url.searchParams.get('folderUrn'),'urn:adsk.wipemea:fs.folder:co.'+id);
+  assert.equal(url.searchParams.get('moduleId'),'folders');
+ }
 });

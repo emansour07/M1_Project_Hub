@@ -1,3 +1,4 @@
+import {reviewFolderLinks} from './workspace-guide.mjs';
 import {masterplanView,bindPlanControls,drawingPanel,infrastructureItems,infrastructurePanel} from './masterplan-drawing-ui.mjs';
 import {federationPanel,updateFederation,federationSummary} from './federation-ui.mjs';
 import {namingReference} from './naming-reference-data.mjs';
@@ -44,6 +45,7 @@ function setupKnowledgeTabs(){
  const hub=$('knowledge'),nav=document.createElement('div');nav.className='knowledge-tabs';nav.setAttribute('role','tablist');nav.setAttribute('aria-label','Knowledge hub sections');
  const usefulLinks=document.createElement('section');usefulLinks.className='panel';
  const folder=code=>'urn:adsk.wipemea:fs.folder:co.'+code;
+ const reviewRoots=reviewFolderLinks(H.config);
  const linkGroups=[
   ['Plan & track',[
    ['TIDPs','Discipline delivery plans',acc(folder('3hNWncQDQZqVV9YPTm7Pyg'))],
@@ -61,6 +63,8 @@ function setupKnowledgeTabs(){
   ]],
   ['Submit & review',[
    ['Review folder · 4.0','Review submission packages',acc(folder('kWJCSblxQaaYrIWQVDZeow'))],
+   ['4.1 Issued for review','Files submitted for internal review',reviewRoots.issued],
+   ['4.2 Approved','Internally approved files',reviewRoots.approved],
    ['ACC review workflows','Review status and comments','https://acc.autodesk.eu/docs/reviews/projects/'+H.config.projectId],
    ['Submission logs','ARX–SAPAC and SAPAC–MACE logs',acc(folder('THJaD6sLT3iRZummzaHBsA'))]
   ]]

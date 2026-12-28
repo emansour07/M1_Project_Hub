@@ -58,6 +58,14 @@ function accLinks(H){
  const {esc}=H,config=H.config||{},origin=config.accOrigin||'https://acc.autodesk.eu',project=encodeURIComponent(config.projectId||'');
  return {esc,origin,project,folder:id=>origin+'/docs/files/projects/'+project+'?folderUrn='+encodeURIComponent('urn:adsk.wipemea:fs.folder:co.'+id)+'&viewModel=detail&moduleId=folders',link:(url,label)=>'<a class="button" href="'+esc(url)+'" target="_blank" rel="noopener">'+label+' ↗</a>'};
 }
+// Verified children of M1's 4.0_Review folder. These are navigation links only.
+export function reviewFolderLinks(config){
+ const {folder}=accLinks({config});
+ return {
+  issued:folder('pLOvouW3RouxP1SFscvJNQ'),
+  approved:folder('jG0HNjsdQzSi0jUiGLOT2g')
+ };
+}
 const image=key=>new URL('assets/acc/'+key+(key==='tracker'?'.jpg':'.png'),import.meta.url).href;
 const shared=({folder,link})=>link(folder('VehAR6QsSlSwFkACDHnCtQ'),'Open 3.6_ISLAND')+' '+link(folder('6wa3eF4wR-eI0UzMqkyB7g'),'Open 3.7_MAINLAND');
 
@@ -72,8 +80,8 @@ export function installWeeklySteps(panel,H){
 
 export function installWorkspaceGuide(panel,H){
  const acc=accLinks(H),{esc,folder,link}=acc;
- const files=folder('mjQFwmQtRq64fvjNfeoVfg'),review=folder('kWJCSblxQaaYrIWQVDZeow');
- const links={wip:link(folder('3hNWncQDQZqVV9YPTm7Pyg'),'Open the TIDP folder')+' '+link(files,'Open Project Files'),shared:shared(acc),review:link(review,'Open Review folders'),approved:link(review,'Open Review folders'),sapac:link(sapacSubmissions,'Open SAPAC 07_Submissions'),exchange:link(folder('THJaD6sLT3iRZummzaHBsA'),'Open Submission_Logs'),published:link(files,'Open Project Files')};
+ const files=folder('mjQFwmQtRq64fvjNfeoVfg'),{issued,approved}=reviewFolderLinks(H.config);
+ const links={wip:link(folder('3hNWncQDQZqVV9YPTm7Pyg'),'Open the TIDP folder')+' '+link(files,'Open Project Files'),shared:shared(acc),review:link(issued,'4.1 Issued for review'),approved:link(approved,'4.2 Approved'),sapac:link(sapacSubmissions,'Open SAPAC 07_Submissions'),exchange:link(folder('THJaD6sLT3iRZummzaHBsA'),'Open Submission_Logs'),published:link(files,'Open Project Files')};
  panel.className='tw-guide';panel.innerHTML=`<section class="panel"><p class="eyebrow">START HERE · THE JOURNEY OF A FILE</p><h2>Every file moves left to right</h2><p class="quiet">Select a stop to see what it is, who uses it, and the real folder in ACC.</p>
   <ol class="tw-journey" aria-label="File journey">${STOPS.map((s,i)=>'<li><button type="button" data-tw-stop="'+i+'" aria-pressed="false" aria-controls="tw-detail" class="'+(s.external?'tw-external':'')+'" style="--tw:'+s.colour+'"><i aria-hidden="true"></i><strong>'+s.title+'</strong><small>'+esc(s.folder)+'</small><small>'+s.who+'</small></button></li>').join('')}</ol>
   <div id="tw-detail" class="tw-detail" aria-live="polite"></div>
@@ -82,7 +90,7 @@ export function installWorkspaceGuide(panel,H){
  <section class="panel"><p class="eyebrow">I WANT TO…</p><h2>Common tasks, step by step</h2><div class="tw-tasks">${TASKS.map(([who,title,steps,key])=>'<article><span>'+who+'</span><h3>'+title+'</h3><ol>'+steps.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ol>'+(key?links[key]:'')+'</article>').join('')}</div></section>
  <section class="panel"><p class="eyebrow">FOLDER FINDER</p><h2>Where does my review package go?</h2><p class="quiet">Choose three things. The paths use the folders that exist in ACC, read on ${esc(reviewFolders.readOn)}.</p>
   <div class="tw-finder"><label>RIBA stage<select id="tw-stage">${reviewStages().map(s=>'<option value="'+esc(s)+'">'+esc(pretty(s))+'</option>').join('')}</select></label><label>Discipline<select id="tw-discipline"></select></label><label>Asset<select id="tw-asset"></select></label><label id="tw-folder-label" hidden>ACC folder name<select id="tw-folder-variant"></select></label></div>
-  <p class="eyebrow">UPLOAD HERE FOR REVIEW</p><p class="tw-path" id="tw-upload"></p><p class="eyebrow">CHOOSE THIS AS THE APPROVED DESTINATION</p><p class="tw-path" id="tw-approved"></p><p class="tw-asset" id="tw-asset-name"></p><p class="quiet" id="tw-finder-note" role="status"></p>${link(review,'Open Review folders in ACC')}</section>
+  <p class="eyebrow">UPLOAD HERE FOR REVIEW</p><p class="tw-path" id="tw-upload"></p><p class="eyebrow">CHOOSE THIS AS THE APPROVED DESTINATION</p><p class="tw-path" id="tw-approved"></p><p class="tw-asset" id="tw-asset-name"></p><p class="quiet" id="tw-finder-note" role="status"></p><div class="tw-links">${links.review} ${links.approved}</div></section>
  <section class="panel"><p class="eyebrow">READ A FILE NAME</p><h2>Every part of a name means something</h2><div class="tw-name">${NAME.map(([a,b])=>'<span><b>'+a+'</b><small>'+b+'</small></span>').join('')}</div><p class="quiet">Parts are joined with hyphens. See the naming guide under Project reference for every code.</p>
   <p class="eyebrow">PLAIN WORDS</p><dl class="tw-words">${WORDS.map(([a,b])=>'<div><dt>'+a+'</dt><dd>'+esc(b)+'</dd></div>').join('')}</dl></section>`;
  const $=id=>document.getElementById(id);
