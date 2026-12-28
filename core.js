@@ -10,7 +10,15 @@ function date(v){
  if(!/(?:Z|[+-]\d\d:\d\d)$/.test(s))s+=' +03:00';
  const t=Date.parse(s);return Number.isFinite(t)?t:null;
 }
-function discipline(w){const s=clean(w).toUpperCase();if(/(?:^|_)(?:ARC|ARCH)(?:_|$)/.test(s))return 'Architecture';if(/(?:^|_)STR?(?:_|$)/.test(s))return 'Structure';if(/(?:^|_)MECH?(?:_|$)|(?:^|_)MEC(?:_|$)/.test(s))return 'Mechanical';if(/(?:^|_)ELEC?(?:_|$)/.test(s))return 'Electrical';if(/(?:^|_)CIV(?:_|$)/.test(s))return 'Civil';if(/(?:^|_)MARINE(?:_|$)/.test(s))return 'Marine';if(/(?:^|_)GEO(?:_|$)/.test(s))return 'Geotechnical';if(/(?:^|_)(ROD|ROADS)(?:_|$)/.test(s))return 'Roads';if(/(?:^|_)UTL(?:_|$)/.test(s))return 'Utilities';return clean(w)||'Unmapped';}
+function discipline(w){const s=clean(w).toUpperCase();if(/(?:^|_)(?:ARC|ARCH)(?:_|$)/.test(s))return 'Architecture';if(/(?:^|_)STR?(?:_|$)/.test(s))return 'Structure';if(/(?:^|_)MECH?(?:_|$)|(?:^|_)MEC(?:_|$)/.test(s))return 'Mechanical';if(/(?:^|_)ELEC?(?:_|$)/.test(s))return 'Electrical';if(/(?:^|_)CIV(?:_|$)/.test(s))return 'Civil';if(/(?:^|_)MARINE(?:_|$)/.test(s))return 'Marine';if(/(?:^|_)GEO(?:_|$)/.test(s))return 'Geotechnical';if(/(?:^|_)(ROD|ROADS)(?:_|$)/.test(s))return 'Roads';if(/(?:^|_)UTL(?:_|$)/.test(s))return 'Utilities';if(/(?:^|_)MEP(?:_|$)/.test(s))return 'MEP';if(/(?:^|_)GENERAL[-_]REPORT(?:_|$)/.test(s))return 'General reports';if(/(?:^|_)CVL(?:_|$)/.test(s))return 'Civil';return 'Unspecified';}
+function reviewWorkflowOptions(reviews){
+ const counts=new Map();
+ for(const review of reviews){
+  const name=clean(review.workflow);
+  if(name)counts.set(name,(counts.get(name)||0)+1);
+ }
+ return [...counts].sort(([a],[b])=>a.localeCompare(b, 'en', {numeric:true}));
+}
 function parseWorkbook(wb,XLSX,name){
  const matrices=wb.SheetNames.map(n=>({name:n,rows:XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:null,raw:true})}));
  let sheet,hi=-1;
@@ -98,6 +106,6 @@ function workloadMatches(r,value,t){if(!value)return true;const [kind,arg,band]=
 }
 function workloadLabel(value){const [kind,arg,band]=value.split('|');return kind==='document'?PDF_LABELS[arg]:kind==='all'?'Drawings':kind==='state'?arg+' · drawings':kind==='size'?arg+' drawings / package':kind==='within'?'Within '+band+' working days · '+(arg==='open'?'under review':'completed'):kind==='age'?band+' · '+(arg==='open'?'under review':'completed'):value;}
 function formaReviewUrl(r,project){const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;const projectId=clean(project).replace(/^b\./,'');return uuid.test(projectId)&&uuid.test(r.autodeskId||'')?'https://acc.autodesk.eu/docs/reviews/projects/'+projectId+'/'+r.autodeskId:null;}
-root.M1={DAY,date,discipline,parseWorkbook,isOpen,isClosed,outcome,reviewOutcome,urgency,stats,compare,pdfCount,drawingCount,pdfCounts,pdfType,pdfClassification,documentType,documentClassification,modelCount,documentCount,PDF_TYPES,PDF_LABELS,sizeBand,reviewDays,ageBand,drawingMetrics,workloadMatches,workloadLabel,SIZE_BANDS,AGE_BANDS,formaReviewUrl};
+root.M1={DAY,date,discipline,reviewWorkflowOptions,parseWorkbook,isOpen,isClosed,outcome,reviewOutcome,urgency,stats,compare,pdfCount,drawingCount,pdfCounts,pdfType,pdfClassification,documentType,documentClassification,modelCount,documentCount,PDF_TYPES,PDF_LABELS,sizeBand,reviewDays,ageBand,drawingMetrics,workloadMatches,workloadLabel,SIZE_BANDS,AGE_BANDS,formaReviewUrl};
 if(typeof module!=='undefined')module.exports=root.M1;
 })(typeof window!=='undefined'?window:globalThis);

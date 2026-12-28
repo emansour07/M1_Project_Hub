@@ -640,3 +640,7 @@ main .kpi-strip>.kpi>span{font-weight:650;color:var(--muted);text-transform:uppe
 #package-evidence,#package-log-mode{max-width:100%;padding:6px 8px;font:inherit;font-size:12px;border-radius:7px;border:1px solid var(--line);background:transparent;color:inherit}
 #package-evidence option,#package-log-mode option{color:CanvasText;background:Canvas}
 #package-table td:nth-child(12){font-weight:600;color:var(--teal,inherit)}
+
+#reviews .review-filters{flex-wrap:wrap}
+#reviews .review-workflow-field{flex:1.6 1 280px;min-width:min(280px,100%)}
+#review-workflow{width:100%;min-width:0;text-overflow:ellipsis}
