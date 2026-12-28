@@ -390,6 +390,7 @@ button.removeFile:hover{background:#ffdfdf}
  <button type="button" id="milestoneGo" class="primary"></button>
 </aside>
 <p id="notice" role="alert"></p>
+<section hidden id="folderEditor" tabindex="-1"></section>
 <section hidden id="ready" tabindex="-1">
 <h2 id="readyTitle">Ready in 4.1</h2>
 <p id="readyDescription"></p>
@@ -867,7 +868,7 @@ $('selectedFiles').onchange=()=>{folderFiles=null;resetGuide();resetUtility();$(
 $('wholeFolder').onchange=()=>{folderFiles=null;resetGuide();resetUtility();$('unknown').replaceChildren();picked();$('selectedFiles').hidden=$('wholeFolder').checked;clear()};
 function inputs(){
  const edit=draft?{editId:draft.editId,useWholeFolder:!$('selection').hidden&&$('wholeFolder').checked,selectedFiles:Array.from($('selectedFiles').querySelectorAll('input:checked'),el=>el.value)}:{};
- return {...edit,utility:$('utility').value,freshId,sourceVersions:local?undefined:folderFiles?.map(f=>f.sourceVersion),company:$('company').value,description:$('description').value,workflow:$('workflow').value,destination:manualKey(),rfi:$('isRfi').checked,asset:$('asset').value,stage:$('stage').value,types:Object.fromEntries(Array.from($('unknown').querySelectorAll('select'),s=>[s.dataset.number,s.value])),revision:$('revision').value,link:local?'':$('link').value,files:local?localFiles.map(f=>({name:f.name,size:f.size})):[]};
+ return {...edit,utility:$('utility').value,freshId,sourceVersions:local?undefined:folderFiles?.map(f=>f.sourceVersion),company:$('company').value,description:$('description').value,workflow:$('workflow').value,correctRoute:correctedRoute,destination:manualKey(),rfi:$('isRfi').checked,asset:$('asset').value,stage:$('stage').value,types:Object.fromEntries(Array.from($('unknown').querySelectorAll('select'),s=>[s.dataset.number,s.value])),revision:$('revision').value,link:local?'':$('link').value,files:local?localFiles.map(f=>({name:f.name,size:f.size})):[]};
 }
 function resetWorkflow(){
  $('choose').hidden=true;$('workflow').replaceChildren();$('workflow').required=false;clear();
@@ -880,7 +881,9 @@ $('workflow').onchange=()=>{
 $('isRfi').onchange=resetInput;
 $('destination').onchange=()=>{resetUtility();resetWorkflow();if(!busy&&$('destination').value)$('form').requestSubmit()};
 $('utility').onchange=()=>{clear();if(!busy&&$('utility').value)$('form').requestSubmit()};
+let correctedRoute=false;
 function resetGuide(){
+ correctedRoute=false;
  $('manualRoute').hidden=true;
  for(const id of ['manualAsset','manualStage','manualDiscipline']){
   $(id).required=false;$(id).replaceChildren();
@@ -899,6 +902,25 @@ function typeField(number){
  const sel=node(field,'select','');sel.dataset.number=number;sel.required=true;
  sel.add(new Option('Choose type',''));
  for(const v of ['Drawings','Models','Reports','Calculations','Specifications','Lists','Presentations','Quantities','Other'])sel.add(new Option(v,v));
+}
+async function editFolders(previous){
+ if(busy)return;
+ if(previous.rfi){clear();compactPackage(false);$('asset').focus();return}
+ const request={...inputs(),chooseRoute:true,destination:'',workflow:'',utility:''};
+ clear();lock(true);$('notice').textContent='';
+ try{
+  const result=await req('preview',request);
+  if(!result.needsDestination)throw Error(result.reason||'Check the selected files again.');
+  resetGuide();resetUtility();$('unknown').replaceChildren();
+  correctedRoute=true;
+  result.guide.suggestedAsset=previous.scopeId;
+  result.guide.suggestion=null;
+  plan=result;show(result);
+  const stage=$('manualStage'),disc=$('manualDiscipline');
+  stage.value=previous.stage;stage.onchange();
+  disc.value=({LAN:'LAND',CHW:'WUT',SWD:'WUT'})[previous.discipline]||previous.discipline;
+  $('manualRoute').scrollIntoView({block:'center'});
+ }catch(e){warn(e)}finally{lock(false)}
 }
 function showGuide(guide){
  compactPackage(false);
@@ -967,7 +989,7 @@ function show(p){
    if(federation)missing.push('federated model');
    node(box,'p','Missing '+missing.join(', ')+(models.length>1?' across '+models.length+' models':'')+'.','problem');
   }
-  for(const w of warnings.filter(w=>w.rule==='discipline'))node(box,'p',w.issue+'. '+w.fix,'problem');
+  for(const w of warnings.filter(w=>w.rule==='discipline'||w.rule==='folder'))node(box,'p',w.issue+'. '+w.fix,'problem');
   const note=p.needsDestination?'You can still submit. Confirm the destination in Package details, then check again.':
    p.blocked||p.plan?.issues?.length?'Complete the checks below to continue.':
    (overlaps.length?'Remove the matching files or confirm that you want another review.':modelWarning?'Add the missing files or continue and confirm the warning.':'Review the warning before continuing.')+
@@ -1024,6 +1046,9 @@ function show(p){
  const previewOnly=!p.signature;
  for(const d of p.plan.documents.filter(d=>!d.type))typeField(d.number);
  const filing=fold(out,'Submission details · 4.1 and 4.2 folders');
+ const edit=node(filing,'button','Edit folder path');
+ edit.type='button';edit.onclick=()=>editFolders(p.plan);
+ node(filing,'p','Edit the package destination to update both paths. Check again before submitting.','hint');
  const dest=node(filing,'div','','dests');
  for(const [i,r] of p.routes.entries()){
   const make=[...(r.missing||[]),...Object.values(r.types).filter(d=>!d.id).map(d=>d.name)];
@@ -1238,6 +1263,9 @@ function historyView(j){
   if(!j[key])continue;const a=node(links,'a',text);a.href=j[key];a.target='_blank';a.rel='noopener';
  }
  const detail=fold(out,'Submission details · '+j.files.length+' files',!!keepOpen);
+ if(team&&j.number){
+  const edit=node(detail,'a','Edit register folder links ↗');edit.href='/submit?folders='+encodeURIComponent(j.number);edit.target='_blank';edit.rel='noopener';
+ }
  if(j.recap?.updates?.length){
   node(detail,'h3','Your review updates');
   for(const u of [...j.recap.updates].reverse()){
@@ -1545,9 +1573,64 @@ $('check').onclick=async()=>{
  catch(e){if($('check').textContent==='Checking 4.2…')$('check').textContent='Sort now';warn(e)}
  finally{$('check').disabled=false;$('startOver').disabled=false}
 };
+async function folderEditor(){
+ const url=new URL(location.href),requested=url.searchParams.get('folders');
+ const number=requested||sessionStorage.getItem('m1EditLinks');
+ if(!team||!number||!/^\d+$/.test(number))return;
+ sessionStorage.removeItem('m1EditLinks');
+ const out=$('folderEditor');
+ out.hidden=false;out.replaceChildren();out.focus();
+ node(out,'h2','Submission details · Review #'+number);
+ const close=node(out,'button','Close');close.onclick=()=>{out.hidden=true;history.replaceState(null,'','/submit')};
+ if(!connected){
+  node(out,'p','Sign in with your M1 Autodesk account to correct folder links.');
+  const sign=node(out,'a','Sign in with Autodesk ↗');sign.href='/api/review-preview/login';
+  sign.onclick=()=>sessionStorage.setItem('m1EditLinks',number);
+  return;
+ }
+ const info=await req('folder-links',{number});
+ node(out,'h3',info.name);
+ node(out,'p','This updates the register for everyone. It does not move files or change the ACC review. Paste a package or revision folder link to replace a link. Leave unchanged fields blank.','hint');
+ const fields=[];
+ for(const [side,label] of [['issued','4.1 · For review'],['approved','4.2 · Approved']]){
+  const group=node(out,'div','','route'+(side==='approved'?' approved':''));
+  const title=node(group,'label',label);title.htmlFor='replace-'+side;
+  const list=info.folders?.[side]||[];
+  node(group,'p',list.map(f=>f.path).join(' | ')||'No verified package folder');
+  const input=node(group,'input','');input.id=title.htmlFor;input.type='url';input.placeholder='Paste M1 ACC folder link';
+  let reset;
+  if(list.some(f=>f.manual)){
+   const check=node(group,'label','');reset=node(check,'input','');reset.type='checkbox';check.append(' Restore automatic matching');
+   reset.onchange=()=>{input.disabled=reset.checked;invalidate()};
+  }
+  input.oninput=()=>invalidate();fields.push({side,input,reset,label});
+ }
+ const message=node(out,'div',''),button=node(out,'button','Check links','primary');
+ let checked;
+ function invalidate(){checked=null;button.textContent='Check links';message.replaceChildren()}
+ button.onclick=async()=>{
+  const changes={};
+  for(const {side,input,reset} of fields){
+   if(reset?.checked)changes[side]=null;
+   else if(input.value.trim())changes[side]=input.value.trim();
+  }
+  if(!Object.keys(changes).length){message.textContent='Paste a folder link first.';return}
+  const save=checked===JSON.stringify(changes);
+  button.disabled=true;
+  try{
+   const result=await req('folder-links',{number,id:info.id,version:info.version,changes,save});
+   if(save&&result.ok){out.replaceChildren();node(out,'h2','Review #'+number+' · Links saved');node(out,'p','Return to the register to see the updated links.');return}
+   message.replaceChildren();
+   for(const {side,label} of fields)if(side in result.edits)node(message,'p',label+' · '+(result.edits[side]?.path||'Restore automatic matching'));
+   checked=JSON.stringify(changes);button.textContent='Save register links';
+  }catch(e){invalidate();message.textContent=e.message}
+  finally{button.disabled=false}
+ };
+}
 async function init(){
  empty();step(1);
  const job=await status();
+ await folderEditor();
  const pilot=new URLSearchParams(location.search).get('pilot');
  if(pilot&&team){
   history.replaceState(null,'','/submit');

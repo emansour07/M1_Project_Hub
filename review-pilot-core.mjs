@@ -88,7 +88,7 @@ function modelWarnings(documents){
 }
 // Unlisted files have no MIDP line to supply their discipline. Offer real project
 // assets and standard folder branches, independent of existing scheduled quantities.
-export function unlistedGuide(entries,files){
+export function unlistedGuide(entries,files,edit=false){
  files=files.filter(f=>!isBinderPdf(f.name));
  const hints=new Set(files.map(f=>prefix.exec(packageKey(f.name))).filter(Boolean).map(p=>[p[1],p[2],p[3]].join('/')));
  if(hints.size>1)throw Error('Separate the files by asset, stage and discipline.');
@@ -100,7 +100,7 @@ export function unlistedGuide(entries,files){
   assets.push({id,area,asset:codes.latest,label:area+' · '+codes.label});
  }
  const exact=assets.filter(x=>parcels[x.area]===parcel&&x.asset===asset);
- if(exact.length)assets=exact;
+ if(exact.length&&!edit)assets=exact;
  assets.sort((a,b)=>a.label.localeCompare(b.label));
  const available={};
  for(const code of ['22','32','42','05']){
@@ -124,11 +124,11 @@ export function unlistedGuide(entries,files){
  const sameAsset=assets.filter(a=>a.asset===asset);
  return {assets,available,unknown,...(suggestion?{suggestion}:{}),...(sameAsset.length===1?{suggestedAsset:sameAsset[0].id}:{})};
 }
-function manualDestination(entries,files,selected){
+function manualDestination(entries,files,selected,edit=false){
  const parts=selected.split('/');
  if(parts.length!==3)return null;
  const [scopeId,stage,discipline]=parts;
- const {assets,available}=unlistedGuide(entries,files);
+ const {assets,available}=unlistedGuide(entries,files,edit);
  const found=assets.find(x=>x.id===scopeId);
  if(!found||!Object.hasOwn(available,stage)||!available[stage].some(d=>d.key===discipline))return null;
  if(scopeId.endsWith('-EW-UTL')&&!['DUT','WUT'].includes(discipline))return null;
@@ -180,7 +180,7 @@ function resolveDestination(entries,byNumber,files,selected){
  error.destinations=matches.map(r=>({key:r.key,label:[r.area,r.codes.label,'RIBA '+stages[r.stage],networks(r)?(['DRT','DUT'].includes(r.discipline)?'Dry utilities':'Wet utilities'):routes[r.discipline]+' ('+r.discipline+')'].join(' · ')})).sort((a,b)=>a.label.localeCompare(b.label));
  throw error;
 }
-export function packagePlan(entries,files,revision,types={},selected='',checks=fileChecks(entries,files),selectedUtility){
+export function packagePlan(entries,files,revision,types={},selected='',checks=fileChecks(entries,files),selectedUtility,correctRoute=false){
  if(!Array.isArray(files)||!files.length||files.length>100)throw Error('Choose 1–100 files in one package.');
  const inferred=[...new Set(files.map(f=>f.name?.toUpperCase().match(/-(R\d{2})\.[^.]+$/)?.[1]).filter(Boolean))];
  if(inferred.length>1)throw Error('Separate the revisions into different packages.');
@@ -194,7 +194,11 @@ export function packagePlan(entries,files,revision,types={},selected='',checks=f
  }
  const issues=[],warnings=checks.filter(c=>c.issue).map(({name,issue,fix})=>({name,issue,fix}));
  const binders=[];
- const group=resolveDestination(entries,byNumber,files.filter(f=>!isBinderPdf(f.name)),selected);
+ const primary=files.filter(f=>!isBinderPdf(f.name));
+ // The client can pick a project destination, never a raw path for service-account writes.
+ const group=correctRoute?manualDestination(entries,primary,selected,true):resolveDestination(entries,byNumber,primary,selected);
+ if(!group)throw Error('Choose a current M1 asset, stage and discipline, then check both folders.');
+ if(correctRoute)warnings.push({rule:'folder',name:'Edited destination',issue:'Both package folders were selected manually',fix:'Verify the asset, discipline and revision in 4.1 and 4.2 before you continue. The MIDP stays unchanged.'});
  for(const file of files){
   const n=file.name?.toUpperCase()||'';
   if(names.has(n))throw Error('Duplicate file: '+n);
@@ -213,7 +217,7 @@ export function packagePlan(entries,files,revision,types={},selected='',checks=f
   if(parts&&(parts[1]!==group.parcel||parts[2]!==group.asset))warnings.push({name:file.name,issue:'The file codes differ from the selected folder',fix:'Verify parcel '+group.parcel+' and asset '+group.asset+' before submitting.'});
   const hits=byNumber.get(number)||[];
   const row=hits.length===1?hits[0]:{};
-  const hint=!hits.length&&codeRoute(n);
+  const hint=(!hits.length||correctRoute)&&codeRoute(n);
   if(hint&&hint.key!==group.discipline&&!networks(group))warnings.push({rule:'discipline',name:file.name,issue:hint.code+' indicates '+routes[hint.key]+', but the selected folder is '+routes[group.discipline],fix:'Choose '+routes[hint.key]+' in Package details and check again, or confirm the exception and select a workflow.'});
   const kind=inferredType(file);
   const type=kind||(['Drawings','Models','Reports','Specifications','Calculations'].includes(row.category)?row.category:types[number]);
@@ -231,7 +235,7 @@ export function packagePlan(entries,files,revision,types={},selected='',checks=f
   if(missing.length)warnings.push({name:d.number,issue:'Missing '+missing.join(', '),fix:'Add the missing format(s) for the same document number and revision.'});
  }
  const {codes,stage,area,scopeId,discipline,asset}=group;
- const utility=utilityName(group,numbers.values(),selectedUtility,byNumber);
+ const utility=utilityName(group,numbers.values(),selectedUtility,correctRoute?new Map():byNumber);
  const root='4.1_Issued_For_Review',tree=reviewFolders.tree[root];
  const folder=Object.keys(tree).find(k=>k.includes('_RIBA_'+stages[stage]));
  const branch=Object.keys(tree[folder]||{}).find(k=>k.endsWith('_'+(utility?'Utilities':routes[discipline])));
@@ -245,7 +249,7 @@ export function packagePlan(entries,files,revision,types={},selected='',checks=f
   const route=aliases.map(a=>parent.find(k=>eq(k,a)||k.toUpperCase().startsWith(a.toUpperCase()+'_'))).find(Boolean)||(external?area:asset);
   return ['4.0_Review',side,twin(folder),twin(branch),route,revision];
  });
- return {...group,...(utility?{utility}:{}),aliases,paths,revision,issues,warnings,documents:[...numbers.values(),...binders],suggested:'RIBA '+stages[stage]+' · '+codes.label+' · '+discipline+' · '+revision};
+ return {...group,...(correctRoute?{correctRoute:true}:{}),...(utility?{utility}:{}),aliases,paths,revision,issues,warnings,documents:[...numbers.values(),...binders],suggested:'RIBA '+stages[stage]+' · '+codes.label+' · '+discipline+' · '+revision};
 }
 export function reviewPayload(job){
  const options=job.workflow.copyFilesOptions;

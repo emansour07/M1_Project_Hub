@@ -111,6 +111,29 @@ export class TeamPreview{
   if(op==='alerts')return alertRoute(this.env,req,session);
   if(op==='assignments')return inbox(this.env,req,session);
   if(actor&&session.dc)actor.dc=true;
+  if(op==='folder-links'&&req.method==='POST'){
+   if(!actor)return json({error:'Sign in with Autodesk to edit register links.'},401);
+   try{
+    const p=JSON.parse(new TextDecoder().decode(await body(req)));
+    const snapshot=await this.env.readProject('snapshot');
+    const review=snapshot.current?.reviews?.find(r=>String(r.id)===p.number&&r.autodeskId);
+    if(!review)return json({error:'This review is not in the current M1 register.'},404);
+    const info={number:review.id,id:review.autodeskId,name:review.name,folders:review.packageFolders,version:review.linkRevision||0};
+    if(!p.changes)return json(info);
+    if(p.id!==info.id||p.version!==info.version)return json({error:'The links changed. Reload before editing.'},409);
+    const edits={};
+    await new ReviewAPS(this.env).activeSender(actor.id,actor.email);
+    for(const side of ['issued','approved']){
+     const value=p.changes[side];
+     if(value===null)edits[side]=null;
+     else if(value)edits[side]=await verifyPackageLink(actor.client(),side,value);
+    }
+    if(!Object.keys(edits).length)throw Error('Choose a link to change.');
+    if(!p.save)return json({edits});
+    if(!await this.env.editReviewLinks(info.id,info.version,edits,actor.id))return json({error:'The links changed. Reload before editing.'},409);
+    return json({ok:true});
+   }catch(e){return json({error:e.code==='M1_INACTIVE'?'Sign in with an active M1 account.':e.message||'Could not verify this M1 package folder.'},400)}
+  }
   if(actor&&path.startsWith('/api/review-preview/')&&(
    req.method==='GET'&&['status','workflows','das-callback'].includes(op)||
    req.method==='POST'&&op==='das-start'||
@@ -160,4 +183,23 @@ export class TeamPreview{
    return json(await prepare(this.env,new ReviewAPS(this.env),p,{}));
   }catch(e){return json({error:e.message},400)}
  }
+}
+
+// Never use a pasted URL as an API endpoint. Resolve the folder up to the
+// correct verified M1 root with the signed-in member's own ACC access.
+export async function verifyPackageLink(client,side,value){
+ const root={issued:'pLOvouW3RouxP1SFscvJNQ',approved:'jG0HNjsdQzSi0jUiGLOT2g'}[side];
+ const id=sourceFolder(value),parts=[],seen=new Set();
+ let current=id;
+ while(current&&current!=='urn:adsk.wipemea:fs.folder:co.'+root){
+  if(!root||current===ROOT||seen.has(current)||seen.size>=16)throw Error('Use a package folder under '+(side==='issued'?'4.1':'4.2')+'.');
+  seen.add(current);
+  const f=(await client.call(client.base+'/folders/'+encodeURIComponent(current))).data;
+  const a=f?.attributes;
+  if(f?.id!==current||f.type!=='folders'||!a?.name||a.hidden||a.extension?.data?.hidden||/^(archive|archived|superseded|obsolete)$/i.test(a.name))throw Error('Use an active M1 folder.');
+  parts.unshift(a.name);
+  current=f.relationships?.parent?.data?.id;
+ }
+ if(!current||parts.length<3||/^(drawings?|models?|reports?|specifications?|calculations?|pdf|dwg|rvt|ifc|nwc|excel|attachments?)$/i.test(parts.at(-1)))throw Error('Choose the package or revision folder, above the file types.');
+ return {id,path:parts.join(' / ')};
 }

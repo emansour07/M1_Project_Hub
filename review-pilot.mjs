@@ -120,13 +120,13 @@ export async function prepare(env,a,p,preview=null,actor=null,editing=null,fresh
  let plan,checkedAt,generatedName,selection;
  try{
   const revision=p.revision||sourceInfo.revision;
-  if(!rfi&&files.length&&checks.every(c=>c.issue==='Not in the MIDP'||isFederation(c.number))&&!p.destination){
-   const guide=unlistedGuide(snapshot.entries,files);
+  if(!rfi&&files.length&&(p.chooseRoute===true||checks.every(c=>c.issue==='Not in the MIDP'||isFederation(c.number))&&!p.destination)){
+   const guide=unlistedGuide(snapshot.entries,files,p.chooseRoute===true);
    guide.needsRevision=!revision&&!files.some(f=>/-R\d{2}\.[^.]+$/i.test(f.name));
    if(!guide.assets.length||!Object.keys(guide.available).length)throw Error('Check the M1 project folders and the current MIDP.');
    return {listed,checks,guide,needsDestination:true};
   }
-  plan=rfi?rfiPlan(files,{...p,revision}):packagePlan(snapshot.entries,files,revision,p.types,p.destination,checks,p.utility);
+  plan=rfi?rfiPlan(files,{...p,revision}):packagePlan(snapshot.entries,files,revision,p.types,p.destination,checks,p.utility,p.correctRoute===true);
   const {name,description:notes,discipline}=reviewDetails(plan,p,sourceInfo);
   generatedName=name;
   const choice=workflowChoice(active,plan,p,discipline);
@@ -331,7 +331,7 @@ async function advance(a,j,p,request,env,save=()=>{}){
  }else if(p==='submit'&&!f){
   if(!j.plan.rfi){
    const [snapshot,current]=await Promise.all([env.readProject?env.readProject('midp'):tidpSnapshot(env),verifyOpen(env,j.files)]);
-   const plan=packagePlan(snapshot.entries,j.files.map(f=>({...f})),j.plan.revision,Object.fromEntries(j.plan.documents.map(d=>[d.number,d.type])),j.plan.key,undefined,j.plan.utility);
+   const plan=packagePlan(snapshot.entries,j.files.map(f=>({...f})),j.plan.revision,Object.fromEntries(j.plan.documents.map(d=>[d.number,d.type])),j.plan.key,undefined,j.plan.utility,j.plan.correctRoute===true);
    const accepted=j.plan.warnings||[];
    const other=accepted.filter(w=>w.rule!=='open-review');
    // A previously acknowledged review can close during upload. A new overlap

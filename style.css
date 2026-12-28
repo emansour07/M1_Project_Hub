@@ -646,6 +646,8 @@ main .kpi-strip>.kpi>span{font-weight:650;color:var(--muted);text-transform:uppe
 #review-workflow{width:100%;min-width:0;text-overflow:ellipsis}
 
 #reviews .register>.panel-title,.review-folder-links{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+#review-rows .review-folder-links{display:inline-flex;align-items:center;gap:6px;flex-wrap:nowrap;min-width:max-content;white-space:nowrap}
+#review-rows .review-folder-links>*{flex:none}
 .review-folder-links{min-width:114px;gap:5px}
 .review-folder-links .no-package{font-size:11px;color:var(--muted);cursor:help;min-width:48px;text-align:center;white-space:nowrap}
 .review-folder-links .button{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font:600 12px var(--ui);padding:7px 9px;color:var(--blue);background:var(--blue-soft);border:1px solid transparent;text-decoration:none}

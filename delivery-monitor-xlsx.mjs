@@ -2,7 +2,7 @@
 // Figures are deliverable status quantities for the current selection, never engineering progress.
 import {deliveryPackageCode,STAGE_SCOPES,STAGE_MEASURES,stageEvidence,deliveryScope,stageQuantities,DELIVERY_STATES,VENDOR_DISCIPLINES,deliveryCounts,deliveryRates,deliveryGroups,deliveryHighlights,statusLabel,deliveryStatusLabel} from './delivery-monitor-core.mjs';
 import {stageLabel} from './delivery-core.mjs';
-import {mainRegisterTable} from './delivery-gaps-ui.mjs';
+import {mainRegisterTable,workflowNumbers} from './delivery-gaps-ui.mjs';
 
 // The progress and vendor-dependent page is withheld while the discipline assignment is reviewed (owner, 1 Dec 2026):
 // it is not offered in the dialog and is only built when asked for explicitly with include.highlights === true.
@@ -162,9 +162,9 @@ export function createDeliveryWorkbook({rows,report,fileName,registerRows=null,c
   const table=mainRegisterTable(registerRows),g=sheet('Deliverables',table[0].map((h,i)=>h==='Package code'?30:[0,1,13,14,15,17,18].includes(i)?55:20));sheets.push(g);const top=banner(g,title+' · register');
   table.forEach((row,i)=>row.forEach((v,c)=>g.set(top+i,c,String(v??''),i?S.cell:S.headLeft)));g.heights[top]=30;
  }else if(on('register')&&rows.length&&registerRows===null){
-  const g=sheet('Deliverables',[46,44,14,12,14,12,22,22,13,13,13,30]);sheets.push(g);const top=banner(g,title+' · deliverable list');
-  ['Deliverable','Description','Category','Region','Asset','Discipline','RIBA stage','Status','Planned date','Submitted to SAPAC','Submitted to MACE','Package code'].forEach((h,i)=>g.set(top,i,h,S.headLeft));g.heights[top]=30;
-  rows.forEach((x,i)=>[x.name,x.description,x.category,x.region,x.assetLabel,x.discipline,stageLabel(x.stage),deliveryStatusLabel(x),x.plannedDate,x.sapacDate,x.maceDate,x.packageCode??deliveryPackageCode(x)].forEach((v,c)=>g.set(top+1+i,c,String(v??''),S.cell)));
+  const g=sheet('Deliverables',[46,44,14,12,14,12,22,22,13,13,13,30,19,19]);sheets.push(g);const top=banner(g,title+' · deliverable list');
+  ['Deliverable','Description','Category','Region','Asset','Discipline','RIBA stage','Status','Planned date','Submitted to SAPAC','Submitted to MACE','Package code','ARX WF','SAPAC WF'].forEach((h,i)=>g.set(top,i,h,S.headLeft));g.heights[top]=30;
+  rows.forEach((x,i)=>[x.name,x.description,x.category,x.region,x.assetLabel,x.discipline,stageLabel(x.stage),deliveryStatusLabel(x),x.plannedDate,x.sapacDate,x.maceDate,x.packageCode??deliveryPackageCode(x),...workflowNumbers(x)].forEach((v,c)=>g.set(top+1+i,c,String(v??''),S.cell)));
  }
  return assembleSheets(sheets,fileName||'M1_Delivery_Status_'+report.asOf+'.xlsx');
 }
@@ -185,7 +185,7 @@ export function createStageWorkbook(rows,date,context,fileName,sources){
   groups.get(id).items.push(row);
   list.push([...dims,labels.get(row.stage),row.name,row.description,row.category,deliveryStatusLabel(row),
    row.plannedDate,row.sapacDate,row.maceDate,row.sourceName,row.sheet,row.row,...qty(stageEvidence(row,sources)),
-   (row.arxReviews||[]).map(w=>w.id).join(', ')]);
+   ...workflowNumbers(row)]);
  }
  function tab(name,widths,headers,body,sums=[],bands=[]){
   const g=sheet(name,widths),head=bands.length?3:2;
@@ -227,8 +227,8 @@ export function createStageWorkbook(rows,date,context,fileName,sources){
  const dims=['Region','Asset','Discipline','Scope'],bands=[...labels.values(),'Total'];
  const breakdown=tab('Assets and disciplines',[18,65,17,16,...Array(bands.length*3).fill(16)],
   [...dims,...bands.flatMap(()=>measures)],matrix,[...stages.flatMap(s=>qty(s.total)),...qty(total.total)],bands);
- const detail=tab('Deliverables',[18,65,17,16,19,52,86,20,31,19,19,19,70,15,10,16,16,16,25],
-  [...dims,'Stage','Document number','Description','Type','Status','Planned date','ARX → SAPAC','SAPAC → MACE','TIDP','Tab','Row',...measures,'ARX review IDs'],list);
+ const detail=tab('Deliverables',[18,65,17,16,19,52,86,20,31,19,19,19,70,15,10,16,16,16,25,25],
+  [...dims,'Stage','Document number','Description','Type','Status','Planned date','ARX → SAPAC','SAPAC → MACE','TIDP','Tab','Row',...measures,'ARX WF','SAPAC WF'],list);
  return assembleSheets([summary,breakdown,detail],fileName||'M1_Deliverables_by_Stage_'+date+'.xlsx');
 }
 export async function exportStageXlsx(rows,date,context,fileName,sources){

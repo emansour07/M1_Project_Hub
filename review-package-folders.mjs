@@ -41,17 +41,25 @@ export function attachPackageFolders(reviews,pages){
 function attach(reviews,issued,approved){
  for(const r of reviews){
   const a=new Map(),b=new Map();
-  const destination=approved.byId.get(r.copyFolder);
+  // Some templates specify only a discipline branch. Never substitute it
+  // for a package folder unless a reviewed file was actually filed there.
+  const configured=approved.byId.get(r.copyFolder);
+  const destination=configured?.path.split(' / ').length>=3?configured:null;
   delete r.copyFolder;
   for(const f of r.files){
    const {sourceItem,copyItem}=f;
    delete f.sourceItem;delete f.copyItem;
-   const from=sourceItem?only(issued.items.get(sourceItem)):only(issued.names.get(key(f.name)));
-   const to=copyItem?only(approved.items.get(copyItem)):only(approved.names.get(key(f.name)));
+   const byName=(side)=>{
+    const folder=only(side.names.get(key(f.name)));
+    return folder&&{...folder,basis:'Unique filename'};
+   };
+   const from=only(issued.items.get(sourceItem))||byName(issued);
+   const receipt=only(approved.items.get(copyItem));
+   const to=receipt||byName(approved);
    const pair=(side,folder)=>folder&&only(side.pairs.get(mirror(['',...folder.path.split(' / ')])));
-   const src=from||pair(issued,to),dst=(copyItem&&to)||destination||to||pair(approved,from);
-   if(src)a.set(src.id,src);
-   if(dst)b.set(dst.id,dst);
+   const src=from||pair(issued,to),dst=receipt||destination||to||pair(approved,from);
+   if(src&&(!a.has(src.id)||!src.basis))a.set(src.id,src);
+   if(dst&&(!b.has(dst.id)||!dst.basis))b.set(dst.id,dst);
   }
   // Multiple types or rounds below one package need only one parent link.
   const distinct=m=>[...m.values()].filter(f=>![...m.values()].some(p=>f.path.startsWith(p.path+' / ')));
@@ -59,6 +67,8 @@ function attach(reviews,issued,approved){
  }
 }
 export function initDirectory(sql){
+ sql.exec('CREATE TABLE IF NOT EXISTS review_link_changes (seq INTEGER PRIMARY KEY, review TEXT, side TEXT, folder TEXT, author TEXT, changed INTEGER)');
+ sql.exec('CREATE INDEX IF NOT EXISTS review_link_latest ON review_link_changes(review,side,seq)');
  sql.exec('CREATE TABLE IF NOT EXISTS review_directory (generation TEXT,page TEXT,body TEXT,PRIMARY KEY(generation,page))');
 }
 export function saveDirectoryPage(sql,generation,task,page){
@@ -81,9 +91,35 @@ export async function addPackageLinks(env,current){
     if(pages.length)cache.set(env.SQL,entry);
    }
    attach(reviews,entry.issued,entry.approved);
-   return generation;
+   const changes=latestEdits(env.SQL);
+   const byReview=new Map(reviews.filter(r=>r.autodeskId).map(r=>[r.autodeskId,r]));
+   for(const edit of changes){
+    const review=byReview.get(edit.review);
+    if(!review)continue;
+    review.linkRevision=Math.max(review.linkRevision||0,edit.seq);
+    if(!edit.folder)continue;
+    const saved=JSON.parse(edit.folder);
+    const folder=entry[edit.side].byId.get(saved.id)||(generation===saved.generation?saved:null);
+    if(folder)review.packageFolders[edit.side]=[{id:folder.id,path:folder.path,manual:true}];
+   }
+   return generation+'-'+changes.reduce((n,e)=>Math.max(n,e.seq),0);
   }catch{console.warn('Review package directory unavailable');}
  }
  attachPackageFolders(reviews,[]);
  return '';
+}
+
+function latestEdits(sql){
+ return sql.exec('SELECT seq,review,side,folder FROM review_link_changes WHERE seq IN (SELECT MAX(seq) FROM review_link_changes GROUP BY review,side)').toArray();
+}
+// Only the authenticated team worker invokes this method, after checking live
+// folder ancestry using the member's token. These are navigation changes only.
+export function recordLinkChanges(sql,review,version,edits,author,generation){
+ initDirectory(sql);
+ const last=sql.exec('SELECT COALESCE(MAX(seq),0) version FROM review_link_changes WHERE review=?',review).toArray()[0];
+ if(last.version!==version)return false;
+ const changes=Object.entries(edits);
+ if(!author||!review||!changes.length||changes.some(([side,f])=>!['issued','approved'].includes(side)||f!==null&&(!valid(f.id)||!f.path)))throw Error('Invalid folder edit.');
+ for(const [side,f] of changes)sql.exec('INSERT INTO review_link_changes(review,side,folder,author,changed) VALUES(?,?,?,?,?)',review,side,f&&JSON.stringify({...f,generation}),author,Date.now());
+ return true;
 }

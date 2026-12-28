@@ -47,7 +47,7 @@ function packageLinks(r,side){
  const folders=r.packageFolders?.[side]||[];
  return folders.filter(f=>/^urn:adsk\.wipemea:fs\.folder:co\.[\w-]+$/.test(f.id)&&f.path).map(f=>({
   url:'https://acc.autodesk.eu/docs/files/projects/'+project+'?folderUrn='+encodeURIComponent(f.id)+'&viewModel=detail&moduleId=folders',
-  path:f.path
+  path:f.path+(f.basis?' · '+f.basis:'')+(f.manual?' · Edited':'')
  }));
 }
 function reviewFolderButtons(r){
@@ -152,7 +152,23 @@ setupAssurance({config,esc,csv,tag,date,stamp,kpi,options});setupReceived({confi
 
 function reviewChecks(r){return (r.files||[]).map(f=>({...f,naming:checkName(f.name,assetMapping?.rows,assetMapping?.naming)}));}
 function namingBadge(r){const checked=reviewChecks(r),count=checked.filter(f=>f.naming.state==='warning').length;return count?'<button class="naming-warning" data-review="'+esc(r.id)+'" aria-label="'+count+' documents need naming checks">⚠ '+count+' naming '+(count===1?'check':'checks')+'</button>':'';}
-function showReview(id){const r=rows().find(r=>r.id===id);if(!r)return;const files=reviewChecks(r).sort((a,b)=>(a.naming.state==='warning'?0:1)-(b.naming.state==='warning'?0:1));$('model-detail-title').textContent=r.name;$('model-detail-body').innerHTML=reviewFolderButtons(r)+'<p class="body-copy">Names checked against the current TIDP codes and the original parcel codes in the TIDP naming convention. Suggestions do not rename ACC files.</p><p class="quiet">'+esc(assetMapping?.source?.name||'Naming reference not yet loaded')+' · v'+esc(assetMapping?.source?.version||'—')+'</p>'+files.map(f=>'<article class="document-check '+(f.naming.state==='warning'?'needs-check':'')+'"><strong>'+esc(f.name)+'</strong><span class="tag '+(f.naming.state==='warning'?'gold':f.naming.state==='pass'?'green':'neutral')+'">'+(f.naming.state==='warning'?'Naming check':f.naming.state==='pass'?'Matches checked fields':'Not checked')+'</span>'+f.naming.issues.map(i=>'<p><b>'+esc(i.field)+':</b> '+esc(i.message)+'</p>').join('')+(f.naming.suggestion?'<div class="suggested-name"><small>Suggested filename</small><code>'+esc(f.naming.suggestion)+'</code></div>':'')+(f.naming.state==='warning'&&!f.naming.suggestion?'<small>Confirm unresolved fields before renaming.'+(f.naming.issues.some(i=>i.corrected)?' Known corrections are listed above.':'')+'</small>':'')+'</article>').join('');$('model-detail').showModal();}
+function reviewFolderEditor(r){
+ if(!config.apiOrigin||config.companyServer||!r.autodeskId)return '';
+ const url=config.apiOrigin+'/submit?folders='+encodeURIComponent(r.id);
+ return '<a class="button" target="_blank" rel="noopener noreferrer" href="'+esc(url)+'">Edit folder links ↗</a>';
+}
+window.addEventListener('focus',async()=>{
+ if(!$('model-detail').open||!$('model-detail-body').querySelector('.review-folder-links'))return;
+ const id=$('model-detail').dataset.reviewId;
+ try{
+  const current=(await request('/api/snapshot')).current;
+  if(!current||current.source!=='forma'||current.reportAt<snapshot.reportAt)return;
+  snapshot=current;renderReviews();
+  const row=rows().find(r=>r.id===id),links=$('model-detail-body').querySelector('.review-folder-links');
+  if(row&&links&&$('model-detail').dataset.reviewId===id)links.outerHTML=reviewFolderButtons(row);
+ }catch{}
+});
+function showReview(id){$('model-detail').dataset.reviewId=id;const r=rows().find(r=>r.id===id);if(!r)return;const files=reviewChecks(r).sort((a,b)=>(a.naming.state==='warning'?0:1)-(b.naming.state==='warning'?0:1));$('model-detail-title').textContent=r.name;$('model-detail-body').innerHTML=reviewFolderButtons(r)+reviewFolderEditor(r)+'<p class="body-copy">Names checked against the current TIDP codes and the original parcel codes in the TIDP naming convention. Suggestions do not rename ACC files.</p><p class="quiet">'+esc(assetMapping?.source?.name||'Naming reference not yet loaded')+' · v'+esc(assetMapping?.source?.version||'—')+'</p>'+files.map(f=>'<article class="document-check '+(f.naming.state==='warning'?'needs-check':'')+'"><strong>'+esc(f.name)+'</strong><span class="tag '+(f.naming.state==='warning'?'gold':f.naming.state==='pass'?'green':'neutral')+'">'+(f.naming.state==='warning'?'Naming check':f.naming.state==='pass'?'Matches checked fields':'Not checked')+'</span>'+f.naming.issues.map(i=>'<p><b>'+esc(i.field)+':</b> '+esc(i.message)+'</p>').join('')+(f.naming.suggestion?'<div class="suggested-name"><small>Suggested filename</small><code>'+esc(f.naming.suggestion)+'</code></div>':'')+(f.naming.state==='warning'&&!f.naming.suggestion?'<small>Confirm unresolved fields before renaming.'+(f.naming.issues.some(i=>i.corrected)?' Known corrections are listed above.':'')+'</small>':'')+'</article>').join('');$('model-detail').showModal();}
 function formatBadge(f){if(!modelData.formatCheckedAt)return '<small>Format check pending</small>';const missing=(f.locations||[]).some(l=>l.missing.length);return '<button class="format-badge '+(missing?'naming-warning':'')+'" data-model="'+esc(f.modelKey)+'">'+(missing?'⚠ Missing formats':'✓ Required formats present')+'</button><small>'+esc((f.formats||[]).map(x=>x.toUpperCase()).join(' · '))+'</small>';}
 function showModel(key){const f=modelData.scan?.files.find(f=>f.modelKey===key);if(!f)return;$('model-detail-title').textContent=f.modelKey;$('model-detail-body').innerHTML='<p class="body-copy">One model across matching filenames. Revision suffixes remain distinct. The last-update warning follows the native model where available.</p>'+(modelData.formatCheckedAt?(f.locations||[]).map(l=>'<div class="document-check '+(l.missing.length?'needs-check':'')+'"><strong>'+esc(l.stage+(l.source==='progress1'?' · Shared folder 1':l.source==='progress2'?' · Shared folder 2':''))+'</strong><p>'+esc(l.missing.length?'Missing: '+l.missing.map(x=>x==='native'?'native RVT / Civil 3D DWG':x.toUpperCase()).join(', '):'All required formats present')+'</p></div>').join(''):'<p>Format check pending.</p>')+'<h3>Available files</h3>'+(f.variants||[f]).map(v=>'<p><a href="'+esc(accFile(v))+'" target="_blank" rel="noopener noreferrer">'+esc(v.name)+' ↗</a><small class="quiet"> · '+esc(v.source==='review'?'Review':'Shared')+' · '+date(v.updatedAt)+'</small></p>').join('');$('model-detail').showModal();}
 
