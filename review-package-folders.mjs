@@ -112,14 +112,3 @@ export async function addPackageLinks(env,current){
 function latestEdits(sql){
  return sql.exec('SELECT seq,review,side,folder FROM review_link_changes WHERE seq IN (SELECT MAX(seq) FROM review_link_changes GROUP BY review,side)').toArray();
 }
-// Only the authenticated team worker invokes this method, after checking live
-// folder ancestry using the member's token. These are navigation changes only.
-export function recordLinkChanges(sql,review,version,edits,author,generation){
- initDirectory(sql);
- const last=sql.exec('SELECT COALESCE(MAX(seq),0) version FROM review_link_changes WHERE review=?',review).toArray()[0];
- if(last.version!==version)return false;
- const changes=Object.entries(edits);
- if(!author||!review||!changes.length||changes.some(([side,f])=>!['issued','approved'].includes(side)||f!==null&&(!valid(f.id)||!f.path)))throw Error('Invalid folder edit.');
- for(const [side,f] of changes)sql.exec('INSERT INTO review_link_changes(review,side,folder,author,changed) VALUES(?,?,?,?,?)',review,side,f&&JSON.stringify({...f,generation}),author,Date.now());
- return true;
-}
