@@ -131,7 +131,7 @@ export async function prepare(env,a,p,preview=null,actor=null,editing=null,fresh
   generatedName=name;
   const choice=workflowChoice(active,plan,p,discipline);
   selection={options:choice.options,suggested:choice.suggested,selected:choice.id||null};
-  if(!choice.id)return {blocked:true,listed,checks,name,...selection,reason:choice.invalid?'That workflow is no longer available for this package. Choose another workflow.':choice.options.length?'Choose the approval workflow for this package.':'No suitable active approval workflow is available for this company.'};
+  if(!choice.id)return {blocked:true,listed,checks,name,routeWarnings:plan.warnings,...selection,reason:choice.invalid?'That workflow is no longer available for this package. Choose another workflow.':choice.options.length?'Choose the approval workflow for this package.':'No suitable active approval workflow is available for this company.'};
   const workflow=await catalog.workflow(choice.id);
   if(isRfiWorkflow(workflow)!==rfi||!active.some(w=>w.id===choice.id&&w.name===workflow.name))throw Error('ACC workflow changed. Check again.');
   const types=[...new Set(files.map(f=>f.type).filter(Boolean))];

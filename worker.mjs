@@ -1,4 +1,5 @@
 import {getScope,scopedSnapshot} from './scope.mjs';
+import {addPackageLinks} from './review-package-folders.mjs';
 import {formaRoutes} from './forma.mjs';
 export {stored,validateSnapshot};
 const KEY='m1/shared-snapshot-v2.json';
@@ -23,7 +24,9 @@ export const handler={async fetch(request,env){
  if(url.pathname==='/api/snapshot'){
   if(!env.BUCKET)return json({error:'Shared storage is unavailable. No report has been changed.'},503);
   try{
-   if(request.method==='GET'){const {data}=await stored(env),tag='"'+data.revision+'"';if(request.headers.get('If-None-Match')===tag)return new Response(null,{status:304,headers:{ETag:tag,'Cache-Control':'no-store'}});const scope=await getScope(env);return json({...data,current:scopedSnapshot(data.current,scope),previous:null},200,{ETag:tag});}
+   if(request.method==='GET'){const {data}=await stored(env),scope=await getScope(env),current=scopedSnapshot(data.current,scope);
+    const directory=await addPackageLinks(env,current);
+    const tag='"'+data.revision+(directory?'-'+directory:'')+'"';if(request.headers.get('If-None-Match')===tag)return new Response(null,{status:304,headers:{ETag:tag,'Cache-Control':'no-store'}});return json({...data,current,previous:null},200,{ETag:tag});}
    if(request.method!=='PUT')return json({error:'Method not allowed.'},405);
    if(!canUpload)return json({error:'Only the dashboard owner can publish a new log.'},403);
    if(request.headers.get('Origin')!==url.origin)return json({error:'Invalid request origin.'},403);

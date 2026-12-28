@@ -44,6 +44,18 @@ function destination(row){
 const kinds={DWG:'Drawings',BNM:'Models',BGM:'Models',BFM:'Models',RPR:'Reports',DCR:'Reports',CAL:'Calculations',SPC:'Specifications',BOQ:'Quantities',PRS:'Presentations',LOD:'Lists'};
 const kindFor=number=>Object.hasOwn(kinds,number.split('-')[6])?kinds[number.split('-')[6]]:undefined;
 const fileTypes=['Drawings','Models','Reports','Calculations','Specifications','Lists','Presentations','Quantities','Other'];
+import {DISCIPLINE_CODES} from './delivery-monitor-core.mjs';
+// Only unique discipline codes can guide an unlisted document. A placeholder
+// sequence or a general parcel doesn't invalidate an otherwise clear AR code.
+function codeRoute(name){
+ const number=packageKey(name);
+ if(!prefix.test(number)||isBinderPdf(name)||isFederation(number))return null;
+ const code=number.split('-')[5];
+ if(!/^[A-Z]{2}[0-9X]{3}$/.test(code))return null;
+ const candidates=DISCIPLINE_CODES[code.slice(0,2)];
+ if(candidates?.length!==1||!Object.hasOwn(routes,candidates[0]))return null;
+ return {key:candidates[0],code};
+}
 const disciplineLabels={WUT:'Wet utilities',DUT:'Dry utilities'};
 export const isFederation=number=>number.split('-')[6]==='BFM'||/(^|[ _-])FEDERAT(?:ED|ION)([ _-]|$)/.test(number);
 const modelFile=name=>/\.(?:rvt|nwc|nwd|ifc)$/i.test(name);
@@ -107,7 +119,10 @@ export function unlistedGuide(entries,files){
   available[code]=disciplines.sort((a,b)=>a.label.localeCompare(b.label));
  }
  const unknown=[...new Set(files.filter(f=>!inferredType(f)).map(f=>packageKey(f.name)))];
- return {assets,available,unknown};
+ const hintsByCode=files.map(f=>codeRoute(f.name)).filter(Boolean);
+ const suggestion=hintsByCode.length&&hintsByCode.every(h=>h.key===hintsByCode[0].key)?hintsByCode[0]:null;
+ const sameAsset=assets.filter(a=>a.asset===asset);
+ return {assets,available,unknown,...(suggestion?{suggestion}:{}),...(sameAsset.length===1?{suggestedAsset:sameAsset[0].id}:{})};
 }
 function manualDestination(entries,files,selected){
  const parts=selected.split('/');
@@ -198,6 +213,8 @@ export function packagePlan(entries,files,revision,types={},selected='',checks=f
   if(parts&&(parts[1]!==group.parcel||parts[2]!==group.asset))warnings.push({name:file.name,issue:'The file codes differ from the selected folder',fix:'Verify parcel '+group.parcel+' and asset '+group.asset+' before submitting.'});
   const hits=byNumber.get(number)||[];
   const row=hits.length===1?hits[0]:{};
+  const hint=!hits.length&&codeRoute(n);
+  if(hint&&hint.key!==group.discipline&&!networks(group))warnings.push({rule:'discipline',name:file.name,issue:hint.code+' indicates '+routes[hint.key]+', but the selected folder is '+routes[group.discipline],fix:'Choose '+routes[hint.key]+' in Package details and check again, or confirm the exception and select a workflow.'});
   const kind=inferredType(file);
   const type=kind||(['Drawings','Models','Reports','Specifications','Calculations'].includes(row.category)?row.category:types[number]);
   file.type=fileTypes.includes(type)?type:null;

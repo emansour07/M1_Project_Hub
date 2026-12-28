@@ -862,7 +862,7 @@ $('drop').ondrop=async e=>{
 function syncSelection(){
  $('selection').hidden=!draft||local||$('link').value.trim()!==draft.link;
 }
-$('link').addEventListener('input',()=>{folderFiles=null;resetGuide();resetUtility();$('unknown').replaceChildren();syncSelection();picked()});
+$('link').addEventListener('input',()=>{folderFiles=null;resetGuide();resetUtility();resetWorkflow();$('unknown').replaceChildren();syncSelection();picked()});
 $('selectedFiles').onchange=()=>{folderFiles=null;resetGuide();resetUtility();$('unknown').replaceChildren();picked();clear()};
 $('wholeFolder').onchange=()=>{folderFiles=null;resetGuide();resetUtility();$('unknown').replaceChildren();picked();$('selectedFiles').hidden=$('wholeFolder').checked;clear()};
 function inputs(){
@@ -911,10 +911,13 @@ function showGuide(guide){
   if(items.length===1)sel.value=items[0][0];
  };
  options(asset,'Choose asset',guide.assets.map(a=>[a.id,a.label]));
+ if(guide.suggestedAsset)asset.value=guide.suggestedAsset;
  options(stage,'Choose stage',['22','32','42','05'].filter(s=>guide.available[s]?.length).map(s=>[s,'RIBA '+({22:2,32:3,42:4,'05':5})[s]+' · '+s]));
  function disciplines(){
   const choices=(guide.available[stage.value]||[]).filter(d=>!asset.value.endsWith('-EW-UTL')||['WUT','DUT'].includes(d.key));
-  options(discipline,'Choose discipline',choices.map(d=>[d.key,d.label]));
+  const hint=guide.suggestion;
+  options(discipline,'Choose discipline',choices.map(d=>[d.key,d.label+(d.key===hint?.key?' · Suggested by '+hint.code:'')]));
+  if(choices.some(d=>d.key===hint?.key))discipline.value=hint.key;
  }
  const changed=()=>{resetUtility();if(!plan?.needsDestination)resetWorkflow()};
  asset.onchange=stage.onchange=()=>{disciplines();changed()};
@@ -949,7 +952,7 @@ function show(p){
   folderFiles=p.listed||p.files;picked();
  }
  const out=$('summary');out.replaceChildren();step(2);
- const warnings=p.plan?.warnings||p.checks?.filter(c=>c.issue)||[];
+ const warnings=p.plan?.warnings||p.routeWarnings||p.checks?.filter(c=>c.issue)||[];
  if(warnings.length){
   const box=$('warning');box.hidden=false;
   const title=node(box,'h3','');node(title,'span','⚠').setAttribute('aria-hidden','true');
@@ -964,6 +967,7 @@ function show(p){
    if(federation)missing.push('federated model');
    node(box,'p','Missing '+missing.join(', ')+(models.length>1?' across '+models.length+' models':'')+'.','problem');
   }
+  for(const w of warnings.filter(w=>w.rule==='discipline'))node(box,'p',w.issue+'. '+w.fix,'problem');
   const note=p.needsDestination?'You can still submit. Confirm the destination in Package details, then check again.':
    p.blocked||p.plan?.issues?.length?'Complete the checks below to continue.':
    (overlaps.length?'Remove the matching files or confirm that you want another review.':modelWarning?'Add the missing files or continue and confirm the warning.':'Review the warning before continuing.')+

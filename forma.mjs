@@ -43,13 +43,14 @@ export async function listAPS(path,token,read=getAPS){
  }
  throw Error('Autodesk project exceeds the synchronization limit.');
 }
+import {lineage} from './review-package-folders.mjs';
 export function mapFormaReview(r,w,versions){
  if(!r.id||!r.sequenceId||!r.name||!r.status||!w.name||!Array.isArray(w.steps))throw Error('Invalid Autodesk review fields.');
  const step=w.steps.find(s=>s.id===r.currentStepId),next=r.nextActionBy||{},c=next.candidates||{};
  const people=[...(next.claimedBy||[]),...(c.users||[]),...(c.roles||[]),...(c.companies||[])].map(v=>txt(v.name)||txt(v.autodeskId)).filter(Boolean);
  const workflow=txt(w.name),s=workflow.toUpperCase();
  const discipline=/(?:^|_)(ARC|ARCH)(?:_|$)/.test(s)?'Architecture':/(?:^|_)STR?(?:_|$)/.test(s)?'Structure':/(?:^|_)(MECH?|MEC)(?:_|$)/.test(s)?'Mechanical':/(?:^|_)ELEC?(?:_|$)/.test(s)?'Electrical':/(?:^|_)(CIV|CVL)(?:_|$)/.test(s)?'Civil':/(?:^|_)MARINE(?:_|$)/.test(s)?'Marine':/(?:^|_)GEO(?:_|$)/.test(s)?'Geotechnical':/(?:^|_)(ROD|ROADS)(?:_|$)/.test(s)?'Roads':/(?:^|_)UTL(?:_|$)/.test(s)?'Utilities':workflow;
- return {id:String(r.sequenceId),autodeskId:r.id,round:'—',status:txt(r.status).toUpperCase(),name:txt(r.name),workflow,discipline,owner:[...new Set(people)].join(', '),initiator:txt(r.createdBy?.name),approver:txt(r.approvedBy?.name),due:epoch(r.currentStepDueDate),created:epoch(r.createdAt),finished:epoch(r.finishedAt),step:step?.name||(r.status==='CLOSED'?'Review closed':'Step not supplied'),steps:w.steps.length,progress:'',files:versions.map(f=>({name:txt(f.reviewContent?.name||f.name),path:'',version:txt(f.urn?.match(/[?&]version=(\d+)/)?.[1]),status:txt(f.approveStatus?.label),comments:'',description:''}))};
+ return {id:String(r.sequenceId),autodeskId:r.id,copyFolder:w.copyFilesOptions?.enabled?w.copyFilesOptions.folderUrn:undefined,round:'—',status:txt(r.status).toUpperCase(),name:txt(r.name),workflow,discipline,owner:[...new Set(people)].join(', '),initiator:txt(r.createdBy?.name),approver:txt(r.approvedBy?.name),due:epoch(r.currentStepDueDate),created:epoch(r.createdAt),finished:epoch(r.finishedAt),step:step?.name||(r.status==='CLOSED'?'Review closed':'Step not supplied'),steps:w.steps.length,progress:'',files:versions.map(f=>({sourceItem:lineage(f.urn),copyItem:lineage(f.copiedFileVersionUrn),name:txt(f.reviewContent?.name||f.name),path:'',version:txt(f.urn?.match(/[?&]version=(\d+)/)?.[1]),status:txt(f.approveStatus?.label),comments:'',description:''}))};
 }
 async function lease(env,duration=600000){const old=await readF(env,'lease');if(old?.value.until>Date.now())return null;const id=crypto.randomUUID();const saved=await env.BUCKET.put(FROOT+'lease',JSON.stringify({id,until:Date.now()+duration}),{onlyIf:old?{etagMatches:old.etag}:new Headers({'If-None-Match':'*'})});return saved?{id,etag:saved.etag}:null;}
 async function release(env,l){await putF(env,'lease',{id:l.id,until:0},l.etag);}

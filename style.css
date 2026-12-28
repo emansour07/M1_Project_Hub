@@ -645,8 +645,10 @@ main .kpi-strip>.kpi>span{font-weight:650;color:var(--muted);text-transform:uppe
 #reviews .review-workflow-field{flex:1.6 1 280px;min-width:min(280px,100%)}
 #review-workflow{width:100%;min-width:0;text-overflow:ellipsis}
 
-#reviews .register>.panel-title,.review-register-actions,.review-folder-links{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
-.review-folder-links .button{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font:600 12px var(--ui);padding:9px 12px;color:var(--blue);background:var(--blue-soft);border:1px solid transparent;text-decoration:none}
+#reviews .register>.panel-title,.review-folder-links{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.review-folder-links{min-width:114px;gap:5px}
+.review-folder-links .no-package{font-size:11px;color:var(--muted);cursor:help;min-width:48px;text-align:center;white-space:nowrap}
+.review-folder-links .button{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font:600 12px var(--ui);padding:7px 9px;color:var(--blue);background:var(--blue-soft);border:1px solid transparent;text-decoration:none}
 .review-folder-links .button:hover,.review-folder-links .button:focus-visible{border-color:currentColor}
 #model-detail .review-folder-links{margin:12px 0;font-size:12px}
 @media(max-width:540px){.review-folder-links .button{font-size:11px;padding:9px 8px;gap:4px}}

@@ -332,3 +332,22 @@ test('team members navigate the M1 review tree with the service account but read
  await assert.rejects(client.route(['4.0_Review'],[],true),/service account/);
  await assert.rejects(client.typeFolder('p','Drawings',true),/service account/);
 });
+import {unlistedGuide,packagePlan} from '../review-pilot-core.mjs';
+test('unlisted MVS AR002 with a placeholder sequence guides Architecture even for a general parcel',()=>{
+ const entries=[{scopeId:'Island-SG1',discipline:'STR',name:'M1-102-SAP-MVS-42-ST100-DWG-MP-000001'}];
+ const files=[{name:'M1-FXX-SAP-MVS-42-AR002-DWG-MP-7XXXXX-R00.pdf'}];
+ const guide=unlistedGuide(entries,files);
+ assert.equal(guide.suggestedAsset,'Island-SG1');
+ assert.equal(guide.suggestion.key,'ARCH');
+ const p={company:'ATM',description:'Marine Drawings'};
+ const catalog=[...active,{id:'arch',name:'ATM_ARCH_REVIEW',status:'ACTIVE'}];
+ const plan=packagePlan(entries,files,'R00',{},'Island-SG1/42/ARCH');
+ assert.equal(reviewDetails(plan,p).name,'ATM_RIBA4_ARC_Marine Drawings');
+ assert.equal(workflowChoice(catalog,plan,p,'ARC').suggested,'arch');
+ assert.equal(workflowChoice(active,plan,p,'ARC').suggested,null);
+ const wrong=packagePlan(entries,files,'R00',{},'Island-SG1/42/STR');
+ assert.ok(wrong.warnings.some(w=>w.rule==='discipline'));
+ assert.equal(workflowChoice(catalog,wrong,p,'STR').suggested,null);
+ assert.equal(workflowChoice(catalog,wrong,{...p,workflow:'ATM_STR_REVIEW'},'STR').id,'ATM_STR_REVIEW');
+ assert.ok(!unlistedGuide(entries,[...files,{name:files[0].name.replace('AR002','ST001')}]).suggestion);
+});
