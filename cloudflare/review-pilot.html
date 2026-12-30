@@ -465,7 +465,7 @@ button.removeFile:hover{background:#ffdfdf}
 
 <div class="switch" role="group" aria-label="File source"><button type="button" id="local" aria-pressed="true">Local files</button><button type="button" id="acc" aria-pressed="false">ACC Links</button></div>
 <div id="drop" class="drop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M20 16v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-3"/></svg><strong>Drop files or folders here</strong><span>or <span class="browse">choose files</span> · up to 100 files</span><span id="picked" aria-live="polite"></span><input type="file" multiple id="files" aria-label="Choose files"></div>
-<div id="localFolder" class="jobhead"><button type="button" id="chooseFolder">Choose folder</button><input type="file" hidden multiple webkitdirectory id="folderPicker"><span class="hint">Includes files in subfolders. Check the list before sending.</span></div>
+<div id="localFolder" class="jobhead"><button type="button" id="chooseFolder">Choose folder</button><input type="file" hidden multiple webkitdirectory id="folderPicker"><span class="hint">Includes subfolders. Each ZIP stays as one file.</span></div>
 <label for="link" id="linkLabel" hidden>ACC folder link</label>
 <input id="link" hidden type="url" placeholder="Paste the M1 ACC folder link" autocomplete="off">
 <div class="path" id="selection" hidden><strong>Include from 4.1</strong><div id="selectedFiles"></div>
@@ -847,6 +847,7 @@ function picked(){
   const path=local&&(file.webkitRelativePath||localPaths.get(file));
   if(path&&path.includes('/'))node(title,'small',path.slice(0,path.lastIndexOf('/')));
   if(!local&&file.sourcePath)node(title,'small',file.sourcePath);
+  if(/\.zip$/i.test(file.name))node(title,'small','ZIP · sent as one file without extracting its contents');
   node(title,'small',local?mb(file.size):'ACC · v'+file.sourceVersion.split('version=').pop());
   removeControl(row,file.name,()=>removeFile(file));
  }
@@ -1102,6 +1103,7 @@ function show(p){
   }
   if(p.checks?.length)fig(figs,(p.checks.length-bad)+'/'+p.checks.length,'files match MIDP',bad?'red':'green');
   else fig(figs,p.plan.issues.length,'Issues',p.plan.issues.length?'red':'green');
+  if(p.files.some(f=>/\.zip$/i.test(f.name)))node(out,'p','Each ZIP goes to ACC as one file. The Hub does not check or sort the files inside.','hint');
  }
  if(p.blocked){
   compactPackage(false);

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ReviewAPS,accLink} from '../review-pilot-aps.mjs';
 import {prepare,stageFile} from '../review-pilot.mjs';
+import {reviewPayload} from '../review-pilot-core.mjs';
 
 const folder=(id,name=id)=>({id,name,type:'folders'});
 const item=(id,name)=>({id,name,version:'v'+id,type:'items'});
@@ -109,6 +110,50 @@ test('mixed nested source keeps in-place versions and routes by file type for bo
  assert.equal((await prepare(env,a,chosen)).files.length,2);
  tree.deeper[0]={...drawing,version:'replaced'};
  await assert.rejects(prepare(env,a,chosen),/selected ACC file changed/);
+});
+
+test('one ZIP in a linked subfolder stages once and goes to review as one approved-folder item',async()=>{
+ const {a,p,env,tree,drawing}=fixture();
+ const archive=item('archive',drawing.name.replace(/\.pdf$/,'.ZiP'));
+ tree.deeper=[archive];
+ const result=await prepare(env,a,{...p,sourceVersions:[archive.version]});
+ assert.ok(result.signature,result.reason);
+ assert.deepEqual(result.plan.issues,[]);
+ assert.equal(result.files.length,1);
+ assert.equal(result.files[0].name,archive.name);
+ assert.equal(result.files[0].sourcePath,'Models / Other');
+ assert.equal(result.files[0].type,'Drawings');
+ assert.deepEqual(result.plan.documents[0].included,['.ZIP']);
+ assert.ok(result.plan.warnings.some(w=>w.issue==='Format not specified in MIDP'));
+ const copies=[];
+ const f={...result.files[0],source:result.routes[0].types.Drawings.id,target:result.routes[1].types.Drawings.id};
+ const staged=await stageFile(a,result,f,{copy:async(...args)=>{copies.push(args);return {version:'staged-zip'}}});
+ assert.deepEqual(copies,[['41/Drawings',archive.version,archive.name]]);
+ const body=reviewPayload({...result,files:[{...f,...staged}]});
+ assert.deepEqual(body.fileVersions,[{urn:'staged-zip'}]);
+ assert.equal(body.workflowOptions.copyFilesOptions.folderUrn,'42/Drawings');
+});
+
+test('local ZIPs keep their original name and size, allow manual routing and never satisfy BIM formats',async()=>{
+ const {a,p,env,model}=fixture();
+ const archive={name:'Package.zip',size:1214};
+ const data={...p,link:'',files:[archive],revision:'R00'};
+ const guide=await prepare(env,a,data);
+ assert.deepEqual(guide.guide.unknown,['PACKAGE']);
+ const single=await prepare(env,a,{...data,destination:'Island-A48/42/ARCH',types:{PACKAGE:'Other'}});
+ assert.ok(single.signature,single.reason);
+ assert.deepEqual(single.plan.issues,[]);
+ assert.deepEqual(single.files,[{...archive,type:'Other'}]);
+ assert.equal(single.checks[0].issue,'Not in the MIDP');
+ const mixed=await prepare(env,a,{...data,files:[{name:model.name,size:201},{name:model.name.replace(/\.rvt$/,'.ZIP'),size:42}]});
+ assert.ok(mixed.signature,mixed.reason);
+ assert.equal(mixed.files.length,2);
+ assert.equal(mixed.plan.documents.length,1);
+ assert.deepEqual(mixed.plan.documents[0].included,['.RVT','.ZIP']);
+ assert.ok(mixed.plan.warnings.some(w=>w.rule==='model'&&w.missing.includes('IFC')));
+ assert.ok(mixed.plan.warnings.some(w=>w.rule==='federation'));
+ const invalid=await prepare(env,a,{...data,files:[{name:model.name+'.zip.exe',size:15},{name:model.name,size:201}]});
+ assert.match(invalid.reason,/Unsupported file type/);
 });
 
 test('larger folders list all versions so the user can narrow to one package',async()=>{

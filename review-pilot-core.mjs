@@ -203,7 +203,8 @@ export function packagePlan(entries,files,revision,types={},selected='',checks=f
   const n=file.name?.toUpperCase()||'';
   if(names.has(n))throw Error('Duplicate file: '+n);
   names.add(n);
-  const ext=n.match(/\.(RVT|NWC|NWD|IFC|DWFX|DWG|PDF|XLSX|DOCX|PPTX|JPEG|JPG|PNG|DWF|XLSM|RTE|MP4)$/)?.[0];
+  // A ZIP is one file. Its contents never count towards required delivery formats.
+  const ext=n.match(/\.(RVT|NWC|NWD|IFC|DWFX|DWG|PDF|XLSX|DOCX|PPTX|JPEG|JPG|PNG|DWF|XLSM|RTE|MP4|ZIP)$/)?.[0];
   if(!ext||n.length>240||/[\\/:*?"<>|\x00-\x1f]/.test(n)||!packageKey(n))throw Error('Unsupported file type or invalid ACC file name. Check '+n);
   const rev=n.match(/-(R\d{2})\.[^.]+$/)?.[1],number=packageKey(n);
   if(rev&&rev!==revision)throw Error('Revision differs from '+revision+' on '+n);
