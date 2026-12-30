@@ -17,10 +17,16 @@ const LEGACY_KEY='review-pilot-v1',json=(v,status=200)=>Response.json(v,{status,
 const HISTORY='reviewPilotHistory';
 const canonical=value=>JSON.stringify(value,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 const api=(env,write=false)=>new ReviewAPS(env,write);
+function savedDetails(j){
+ const fields=j.reviewFields;
+ if(fields)return {...fields,description:j.notes};
+ // Reviews created before numbered stages used the company as the first token.
+ return {company:j.name?.split('_')[0],description:j.notes};
+}
 // Read-only summary for the package sender. Never return transfer state or storage credentials.
 function recap(j){
  const route=i=>j.routes?.[i]?.actual?.join(' › ');
- return {company:j.name?.split('_')[0],description:j.notes,revision:j.plan?.revision,utility:j.plan?.utility,
+ return {...savedDetails(j),revision:j.plan?.revision,utility:j.plan?.utility,
   asset:j.plan?.asset,stage:j.plan?.stage,discipline:j.plan?.discipline,
   name:j.name,workflow:j.workflow.name,source:route(0),target:route(1),
   files:j.files.map(f=>({name:f.name,type:f.type,staged:!!f.version,descriptionStatus:f.descriptionStatus})),
@@ -127,7 +133,8 @@ export async function prepare(env,a,p,preview=null,actor=null,editing=null,fresh
    return {listed,checks,guide,needsDestination:true};
   }
   plan=rfi?rfiPlan(files,{...p,revision}):packagePlan(snapshot.entries,files,revision,p.types,p.destination,checks,p.utility,p.correctRoute===true);
-  const {name,description:notes,discipline}=reviewDetails(plan,p,sourceInfo);
+  const {name,description:notes,discipline,descriptionChoices,otherDescription}=reviewDetails(plan,p,sourceInfo);
+  const reviewFields={company:p.company,descriptionChoices,otherDescription,...(rfi?{rfiParcel:p.rfiParcel}:{})};
   generatedName=name;
   const choice=workflowChoice(active,plan,p,discipline);
   selection={options:choice.options,suggested:choice.suggested,selected:choice.id||null};
@@ -203,7 +210,7 @@ export async function prepare(env,a,p,preview=null,actor=null,editing=null,fresh
   return match?.email||'';
  });
  if(new Set(recipients).size!==2)plan.issues.push('The DC specialist email contacts must be distinct.');
- const summary={name,notes,files,folder,workflow,plan,routes,recipients,actor:actor?.id||null};
+ const summary={name,notes,reviewFields,files,folder,workflow,plan,routes,recipients,actor:actor?.id||null};
  if(reuse41)summary.reuse41={link:accLink(source.id),files:existing41};
  if(editing)summary.editId=editing.editId;
  if(freshId)summary.freshId=freshId;
@@ -651,7 +658,7 @@ async function jobView(j,actor,env){
 }
 function draftView(j){
  const d=recap(j);
- return {editId:j.editId,company:d.company,description:d.description,revision:d.revision,utility:d.utility,
+ return {editId:j.editId,...savedDetails(j),revision:d.revision,utility:d.utility,
   asset:d.asset,stage:d.stage,rfi:d.rfi,files:d.files,workflow:j.workflow.name,workflowId:j.workflow.id,
   link:accLink(stagedFolder(j)),review:visible(j).review,number:j.number};
 }
@@ -665,7 +672,7 @@ function ownsDraft(j,actor,p){
 function readyPackage(j,actor){
  if(!actor||j?.actor!==actor.id||!(verifiedCopy(j)||awaitingACC(j)))return;
  const folder=stagedFolder(j);
- return {company:j.name.split('_')[0],description:j.notes,revision:j.plan.revision,
+ return {...savedDetails(j),revision:j.plan.revision,
   ...(j.plan.rfi?{rfi:true,asset:j.plan.asset,stage:j.plan.stage}:{}),
   name:j.name,link:accLink(folder),count:j.files.length,workflow:j.workflow.name,
   native:!!awaitingACC(j),denied:j.failure==='reviewDenied',

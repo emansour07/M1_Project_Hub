@@ -16,6 +16,12 @@ const summarize = result => result
   .map(({ id, files }) => ({ id, files: files.map(file => file.name).sort() }))
   .sort((a, b) => a.id.localeCompare(b.id));
 
+test('a numbered review identifies the sender even with a shared workflow',()=>{
+ const data=[review('a',{workflow:'MARINE_REVIEW',name:'04_FYY_ATM_SS1_MAR_Drawings_R01'}),
+  review('b',{workflow:'ATM_MEP',name:'05_121_ARX_WT1_MEP_Models_R00'}),
+  review('c',{workflow:'Generic',name:'02_102_ATM_ESU_MV_Drawings + DBR_R02'})];
+ assert.deepEqual(summarize(atmReviews(data)).map(r=>r.id),['a','c']);
+});
 test('selects ATM reviews by token, status and inclusive dates', () => {
   const files = ['a.pdf', 'b.docx', 'c.xlsx', 'd.png', 'e.custom'].map(name => ({ name }));
   const reviews = [

@@ -2,7 +2,7 @@ import {assetCodes} from './asset-names.mjs';
 import {networks,utilityName} from './review-utilities.mjs';
 import {reviewFolders} from './acc-folders-data.mjs';
 import {PROJECT} from './operations-aps.mjs';
-const routes={ARCH:'Architecture',STR:'Structure',MECH:'Mechanical',ELE:'Electrical',PLU:'Plumbing',FFI:'Fire_Fighting',FLS:'Fire_&_Life_Safety',BMS:'BMS',WUT:'Utilities',CHW:'Utilities',DRT:'Roads',DUT:'Utilities',SWD:'Utilities',GEO:'Geotechnical',EWK:'Earthworks',LAN:'Landscaping',LAND:'Landscaping',ELV:'Low_Current_ICT_Security',MAR:'Marine',GEN:'General_Reports'};
+const routes={ARCH:'Architecture',STR:'Structure',MECH:'Mechanical',ELE:'Electrical',PLU:'Plumbing',FFI:'Fire_Fighting',FLS:'Fire_&_Life_Safety',BMS:'BMS',WUT:'Utilities',CHW:'Utilities',DRT:'Roads',DUT:'Utilities',SWD:'Utilities',GEO:'Geotechnical',HYD:'Hydrology',EWK:'Earthworks',LAN:'Landscaping',LAND:'Landscaping',ELV:'Low_Current_ICT_Security',MAR:'Marine',GEN:'General_Reports'};
 const stages={'22':2,'32':3,'42':4,'05':5};
 export const eq=(x,y)=>String(x).toUpperCase()===String(y).toUpperCase();
 import {packageKey,fileChecks,isBinderPdf} from './review-file-checks.mjs';

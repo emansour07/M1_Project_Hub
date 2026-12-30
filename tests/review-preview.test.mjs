@@ -35,7 +35,7 @@ test('a public link preview uses the tester account, never the service reader',a
  const preview={reader:{sourceInfo:async()=>({discipline:'STR'}),inputs:async()=>[{name:name+'-R00.pdf',sourceVersion:'secret?version=1',sourceId:'secret'}]}};
  const fields={company:'ARX',description:'Gatehouse'};
  const plan=await prepare(env,service,{...fields,link},preview);
- assert.equal(plan.name,'ARX_RIBA4_STR_Gatehouse');
+ assert.equal(plan.name,'04_102_ARX_USA_STR_Gatehouse_R00');
  assert.equal(plan.plan.documents.length,1);
  assert.equal(plan.routes[0].types.Drawings.name,'Drawings');
  assert.equal(plan.routes[1].actual[1],'4.2_Approved_Review');

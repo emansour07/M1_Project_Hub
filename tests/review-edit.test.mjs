@@ -113,7 +113,7 @@ test('verified void makes a separate draft, pins selected 4.1 versions and archi
  assert.equal(draft.number,169);assert.equal(draft.files.length,4);
  const p={editId:draft.editId,company:draft.company,description:'Changed',workflow:draft.workflowId,link:draft.link,selectedFiles:draft.files.map(f=>f.name)};
  const preview=await (await call('preview',p)).json();
- assert.equal(preview.name,'ARX_RIBA4_ARC_Changed',preview.reason||preview.error);
+ assert.equal(preview.name,'04_102_ARX_CRA_ARC_Changed_R00',preview.reason||preview.error);
  assert.equal(preview.files.length,4);assert.ok(preview.files.every(f=>f.inPlace));
  const keep=preview.files.slice(1).map(f=>f.sourceVersion);
  const reduced=await (await call('preview',{...p,sourceVersions:keep})).json();

@@ -35,7 +35,7 @@ const palette=['#1d6b61','#d27a2e','#a63446','#c2a062','#2f8a5f','#a19d95'];
 const date=t=>t?new Date(t).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}):'—';
 const stamp=t=>t?new Date(t).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'';
 const empty=(title,body)=>`<div class="empty"><span class="empty-mark">↗</span><strong>${esc(title)}</strong><p>${esc(body)}</p></div>`;
-const reviewRows=()=>snapshot?.reviews?.map(r=>({...r,workflow:String(r.workflow??'').trim(),discipline:C.discipline(r.workflow)})).filter(r=>!/\bVOID(?:ED)?\b/i.test(r.status))||[];
+const reviewRows=()=>snapshot?.reviews?.map(r=>({...r,workflow:String(r.workflow??'').trim(),discipline:C.discipline(r.workflow,r.name)})).filter(r=>!/\bVOID(?:ED)?\b/i.test(r.status))||[];
 const rows=()=>reviewRows().filter(r=>!reviewDates||reviewDates.matches(key=>r[key]));
 const tone=s=>/overdue|missing|reject|resubmit|over 7|not found/i.test(s)?'red':/2 working days|partial/i.test(s)?'gold':/closed|available|approved|on track|received|updated within/i.test(s)?'green':/open|not checked/i.test(s)?'blue':'neutral';
 const tag=s=>`<span class="tag ${tone(s)}">${esc(s)}</span>`;

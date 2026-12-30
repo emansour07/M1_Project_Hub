@@ -4,3 +4,16 @@ test('M1 review workflow labels resolve to discipline names',()=>{
   const r=mapFormaReview({id:'a',sequenceId:1,name:'Package',status:'OPEN'},{name,steps:[]},[]);assert.equal(r.discipline,discipline);
  }
 });
+
+test('Forma preserves the original workflow and uses the title only for unknown templates',()=>{
+ const structure='04_102_ARX_USB_STR_Drawings + Models_R00',utility='04_102_ATM_ESU_MV_Models_R01';
+ for(const [name,workflow,expected] of [
+  [structure,'M1_Express_Submission','Structure'],[utility,'M1_Express_Submission','Utilities'],
+  [structure,'ATM_MEP_REVIEW','MEP'],[utility,'ARX_STR','Structure'],['Historical title','Custom','Custom']
+ ]){
+  const r=mapFormaReview({id:'a',sequenceId:1,name,status:'OPEN'},{name:workflow,steps:[]},[]);
+  assert.equal(r.name,name);
+  assert.equal(r.workflow,workflow);
+  assert.equal(r.discipline,expected);
+ }
+});

@@ -10,7 +10,26 @@ function date(v){
  if(!/(?:Z|[+-]\d\d:\d\d)$/.test(s))s+=' +03:00';
  const t=Date.parse(s);return Number.isFinite(t)?t:null;
 }
-function discipline(w){const s=clean(w).toUpperCase();if(/(?:^|_)(?:ARC|ARCH)(?:_|$)/.test(s))return 'Architecture';if(/(?:^|_)STR?(?:_|$)/.test(s))return 'Structure';if(/(?:^|_)MECH?(?:_|$)|(?:^|_)MEC(?:_|$)/.test(s))return 'Mechanical';if(/(?:^|_)ELEC?(?:_|$)/.test(s))return 'Electrical';if(/(?:^|_)CIV(?:_|$)/.test(s))return 'Civil';if(/(?:^|_)MARINE(?:_|$)/.test(s))return 'Marine';if(/(?:^|_)GEO(?:_|$)/.test(s))return 'Geotechnical';if(/(?:^|_)(ROD|ROADS)(?:_|$)/.test(s))return 'Roads';if(/(?:^|_)UTL(?:_|$)/.test(s))return 'Utilities';if(/(?:^|_)MEP(?:_|$)/.test(s))return 'MEP';if(/(?:^|_)GENERAL[-_]REPORT(?:_|$)/.test(s))return 'General reports';if(/(?:^|_)CVL(?:_|$)/.test(s))return 'Civil';return 'Unspecified';}
+const reviewDisciplines={
+ ARC:'Architecture',STR:'Structure',MEP:'MEP',EW:'Earthworks',ROD:'Roads',UTL:'Utilities',
+ LAN:'Landscape',MAR:'Marine',GEO:'Geotechnical',HYD:'Hydrology',FLS:'Fire & life safety',GEN:'General reports',RFI:'RFI'
+};
+const workflowDisciplines={
+ ...reviewDisciplines,ARCH:'Architecture',ST:'Structure',MEC:'Mechanical',MECH:'Mechanical',ELE:'Electrical',
+ ELEC:'Electrical',CIV:'Civil',CVL:'Civil',MARINE:'Marine',ROADS:'Roads',EWK:'Earthworks',LAND:'Landscape'
+};
+const utilityNetworks=new Set(['MV','LV','ICT','SL','TE','CW','FF','FD','SD','WS','WW']);
+function discipline(workflow,reviewName){
+ const template=clean(workflow).toUpperCase().replace(/(?:^|_)GENERAL[-_]REPORT(?=_|$)/,'_GEN');
+ for(const token of template.split('_'))if(Object.hasOwn(workflowDisciplines,token))return workflowDisciplines[token];
+ // Only a complete project title can identify a discipline for a generic workflow.
+ const title=/^0[2-5]_(?:102|121|FXX|FYY)_(?:ARX|ATM)_([A-Z0-9-]{2,18})_([A-Z]{2,3})_([^_\r\n]+)_R\d{2}$/.exec(clean(reviewName).toUpperCase());
+ if(!title||!title[3].trim())return 'Unspecified';
+ const [,asset,code]=title;
+ if(code!=='RFI'&&!/^[A-Z0-9]{3}$/.test(asset))return 'Unspecified';
+ if(asset==='ESU'&&utilityNetworks.has(code))return reviewDisciplines.UTL;
+ return Object.hasOwn(reviewDisciplines,code)?reviewDisciplines[code]:'Unspecified';
+}
 function reviewWorkflowOptions(reviews){
  const counts=new Map();
  for(const review of reviews){
@@ -33,7 +52,7 @@ function parseWorkbook(wb,XLSX,name){
   const round=Number(get('Current round'))||1,status=clean(get('Status')).toUpperCase();
   if(!status)throw Error('Review '+id+' has no status. Correct the log before loading it.');
   const old=groups.get(id);if(old&&round<old.round)continue;
-  if(!old||round>old.round){groups.set(id,{id,round,status,name:clean(get('Review name')),workflow:clean(get('Workflow')),discipline:discipline(get('Workflow')),initiator:clean(get('Initiated by')),owner:clean(get('Next action by')),approver:clean(get('Approved by')),due:date(get('Next action due')),created:date(get('Created on')),finished:date(get('Finished on')),expectedFiles:Number(get('Total files'))||0,step:clean(get('Current step')).replace(/\n/g,' · '),steps:Number(get('Total steps'))||0,progress:clean(get('Progress')),files:[],_keys:new Set()});}
+  if(!old||round>old.round){groups.set(id,{id,round,status,name:clean(get('Review name')),workflow:clean(get('Workflow')),discipline:discipline(get('Workflow'),get('Review name')),initiator:clean(get('Initiated by')),owner:clean(get('Next action by')),approver:clean(get('Approved by')),due:date(get('Next action due')),created:date(get('Created on')),finished:date(get('Finished on')),expectedFiles:Number(get('Total files'))||0,step:clean(get('Current step')).replace(/\n/g,' · '),steps:Number(get('Total steps'))||0,progress:clean(get('Progress')),files:[],_keys:new Set()});}
   const g=groups.get(id);if(g.status!==status)throw Error('Conflicting statuses for review '+id+' in round '+round+'. The current dashboard has been kept.');
   const filename=clean(get('File name'));if(filename){const key=[filename,clean(get('Path')),clean(get('Version'))].join('|');if(!g._keys.has(key)){g._keys.add(key);g.files.push({name:filename,path:clean(get('Path')),version:clean(get('Version')),status:clean(get('Review status')),description:clean(get('Description')),comments:clean(get('Comments')),documentType:clean(get('Document type'))});}}
  }

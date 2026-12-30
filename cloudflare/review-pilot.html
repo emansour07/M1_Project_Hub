@@ -111,6 +111,19 @@ input:not([type=checkbox]):not([type=file]),select,textarea{width:100%;border:1p
 input:not([type=checkbox]):not([type=file]):focus,select:focus{outline:none;border-color:var(--aqua);box-shadow:var(--ring)}
 input[type=checkbox]{width:18px;height:18px;accent-color:var(--teal);flex:none;margin:1px 0 0}
 .fields{display:grid;grid-template-columns:1fr 1.6fr;gap:0 12px}
+.descriptionSet{border:0;margin:15px 0 0;padding:0;min-width:0;container-type:inline-size}
+.descriptionSet legend{padding:0;font-weight:650;font-size:13px;color:var(--ink-2)}
+.descriptionSet legend span{font-size:12px;font-weight:450;color:var(--muted);margin-left:6px}
+.descriptionList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:7px 0}
+@container (min-width:620px){.descriptionList{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@container (max-width:294px){.descriptionList{grid-template-columns:1fr}}
+.descriptionList label{display:flex;align-items:center;margin:0;gap:7px;padding:7px 8px;min-height:36px;cursor:pointer;border-radius:9px;border:1px solid var(--line);font-weight:550;background:var(--card)}
+.descriptionList input[type=checkbox]{width:14px;height:14px;margin:0}
+.descriptionList label:hover,.descriptionList label:has(:checked){border-color:var(--aqua);background:color-mix(in srgb,var(--teal) 9%,var(--card));color:var(--ink)}
+.descriptionList label:focus-within{box-shadow:var(--ring)}
+.descriptionList small{font-size:11px;font-variant-numeric:tabular-nums;color:var(--muted)}
+#descriptionSummary{overflow-wrap:anywhere;font-size:13px;font-weight:650;margin:7px 0 0;color:var(--ink-2)}
+#otherField label{margin:9px 0 5px}
 .check{display:flex;align-items:flex-start;gap:10px;font-weight:600;cursor:pointer}
 #selection .check{font-size:13px;overflow-wrap:anywhere;margin:.55rem 0}
 #draftBanner{margin-bottom:16px}
@@ -428,10 +441,26 @@ button.removeFile:hover{background:#ffdfdf}
 <div class="grid" id="editor">
 <section><h2><span class="ico gold" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></span>Package details<button type="button" id="togglePackage" aria-controls="form" aria-expanded="false">Expand</button></h2><p id="packageBrief">Expand to add your files or ACC folder link.</p>
 <form id="form" hidden>
-<div class="fields"><div><label for="company">Company</label><select id="company" required><option value="">Choose company</option><option>ARX</option><option>ATM</option></select></div>
-<div><label for="description">Description</label><input id="description" maxlength="220" required placeholder="e.g. Gatehouse structural drawings" autocomplete="off"></div></div>
+<label for="company">Company</label><select id="company" required><option value="">Choose company</option><option>ARX</option><option>ATM</option></select>
+<fieldset class="descriptionSet">
+<legend>Description <span>Select all that apply</span></legend>
+<div class="descriptionList" id="descriptionList">
+<label><input type="checkbox" value="1"><small>1</small><span>Drawings</span></label>
+<label><input type="checkbox" value="2"><small>2</small><span>Calculations</span></label>
+<label><input type="checkbox" value="3"><small>3</small><span>Models</span></label>
+<label><input type="checkbox" value="4"><small>4</small><span>CRS</span></label>
+<label><input type="checkbox" value="5"><small>5</small><span>General report</span></label>
+<label><input type="checkbox" value="6"><small>6</small><span>DBR</span></label>
+<label><input type="checkbox" value="7"><small>7</small><span>Technical note</span></label>
+<label><input type="checkbox" value="8" aria-controls="otherField"><small>8</small><span>Others</span></label>
+</div>
+<div id="otherField" hidden><label for="otherDescription">Other description</label><input id="otherDescription" maxlength="220" autocomplete="off" placeholder="Enter the other package content"></div>
+<p id="descriptionSummary" hidden aria-live="polite"></p>
+</fieldset>
 <label id="rfiswitch" class="check" hidden><input type="checkbox" id="isRfi"> RFI package</label>
-<div id="rfi" hidden><p class="path">RFI workflow · Attachments are exempt from MIDP checks.</p><div class="fields"><div><label for="asset">Asset or area code</label><input id="asset" maxlength="18" autocomplete="off"></div><div><label for="stage">Stage</label><select id="stage"><option value="">Choose stage</option><option value="22">RIBA 2 · 22</option><option value="32">RIBA 3 · 32</option><option value="42">RIBA 4 · 42</option><option value="05">RIBA 5 · 05</option></select></div></div></div>
+<div id="rfi" hidden><p class="path">RFI workflow · Attachments are exempt from MIDP checks.</p>
+<label for="rfiParcel">Parcel</label><select id="rfiParcel"><option value="">Choose parcel</option><option value="102">102 · Island</option><option value="121">121 · Mainland</option><option value="FYY">FYY · Multiple parcels</option><option value="FXX">FXX · General</option></select>
+<div class="fields"><div><label for="asset">Asset or area code</label><input id="asset" maxlength="18" autocomplete="off"></div><div><label for="stage">Stage</label><select id="stage"><option value="">Choose stage</option><option value="22">RIBA 2 · 22</option><option value="32">RIBA 3 · 32</option><option value="42">RIBA 4 · 42</option><option value="05">RIBA 5 · 05</option></select></div></div></div>
 <div id="rev" hidden><label for="revision">Revision</label><input id="revision" pattern="R[0-9]{2}" placeholder="R00" maxlength="3" autocomplete="off"></div>
 
 <div class="switch" role="group" aria-label="File source"><button type="button" id="local" aria-pressed="true">Local files</button><button type="button" id="acc" aria-pressed="false">4.1 / ACC folder link</button></div>
@@ -833,13 +862,43 @@ $('restoreFiles').onclick=()=>{
  folderFiles=null;resetGuide();$('unknown').replaceChildren();resetUtility();resetWorkflow();picked();$('notice').textContent='';$('form').requestSubmit();
 };
 $('logout').onclick=async()=>{try{await req('logout',{});location.replace('/submit')}catch(e){warn(e)}};
-$('connect').onclick=()=>{try{sessionStorage.setItem('reviewDraft',JSON.stringify({link:$('link').value,local,company:$('company').value,description:$('description').value,hadFiles:local&&localFiles.length>0}))}catch{}};
+const descriptionBoxes=Array.from($('descriptionList').querySelectorAll('input'));
+function descriptionData(){
+ const descriptionChoices=descriptionBoxes.filter(box=>box.checked).map(box=>Number(box.value));
+ const otherDescription=descriptionChoices.includes(8)?$('otherDescription').value.replace(/[_\s]+/g,' ').trim():'';
+ return {descriptionChoices,otherDescription};
+}
+function paintDescription(){
+ const {descriptionChoices:ids,otherDescription}=descriptionData();
+ const hasOther=ids.includes(8),field=$('otherDescription');
+ $('otherField').hidden=!hasOther;field.required=hasOther;
+ const text=ids.map(id=>id===8?otherDescription:descriptionBoxes[id-1].parentElement.querySelector('span').textContent).filter(Boolean).join(' + ');
+ descriptionBoxes[0].setCustomValidity(ids.length?'':'Select at least one description.');
+ const tooLong=text.length>220;
+ field.setCustomValidity(hasOther&&!otherDescription?'Enter the other description.':tooLong?'Keep the combined description within 220 characters.':'');
+ $('descriptionSummary').hidden=!text;
+ $('descriptionSummary').textContent=text+(tooLong?' · Shorten by '+(text.length-220)+' characters':'');
+ $('descriptionSummary').classList.toggle('problem',tooLong);
+ return text;
+}
+function restoreDetails(d){
+ $('company').value=d.company||'';
+ const ids=Array.isArray(d.descriptionChoices)?d.descriptionChoices:d.description?[8]:[];
+ for(const box of descriptionBoxes)box.checked=ids.includes(Number(box.value));
+ $('otherDescription').value=ids.includes(8)?(d.otherDescription??d.description??''):'';
+ $('rfiParcel').value=d.rfiParcel||'';
+ paintDescription();
+}
+$('descriptionList').addEventListener('input',paintDescription);
+$('otherDescription').addEventListener('input',paintDescription);
+paintDescription();
+$('connect').onclick=()=>{try{sessionStorage.setItem('reviewDraft',JSON.stringify({link:$('link').value,local,company:$('company').value,...descriptionData(),rfi:$('isRfi').checked,rfiParcel:$('rfiParcel').value,asset:$('asset').value,stage:$('stage').value,revision:$('revision').value,hadFiles:local&&localFiles.length>0}))}catch{}};
 $('local').onclick=()=>mode(true);$('acc').onclick=()=>mode(false);$('link').disabled=true;
 function compactPackage(compact){
  $('form').hidden=compact;$('packageBrief').hidden=!compact;
  $('togglePackage').textContent=compact?'Expand':'Collapse';
  $('togglePackage').setAttribute('aria-expanded',String(!compact));
- $('packageBrief').textContent=[$('company').value,$('description').value.trim(),$('selectionCount').textContent].filter(Boolean).join(' · ')||'Expand to add your files or ACC folder link.';
+ $('packageBrief').textContent=[$('company').value,paintDescription(),$('selectionCount').textContent].filter(Boolean).join(' · ')||'Expand to add your files or ACC folder link.';
 }
 $('togglePackage').onclick=()=>compactPackage(!$('form').hidden);
 $('form').addEventListener('invalid',()=>compactPackage(false),true);
@@ -870,7 +929,7 @@ $('selectedFiles').onchange=()=>{folderFiles=null;resetGuide();resetUtility();$(
 $('wholeFolder').onchange=()=>{folderFiles=null;resetGuide();resetUtility();$('unknown').replaceChildren();picked();$('selectedFiles').hidden=$('wholeFolder').checked;clear()};
 function inputs(){
  const edit=draft?{editId:draft.editId,useWholeFolder:!$('selection').hidden&&$('wholeFolder').checked,selectedFiles:Array.from($('selectedFiles').querySelectorAll('input:checked'),el=>el.value)}:{};
- return {...edit,utility:$('utility').value,freshId,sourceVersions:local?undefined:folderFiles?.map(f=>f.sourceVersion),company:$('company').value,description:$('description').value,workflow:$('workflow').value,correctRoute:correctedRoute,destination:manualKey(),rfi:$('isRfi').checked,asset:$('asset').value,stage:$('stage').value,types:Object.fromEntries(Array.from($('unknown').querySelectorAll('select'),s=>[s.dataset.number,s.value])),revision:$('revision').value,link:local?'':$('link').value,files:local?localFiles.map(f=>({name:f.name,size:f.size})):[]};
+ return {...edit,utility:$('utility').value,freshId,sourceVersions:local?undefined:folderFiles?.map(f=>f.sourceVersion),company:$('company').value,...descriptionData(),workflow:$('workflow').value,correctRoute:correctedRoute,destination:manualKey(),rfi:$('isRfi').checked,rfiParcel:$('rfiParcel').value,asset:$('asset').value,stage:$('stage').value,types:Object.fromEntries(Array.from($('unknown').querySelectorAll('select'),s=>[s.dataset.number,s.value])),revision:$('revision').value,link:local?'':$('link').value,files:local?localFiles.map(f=>({name:f.name,size:f.size})):[]};
 }
 function resetWorkflow(){
  $('choose').hidden=true;$('workflow').replaceChildren();$('workflow').required=false;clear();
@@ -956,7 +1015,8 @@ function resetInput(){
  resetWorkflow();$('unknown').replaceChildren();
  $('destinationField').hidden=true;$('destination').replaceChildren();$('destination').required=false;
  $('rfi').hidden=$('rev').hidden=!$('isRfi').checked;$('revision').value='';
- if(local&&localFiles.length&&localFiles.length<=100&&$('company').value&&$('description').value.trim()&&!busy&&!$('isRfi').checked)$('form').requestSubmit();
+ $('rfiParcel').required=$('isRfi').checked;
+ if(local&&localFiles.length&&localFiles.length<=100&&$('company').value&&paintDescription()&&$('otherDescription').validity.valid&&!busy&&!$('isRfi').checked)$('form').requestSubmit();
 }
 $('files').onchange=()=>addLocal($('files').files);$('link').onchange=resetInput;
 function lock(v){busy=v;$('editFolders').disabled=v;$('startOver').disabled=v;paintSteps();$('reuse').disabled=v;for(const el of $('form').elements)el.disabled=v;$('link').disabled=v||local;syncAccount()}
@@ -1122,7 +1182,7 @@ function showDraft(data){
  $('directAgree').checked=false;$('directSend').disabled=true;$('nativeNumber').value='';
  $('isRfi').checked=!!data.rfi;
  $('asset').value=data.asset||'';$('stage').value=data.stage||'';
- $('company').value=data.company;$('description').value=data.description;
+ restoreDetails(data);
  localFiles=[];folderFiles=null; $('link').value=data.link;mode(false);
  $('revision').value=data.revision;$('rev').hidden=false;
  $('wholeFolder').checked=$('selectedFiles').hidden=false;
@@ -1150,7 +1210,7 @@ async function startEdit(attempt,k=1,omit=null){
   nextButton({action:'discard',attempt,editId:result.draft.editId});
   lock(false);
   if(k===2)$('form').requestSubmit();
-  else $('description').focus();
+  else descriptionBoxes[0].focus();
   const ws=await req('workflows');
   $('rfiswitch').hidden=!ws.some(w=>w.rfi);
  }catch(e){lock(false);warn(e)}
@@ -1554,7 +1614,7 @@ async function status(event){
    if(busy)return;
    $('isRfi').checked=!!r.rfi;mode(false);
    if(r.rfi){$('asset').value=r.asset;$('stage').value=r.stage}
-   $('company').value=r.company;$('description').value=r.description;
+   restoreDetails(r);
    $('link').value=r.link;$('revision').value=r.revision;
    $('ready').hidden=true;
    $('form').requestSubmit();
@@ -1593,7 +1653,8 @@ async function init(){
   if(!connected)warn(Error(result==='denied'?'This Autodesk account is not listed as an active M1 project member. Sign in with your project account.':result==='directory'?'M1 project membership could not be checked. Please try signing in again.':result==='unavailable'?'Autodesk sign-in is not set up for this form yet. Ask the M1 administrator.':'Autodesk sign-in was not completed. Please try again.'));
   try{
    const d=JSON.parse(sessionStorage.getItem('reviewDraft'));sessionStorage.removeItem('reviewDraft');
-   if(d&&!draft&&!job&&$('native').hidden){compactPackage(false);mode(d.local);$('link').value=d.link;$('company').value=d.company;$('description').value=d.description;
+   if(d&&!draft&&!job&&$('native').hidden){compactPackage(false);$('isRfi').checked=!!d.rfi;mode(d.local);$('link').value=d.link;restoreDetails(d);
+    if(d.rfi){$('asset').value=d.asset||'';$('stage').value=d.stage||'';$('revision').value=d.revision||''}
     if(d.hadFiles)warn(Error('Please reselect your files after signing in.'))}
   }catch{}
  }

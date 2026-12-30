@@ -47,7 +47,8 @@ export function createMainRegisterWorkbook(XLSX,rows){const table=mainRegisterTa
 export function atmReviews(reviews,{from='',to='',status='',q=''}={}){
  const result=[],term=q.trim().toLowerCase(),atm=/^ATM(?:[^a-z0-9]|$)/i;
  for(const r of reviews||[]){
-  if(![r.name,r.workflow].some(s=>atm.test(String(s||'').trim())))continue;
+  const party=/^0[2-5]_(?:102|121|FXX|FYY)_(ARX|ATM)_/i.exec(String(r.name||'').trim())?.[1];
+  if(party?party.toUpperCase()!=='ATM':![r.name,r.workflow].some(s=>atm.test(String(s||'').trim())))continue;
   if(/^void/i.test(r.status)||[r.name,r.workflow].some(isExcludedWorkflow))continue;
   if(status&&r.status!==status || (from||to)&&(!r.date||from&&r.date<from||to&&r.date>to))continue;
   const match=[r.name,r.workflow,'#'+r.id,r.discipline,r.initiator].join(' ').toLowerCase().includes(term);

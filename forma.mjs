@@ -1,5 +1,6 @@
 import {getScope,scopedReview} from './scope.mjs';
 import {serviceAccessToken,serviceConfigured} from './ssa.mjs';
+import reviewCore from './core.js';
 // Autodesk Reviews integration. All provider calls and credentials remain server-side.
 const project=env=>{const id=String(env.ACC_PROJECT_ID||'').replace(/^b\./,'');if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))throw Error('Configure the M1 project first.');return id;};
 const FROOT='m1/forma/', API='https://developer.api.autodesk.com', PERIOD=300000;
@@ -48,8 +49,8 @@ export function mapFormaReview(r,w,versions){
  if(!r.id||!r.sequenceId||!r.name||!r.status||!w.name||!Array.isArray(w.steps))throw Error('Invalid Autodesk review fields.');
  const step=w.steps.find(s=>s.id===r.currentStepId),next=r.nextActionBy||{},c=next.candidates||{};
  const people=[...(next.claimedBy||[]),...(c.users||[]),...(c.roles||[]),...(c.companies||[])].map(v=>txt(v.name)||txt(v.autodeskId)).filter(Boolean);
- const workflow=txt(w.name),s=workflow.toUpperCase();
- const discipline=/(?:^|_)(ARC|ARCH)(?:_|$)/.test(s)?'Architecture':/(?:^|_)STR?(?:_|$)/.test(s)?'Structure':/(?:^|_)(MECH?|MEC)(?:_|$)/.test(s)?'Mechanical':/(?:^|_)ELEC?(?:_|$)/.test(s)?'Electrical':/(?:^|_)(CIV|CVL)(?:_|$)/.test(s)?'Civil':/(?:^|_)MARINE(?:_|$)/.test(s)?'Marine':/(?:^|_)GEO(?:_|$)/.test(s)?'Geotechnical':/(?:^|_)(ROD|ROADS)(?:_|$)/.test(s)?'Roads':/(?:^|_)UTL(?:_|$)/.test(s)?'Utilities':workflow;
+ const workflow=txt(w.name),label=reviewCore.discipline(workflow,r.name);
+ const discipline=label==='Unspecified'?workflow:label;
  return {id:String(r.sequenceId),autodeskId:r.id,copyFolder:w.copyFilesOptions?.enabled?w.copyFilesOptions.folderUrn:undefined,round:'—',status:txt(r.status).toUpperCase(),name:txt(r.name),workflow,discipline,owner:[...new Set(people)].join(', '),initiator:txt(r.createdBy?.name),approver:txt(r.approvedBy?.name),due:epoch(r.currentStepDueDate),created:epoch(r.createdAt),finished:epoch(r.finishedAt),step:step?.name||(r.status==='CLOSED'?'Review closed':'Step not supplied'),steps:w.steps.length,progress:'',files:versions.map(f=>({sourceItem:lineage(f.urn),copyItem:lineage(f.copiedFileVersionUrn),name:txt(f.reviewContent?.name||f.name),path:'',version:txt(f.urn?.match(/[?&]version=(\d+)/)?.[1]),status:txt(f.approveStatus?.label),comments:'',description:''}))};
 }
 async function lease(env,duration=600000){const old=await readF(env,'lease');if(old?.value.until>Date.now())return null;const id=crypto.randomUUID();const saved=await env.BUCKET.put(FROOT+'lease',JSON.stringify({id,until:Date.now()+duration}),{onlyIf:old?{etagMatches:old.etag}:new Headers({'If-None-Match':'*'})});return saved?{id,etag:saved.etag}:null;}

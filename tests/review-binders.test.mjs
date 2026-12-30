@@ -16,7 +16,7 @@ const base={company:'ARX',description:'Drawings'};
 test('binder PDF travels in both Drawings folders without affecting MIDP, workflow or warning totals',async()=>{
  const p={...base,files:files(binder,drawing,dwg)};
  const r=await prepare(env,a,p);
- assert.equal(r.name,'ARX_RIBA4_ARC_Drawings',r.reason);
+ assert.equal(r.name,'04_102_ARX_CRA_ARC_Drawings_R00',r.reason);
  assert.deepEqual(r.plan.warnings,[]);
  assert.deepEqual(r.plan.issues,[]);
  assert.deepEqual(r.checks.map(c=>c.name),[drawing,dwg]);

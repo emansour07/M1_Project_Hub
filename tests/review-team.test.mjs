@@ -6,10 +6,10 @@ import {ReviewAPS,accLink} from '../review-pilot-aps.mjs';
 import {folderInfo,reviewDetails,workflowChoice} from '../review-routing.mjs';
 const active=['ARX_ARCH_REVIEW','ATM_STR_REVIEW','ATM_STR_REPORT_REVIEW','ARX_MEP_REVIEW','MARINE_REVIEW','RFI_REVIEW'].map(name=>({name,id:name,status:'ACTIVE'}));
 test('review names use package stage, company and actual destination discipline',()=>{
- const plan={paths:[['root','4.1','stage','4.1.2.1_Architecture']],documents:[{type:'Drawings'}]};
+ const plan={asset:'USB',parcel:'102',revision:'R00',paths:[['root','4.1','stage','4.1.2.1_Architecture']],documents:[{type:'Drawings'}]};
  const p={company:'ARX',description:'  Control   rooms '};
- for(const [stage,expected] of [['32',3],['42',4],['05',5]]){
-  plan.stage=stage;assert.equal(reviewDetails(plan,p).name,'ARX_RIBA'+expected+'_ARC_Control rooms');
+ for(const [stage,expected] of [['22','02'],['32','03'],['42','04'],['05','05']]){
+  plan.stage=stage;assert.equal(reviewDetails(plan,p).name,expected+'_102_ARX_USB_ARC_Control rooms_R00');
  }
  assert.deepEqual(folderInfo(['4.1.2_RIBA_4_Technical_Design','4.1.2.2_Structure','CRA','R00','Drawings']),{stage:'4',discipline:'STR',revision:'R00'});
  assert.throws(()=>reviewDetails(plan,p,{discipline:'STR'}),/source folder/);
@@ -195,7 +195,7 @@ for(const mode of ['unlisted','copy','in place','local upload','denied','unknown
   p.sourceVersions=alt.reuse41.files.map(f=>f.sourceVersion);
  }
  const preview=await(await submit('preview',p)).json();
- assert.equal(preview.name,'ARX_RIBA4_ARC_Cover');assert.ok(preview.signature);assert.equal(created.length,0);
+ assert.equal(preview.name,'04_102_ARX_USA_ARC_Cover_R00');assert.ok(preview.signature);assert.equal(created.length,0);
  assert.equal(preview.suggested,'ARX_ARCH_REVIEW');
  assert.equal(preview.selected,w.id);
  assert.ok(preview.options.some(item=>item.id===w.id));
@@ -342,7 +342,7 @@ test('unlisted MVS AR002 with a placeholder sequence guides Architecture even fo
  const p={company:'ATM',description:'Marine Drawings'};
  const catalog=[...active,{id:'arch',name:'ATM_ARCH_REVIEW',status:'ACTIVE'}];
  const plan=packagePlan(entries,files,'R00',{},'Island-SG1/42/ARCH');
- assert.equal(reviewDetails(plan,p).name,'ATM_RIBA4_ARC_Marine Drawings');
+ assert.equal(reviewDetails(plan,p).name,'04_102_ATM_MVS_ARC_Marine Drawings_R00');
  assert.equal(workflowChoice(catalog,plan,p,'ARC').suggested,'arch');
  assert.equal(workflowChoice(active,plan,p,'ARC').suggested,null);
  const wrong=packagePlan(entries,files,'R00',{},'Island-SG1/42/STR');

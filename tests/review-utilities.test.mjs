@@ -24,7 +24,8 @@ test('both review roots use parcel then network then revision, including the dry
  ]){
   const p=plan([entry]),sender={company:'ARX',description:'Test'};
   const details=reviewDetails(p,sender,folderInfo(['R01',network,p.area,'4.1.2.10_Utilities']));
-  assert.equal(details.name,'ARX_RIBA4_UTL_Test');
+  const net={'Fire Fighting':'FF','Storm Water':'SD','Chilled Water':'CW','Waste Water':'WW','Low Voltage':'LV',Telecom:'TE','Street Lighting':'SL','Medium Voltage':'MV'}[network];
+  assert.equal(details.name,'04_'+p.parcel+'_ARX_ESU_'+net+'_Test_R01');
   assert.equal(workflowChoice([w],p,sender,details.discipline).suggested,w.id);
   for(const [i,path] of p.paths.entries()){
    assert.deepEqual(path.slice(3),['4.'+(i+1)+'.2.10_Utilities',p.area,network,'R01']);
